@@ -67,7 +67,7 @@
         @can('viewAny', \App\Models\Airline::class)
             <p class="sidebar-label mt-8" :class="{ 'lg:hidden': sidebarCollapsed }">Flight Data</p>
             <nav class="space-y-1" aria-label="Flight Data">
-                <a href="{{ route('airlines.index') }}" @click="sidebarOpen = false" @class(['sidebar-link', 'sidebar-link-active' => request()->routeIs('airlines.*')]) :title="sidebarCollapsed ? 'Airlines' : null">
+                <a href="{{ route('role.airlines.index') }}" @click="sidebarOpen = false" @class(['sidebar-link', 'sidebar-link-active' => request()->routeIs('role.airlines.*')]) :title="sidebarCollapsed ? 'Airlines' : null">
                     <x-icon name="plane" class="h-[18px] w-[18px] shrink-0" />
                     <span :class="{ 'lg:hidden': sidebarCollapsed }">Airlines</span>
                 </a>

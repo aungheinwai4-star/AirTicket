@@ -53,7 +53,7 @@ abstract class Controller
     // --------------------
     public function editPage($id = null)
     {
-        $id = $id ?? request()->route('id');
+        $id = request()->route('id') ?? $id;
 
         abort_if($id === null, 404);
 
@@ -110,6 +110,7 @@ abstract class Controller
     // --------------------
     public function show($id)
     {
+        $id = request()->route('id') ?? $id;
         $model = $this->fetchResource($id);
         $this->authorize('view', $model);
 
@@ -147,7 +148,7 @@ abstract class Controller
     // --------------------
     public function update(Request $request)
     {
-        $id = (int) array_values($request->route()->parameters())[0];
+        $id = $this->routeParameterId($request);
         $model = $this->service->findById($id);
 
         $this->authorize('update', $model);
@@ -175,7 +176,7 @@ abstract class Controller
     // --------------------
     public function destroy($id = null)
     {
-        $id = (int) array_values(request()->route()->parameters())[0];
+        $id = request()->route('id') ?? $id ?? $this->routeParameterId(request());
         $model = $this->fetchResource($id);
 
         $this->authorize('delete', $model);
@@ -207,5 +208,13 @@ abstract class Controller
         }
 
         return $items;
+    }
+
+    private function routeParameterId(Request $request): int
+    {
+        $parameters = $request->route()->parameters();
+        $id = $parameters['id'] ?? end($parameters);
+
+        return $id instanceof Model ? (int) $id->getKey() : (int) $id;
     }
 }

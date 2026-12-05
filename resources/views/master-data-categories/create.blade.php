@@ -1,4 +1,4 @@
-@extends('layouts.app')
+@extends('layouts.admin-dashboard')
 
 @section('title', 'Create Master Data Category')
 @section('description', 'Add a reusable category for application data.')

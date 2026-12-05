@@ -17,9 +17,9 @@
     </header>
 
     <div class="mb-4 flex justify-end">
-        <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-800">
-            <span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>
-            Sample dashboard data
+        <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-800">
+            <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+            Live database metrics
         </span>
     </div>
 
@@ -38,9 +38,13 @@
                 <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-white/20">
                     <x-icon :name="$stat['icon']" class="h-5 w-5" />
                 </span>
-                <p class="mt-2 text-[26px] font-bold leading-none tracking-tight">{{ $stat['value'] }}</p>
+                <p @class([
+                    'mt-2 font-bold leading-tight tracking-tight',
+                    'text-[26px]' => $stat['tone'] !== 'violet',
+                    'break-words text-lg' => $stat['tone'] === 'violet',
+                ])>{{ $stat['value'] }}</p>
                 <p class="mt-1 text-xs font-medium text-white/95">{{ $stat['label'] }}</p>
-                <p class="mt-2 text-[10px] font-semibold text-white/90">↑ {{ $stat['change'] }}</p>
+                <p class="mt-2 text-[10px] font-semibold text-white/90">{{ $stat['change'] }}</p>
             </article>
         @endforeach
     </div>
@@ -52,9 +56,9 @@
                     <x-icon name="chart" class="h-4 w-4 text-[#176ae4]" />
                     Booking Statistics
                 </h2>
-                <span class="rounded-md border border-slate-200 px-2.5 py-1 text-[10px] font-medium text-slate-600">Last 6 Months <x-icon name="chevron-down" class="ml-1 inline h-3 w-3" /></span>
+                <span class="rounded-md border border-slate-200 px-2.5 py-1 text-[10px] font-medium text-slate-600">Last 6 Months</span>
             </div>
-            <svg class="h-[180px] w-full" viewBox="0 0 430 190" role="img" aria-label="Sample bookings increase from 2,800 in July to 7,150 in December">
+            <svg class="h-[180px] w-full" viewBox="0 0 430 190" role="img" aria-label="Booking counts across the last six months">
                 <defs>
                     <linearGradient id="booking-area" x1="0" x2="0" y1="0" y2="1">
                         <stop offset="0%" stop-color="#3784f6" stop-opacity=".22"/>
@@ -62,28 +66,31 @@
                     </linearGradient>
                 </defs>
                 <g stroke="#e8eef7" stroke-width="1">
-                    <line x1="42" y1="20" x2="408" y2="20"/>
-                    <line x1="42" y1="50" x2="408" y2="50"/>
-                    <line x1="42" y1="80" x2="408" y2="80"/>
-                    <line x1="42" y1="110" x2="408" y2="110"/>
-                    <line x1="42" y1="140" x2="408" y2="140"/>
+                    @foreach ($bookingChart['ticks'] as $tick)
+                        <line x1="42" y1="{{ $tick['y'] }}" x2="408" y2="{{ $tick['y'] }}"/>
+                    @endforeach
                 </g>
                 <g fill="#7283a2" font-size="9" text-anchor="end">
-                    <text x="34" y="23">8k</text><text x="34" y="53">6k</text><text x="34" y="83">4k</text><text x="34" y="113">2k</text><text x="34" y="143">0</text>
+                    @foreach ($bookingChart['ticks'] as $tick)
+                        <text x="34" y="{{ $tick['y'] + 3 }}">{{ $tick['label'] }}</text>
+                    @endforeach
                 </g>
-                <path d="M48 98 L118 92 L188 78 L258 61 L328 44 L398 31 L398 140 L48 140 Z" fill="url(#booking-area)"/>
-                <path d="M48 98 L118 92 L188 78 L258 61 L328 44 L398 31" fill="none" stroke="#2878ef" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+                <path d="{{ $bookingChart['areaPath'] }}" fill="url(#booking-area)"/>
+                <path d="{{ $bookingChart['linePath'] }}" fill="none" stroke="#2878ef" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
                 <g fill="#2878ef" stroke="white" stroke-width="2">
-                    <circle cx="48" cy="98" r="4.5"/><circle cx="118" cy="92" r="4.5"/><circle cx="188" cy="78" r="4.5"/>
-                    <circle cx="258" cy="61" r="4.5"/><circle cx="328" cy="44" r="4.5"/><circle cx="398" cy="31" r="4.5"/>
+                    @foreach ($bookingChart['points'] as $point)
+                        <circle cx="{{ $point['x'] }}" cy="{{ $point['y'] }}" r="4.5"/>
+                    @endforeach
                 </g>
                 <g fill="#29416b" font-size="9" font-weight="600" text-anchor="middle">
-                    <text x="48" y="88">2,800</text><text x="118" y="82">3,200</text><text x="188" y="68">4,100</text>
-                    <text x="258" y="51">5,200</text><text x="328" y="34">6,300</text><text x="398" y="21">7,150</text>
+                    @foreach ($bookingChart['points'] as $point)
+                        <text x="{{ $point['x'] }}" y="{{ max(12, $point['y'] - 10) }}">{{ number_format($point['count']) }}</text>
+                    @endforeach
                 </g>
                 <g fill="#7283a2" font-size="9" text-anchor="middle">
-                    <text x="48" y="159">Jul</text><text x="118" y="159">Aug</text><text x="188" y="159">Sep</text>
-                    <text x="258" y="159">Oct</text><text x="328" y="159">Nov</text><text x="398" y="159">Dec</text>
+                    @foreach ($bookingChart['points'] as $point)
+                        <text x="{{ $point['x'] }}" y="159">{{ $point['label'] }}</text>
+                    @endforeach
                 </g>
             </svg>
         </section>
@@ -94,14 +101,14 @@
                 Top Airlines
             </h2>
             <div class="flex flex-wrap items-center justify-center gap-4 py-2 sm:justify-between">
-                <div class="relative h-32 w-32 shrink-0 rounded-full" style="background:conic-gradient(#4385f5 0 32.5%,#ff9d1c 32.5% 60.9%,#34bd91 60.9% 83%,#8857ed 83% 99.2%,#cbd5e1 99.2% 100%);">
+                <div class="relative h-32 w-32 shrink-0 rounded-full" style="background:{{ $airlineShareGradient }};">
                     <div class="absolute inset-[18px] flex flex-col items-center justify-center rounded-full bg-white text-[#172e5c] shadow-inner">
-                        <span class="text-lg font-bold">32.5%</span>
-                        <span class="text-[9px] text-slate-500">Market share</span>
+                        <span class="text-lg font-bold">{{ $topAirlineShare }}</span>
+                        <span class="text-[9px] text-slate-500">Flight share</span>
                     </div>
                 </div>
                 <ul class="min-w-[135px] flex-1 space-y-2">
-                    @foreach ($airlineShares as $airline)
+                    @forelse ($airlineShares as $airline)
                         <li class="flex items-center justify-between gap-2 text-[10px]">
                             <span class="flex min-w-0 items-center gap-1.5 text-slate-700">
                                 <span class="h-2 w-2 shrink-0 rounded-full" style="background-color:{{ $airline['color'] }}"></span>
@@ -109,7 +116,9 @@
                             </span>
                             <span class="shrink-0 font-medium text-slate-500">{{ $airline['share'] }}</span>
                         </li>
-                    @endforeach
+                    @empty
+                        <li class="text-center text-[10px] text-slate-500">No flight data yet</li>
+                    @endforelse
                 </ul>
             </div>
         </section>
@@ -134,7 +143,7 @@
                     <x-icon name="ticket" class="h-4 w-4 text-[#176ae4]" />
                     Recent bookings
                 </h2>
-                <span class="inline-flex items-center gap-1 text-[10px] font-semibold text-[#176ae4]">View all <x-icon name="arrow-right" class="h-3.5 w-3.5" /></span>
+                <span class="text-[10px] font-semibold text-slate-500">Latest 5</span>
             </div>
             <div class="overflow-x-auto px-3 pb-3">
                 <table class="w-full min-w-[690px] border-separate border-spacing-0 text-left text-[10px]">
@@ -150,7 +159,7 @@
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
-                        @foreach ($recentBookings as $booking)
+                        @forelse ($recentBookings as $booking)
                             <tr x-show="!bookingQuery || $el.innerText.toLowerCase().includes(bookingQuery.toLowerCase())" class="text-slate-700 hover:bg-slate-50">
                                 <td class="whitespace-nowrap px-2.5 py-2 font-semibold text-[#243a60]">{{ $booking['reference'] }}</td>
                                 <td class="whitespace-nowrap px-2.5 py-2">{{ $booking['passenger'] }}</td>
@@ -160,18 +169,23 @@
                                 <td class="whitespace-nowrap px-2.5 py-2">
                                     <span @class([
                                         'rounded-full px-2 py-1 text-[9px] font-semibold',
-                                        'bg-emerald-100 text-emerald-700' => $booking['status'] === 'Confirmed',
-                                        'bg-amber-100 text-amber-700' => $booking['status'] === 'Pending',
-                                        'bg-rose-100 text-rose-700' => $booking['status'] === 'Cancelled',
+                                        'bg-emerald-100 text-emerald-700' => in_array(strtolower($booking['status']), ['confirmed', 'paid', 'issued'], true),
+                                        'bg-amber-100 text-amber-700' => in_array(strtolower($booking['status']), ['pending', 'processing'], true),
+                                        'bg-rose-100 text-rose-700' => in_array(strtolower($booking['status']), ['cancelled', 'expired', 'refunded', 'failed'], true),
+                                        'bg-slate-100 text-slate-600' => !in_array(strtolower($booking['status']), ['confirmed', 'paid', 'issued', 'pending', 'processing', 'cancelled', 'expired', 'refunded', 'failed'], true),
                                     ])>{{ $booking['status'] }}</span>
                                 </td>
                                 <td class="px-2.5 py-2 text-center">
-                                    <span class="inline-flex h-6 w-6 items-center justify-center rounded-full bg-blue-50 text-[#176ae4]" aria-label="Booking detail preview unavailable" title="Sample booking details">
+                                    <span class="inline-flex h-6 w-6 items-center justify-center rounded-full bg-blue-50 text-[#176ae4]" aria-label="Booking record" title="Booking record">
                                         <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
                                     </span>
                                 </td>
                             </tr>
-                        @endforeach
+                        @empty
+                            <tr>
+                                <td colspan="7" class="px-3 py-8 text-center text-xs text-slate-500">No bookings have been recorded yet.</td>
+                            </tr>
+                        @endforelse
                     </tbody>
                 </table>
             </div>
@@ -218,6 +232,6 @@
         </section>
     </div>
 
-    <p class="mt-3 text-[10px] text-slate-500">Dashboard figures and bookings shown here are sample data. Live airline operations are not connected.</p>
+    <p class="mt-3 text-[10px] text-slate-500">Dashboard values are read from current database records. Revenue is shown separately by currency.</p>
 </section>
 @endsection

@@ -1,4 +1,4 @@
-@extends('layouts.app')
+@extends('layouts.admin-dashboard')
 
 @section('title', 'Create Master Data Item')
 @section('description', 'Add a selectable value to a master data category.')

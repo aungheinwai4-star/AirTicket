@@ -1,4 +1,4 @@
-@extends('layouts.app')
+@extends('layouts.admin-dashboard')
 
 @section('title', 'Airline Details')
 @section('description', 'View airline details.')
@@ -14,12 +14,12 @@
     <x-crud.page-heading
         title="Airline details"
         description="Review this airline record."
-        :back-url="route('airlines.index')"
+        :back-url="route('role.airlines.index')"
         back-label="Back to airlines"
     >
         @can('update', $airline)
             <x-crud.edit-button
-                :href="route('airlines.edit', $airline->id)"
+                :href="route('role.airlines.edit', ['id' => $airline->id])"
                 label="Edit airline"
                 :show-label="true"
                 class="btn-secondary"
@@ -56,7 +56,7 @@
 
     @can('delete', $airline)
         <x-crud.delete-button
-            :action="route('airlines.destroy', $airline->id)"
+            :action="route('role.airlines.destroy', ['id' => $airline->id])"
             title="Delete airline?"
             :message="'This will move ' . $airline->name . ' to the trash. Related records will remain intact.'"
             button-label="Delete airline"

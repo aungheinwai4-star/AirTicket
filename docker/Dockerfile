@@ -11,6 +11,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libonig-dev \
     libpng-dev \
     libzip-dev \
+    gosu \
     unzip \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
     && docker-php-ext-install -j"$(nproc)" bcmath curl gd gmp intl mbstring pdo_mysql zip \
@@ -18,13 +19,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 COPY docker/php/uploads.ini /usr/local/etc/php/conf.d/uploads.ini
+COPY docker/entrypoint.sh /usr/local/bin/airticket-entrypoint
 COPY . ./
 
 RUN mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views \
     storage/logs bootstrap/cache \
     && composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-progress \
     && chown -R www-data:www-data storage bootstrap/cache \
-    && chmod -R 775 storage bootstrap/cache
+    && chmod -R 775 storage bootstrap/cache \
+    && chmod +x /usr/local/bin/airticket-entrypoint
+
+ENTRYPOINT ["/usr/local/bin/airticket-entrypoint"]
 
 FROM node:22-alpine AS frontend
 

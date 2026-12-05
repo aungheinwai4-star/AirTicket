@@ -1,4 +1,4 @@
-@extends('layouts.app')
+@extends('layouts.admin-dashboard')
 
 @section('title', 'Add user')
 @section('description', 'Create an account and assign workspace access.')

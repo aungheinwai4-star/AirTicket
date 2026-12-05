@@ -35,8 +35,8 @@ services:
       - laravel
     command: >
       sh -lc "
-        php artisan migrate --force &&
-        php artisan db:seed --force &&
+      gosu www-data php artisan migrate --force &&
+      gosu www-data php artisan db:seed --force &&
         exec php-fpm
       "
 
@@ -57,12 +57,12 @@ services:
   queue:
     <<: *laravel-app
     container_name: based_code-queue
-    command: php artisan queue:work --sleep=3 --tries=3
+    command: gosu www-data php artisan queue:work --sleep=3 --tries=3
 
   scheduler:
     <<: *laravel-app
     container_name: based_code-scheduler
-    command: php artisan schedule:work
+    command: gosu www-data php artisan schedule:work
 
   mysql:
     container_name: based_code-mysql

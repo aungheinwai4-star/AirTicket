@@ -1,4 +1,4 @@
-@extends('layouts.app')
+@extends('layouts.admin-dashboard')
 @section('title', 'Add address')
 @section('description', 'Save a delivery or contact address.')
 @section('content')

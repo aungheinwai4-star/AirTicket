@@ -49,7 +49,7 @@ class AuthenticationTest extends TestCase
         ])->assertRedirect('/role-administrator/dashboard');
     }
 
-    public function test_super_admins_are_redirected_to_the_sample_airline_dashboard(): void
+    public function test_super_admins_see_live_dashboard_metrics(): void
     {
         $permission = Permission::create([
             'name' => 'manage system permissions',
@@ -65,13 +65,22 @@ class AuthenticationTest extends TestCase
             'password' => 'password',
         ])->assertRedirect('/super-admin/dashboard');
 
+        User::factory()->create();
+
         $this->get('/super-admin/dashboard')
             ->assertOk()
-            ->assertSee('Sample dashboard data')
+            ->assertDontSee('Sample dashboard data')
+            ->assertSee('Live database metrics')
             ->assertSee('Recent bookings')
             ->assertSee('System Overview')
             ->assertSee('Booking Statistics')
-            ->assertSee('Top Airlines');
+            ->assertSee('Top Airlines')
+            ->assertViewHas('stats', function (array $stats): bool {
+                return collect($stats)->contains(
+                    static fn (array $stat): bool => $stat['label'] === 'Registered Users'
+                        && $stat['value'] === '2'
+                );
+            });
     }
 
     public function test_two_factor_setup_generates_a_qr_code_with_the_configured_renderer(): void

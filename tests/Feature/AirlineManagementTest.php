@@ -2,147 +2,120 @@
 
 namespace Tests\Feature;
 
+use App\Models\Airline;
+use App\Models\MasterDataCategory;
+use App\Models\MasterDataItem;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class AirlineManagementTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_airline_management_lists_filters_and_shows_details(): void
+    public function test_airline_pages_use_role_scoped_routes_and_database_records(): void
     {
-        $this->actingAs($this->createAirlineManager())
-            ->get(route('role.airlines.index', ['roleSlug' => 'airline-manager']))
-            ->assertOk()
-            ->assertSee('Airlines List')
-            ->assertSee('Myanmar Airways International')
-            ->assertSee('Airline Management')
-            ->assertSee(route('role.airlines.index', ['roleSlug' => 'airline-manager']), false)
-            ->assertDontSee('airlineMenuOpen');
+        $user = $this->createAirlineManager();
+        $status = $this->createAirlineStatus();
+        $airline = Airline::create([
+            'status_id' => $status->id,
+            'name' => 'Database Airways',
+            'airline_code' => 'DBA',
+            'description' => 'Loaded from the airlines table.',
+        ]);
 
-        $this->get(route('role.airlines.search', [
-            'roleSlug' => 'airline-manager',
-            'iata_code' => 'sq',
-            'status' => 'Active',
-        ]))
-            ->assertOk()
-            ->assertSee('Singapore Airlines')
-            ->assertDontSee('Thai Airways');
+        $this->actingAs($user)
+            ->get('/airlines/create')
+            ->assertNotFound();
 
-        $this->get(route('role.airlines.show', [
-            'roleSlug' => 'airline-manager',
-            'airline' => 'MAI',
-        ]))
+        $this->get(route('role.airlines.index', ['roleSlug' => 'airline-manager']))
             ->assertOk()
-            ->assertSee('Airline Details')
-            ->assertSee('National airline of Myanmar.')
-            ->assertSee('Yangon, Myanmar');
+            ->assertSee('Database Airways')
+            ->assertSee('DBA')
+            ->assertSee('aria-current="page"', false);
 
         $this->get(route('role.airlines.create', ['roleSlug' => 'airline-manager']))
             ->assertOk()
-            ->assertSee('Add New Airline')
-            ->assertSee('Upload Airline Logo');
+            ->assertSee('Create airline')
+            ->assertSee('name="name"', false)
+            ->assertDontSee('required', false);
+
+        $this->get(route('role.airlines.show', [
+            'roleSlug' => 'airline-manager',
+            'id' => $airline->id,
+        ]))
+            ->assertOk()
+            ->assertSee('Database Airways');
 
         $this->get(route('role.airlines.edit', [
             'roleSlug' => 'airline-manager',
-            'airline' => 'MAI',
+            'id' => $airline->id,
         ]))
             ->assertOk()
-            ->assertSee('Edit Airline')
-            ->assertSee('Myanmar Airways International');
-
-        $this->get(route('role.airlines.status', ['roleSlug' => 'airline-manager']))
-            ->assertOk()
-            ->assertSee('Manage Airline Status')
-            ->assertSee('Deactivate');
+            ->assertSee('Edit airline')
+            ->assertSee('Database Airways');
     }
 
-    public function test_airline_can_be_created_updated_activated_and_deleted(): void
+    public function test_airline_form_validates_required_fields_on_the_server_and_updates_records(): void
     {
-        Storage::fake('public');
-        $this->actingAs($this->createAirlineManager());
+        $user = $this->createAirlineManager();
+        $status = $this->createAirlineStatus();
+        $this->actingAs($user);
+
+        $this->post(route('role.airlines.store', ['roleSlug' => 'airline-manager']), [
+            'name' => '',
+            'airline_code' => '',
+            'status_id' => '',
+        ])
+            ->assertSessionHasErrors(['name', 'airline_code', 'status_id']);
 
         $this->post(route('role.airlines.store', ['roleSlug' => 'airline-manager']), [
             'name' => 'Sample Airways',
-            'iata_code' => 'ZX',
-            'website' => 'https://sample.example',
-            'country' => 'Myanmar',
-            'contact' => '+95 1 555 1234',
-            'description' => 'A sample airline.',
-            'founded_year' => 2000,
-            'headquarters' => 'Yangon, Myanmar',
-            'status' => 'Active',
-            'logo' => UploadedFile::fake()->image('sample.png'),
+            'airline_code' => 'SMP',
+            'status_id' => $status->id,
+            'description' => 'Created through the role-scoped form.',
         ])
-            ->assertRedirect(route('role.airlines.show', [
-                'roleSlug' => 'airline-manager',
-                'airline' => 'ZX',
-            ]));
+            ->assertRedirect(route('role.airlines.index', ['roleSlug' => 'airline-manager']))
+            ->assertSessionHasNoErrors();
 
-        $this->assertCount(1, Storage::disk('public')->allFiles('airlines'));
-        $this->get(route('role.airlines.show', [
-            'roleSlug' => 'airline-manager',
-            'airline' => 'ZX',
-        ]))
-            ->assertOk()
-            ->assertSee('Sample Airways');
-
-        $this->put(route('role.airlines.status.update', [
-            'roleSlug' => 'airline-manager',
-            'airline' => 'ZX',
-        ]), ['status' => 'Inactive'])
-            ->assertRedirect(route('role.airlines.status', ['roleSlug' => 'airline-manager']))
-            ->assertSessionHas('status', 'Airline status updated.');
+        $airline = Airline::query()->where('airline_code', 'SMP')->firstOrFail();
 
         $this->put(route('role.airlines.update', [
             'roleSlug' => 'airline-manager',
-            'airline' => 'ZX',
+            'id' => $airline->id,
         ]), [
-            'name' => 'Sample Airways International',
-            'iata_code' => 'ZY',
-            'website' => 'https://sample.example',
-            'country' => 'Myanmar',
-            'contact' => '+95 1 555 1234',
-            'description' => 'Updated sample airline.',
-            'founded_year' => 2000,
-            'headquarters' => 'Yangon, Myanmar',
-            'status' => 'Active',
+            'name' => 'Sample Airways Updated',
+            'airline_code' => 'SMU',
+            'status_id' => $status->id,
+            'description' => 'Updated through the role-scoped form.',
         ])
-            ->assertRedirect(route('role.airlines.show', [
-                'roleSlug' => 'airline-manager',
-                'airline' => 'ZY',
-            ]));
-
-        $this->get(route('role.airlines.delete.confirm', [
-            'roleSlug' => 'airline-manager',
-            'airline' => 'ZY',
-        ]))
-            ->assertOk()
-            ->assertSee('This action cannot be undone.')
-            ->assertSee('id="delete-airline-button"', false)
-            ->assertSee('value="DELETE"', false)
-            ->assertSee(route('role.airlines.destroy', [
-                'roleSlug' => 'airline-manager',
-                'airline' => 'ZY',
-            ]), false);
-
-        $this->delete(route('role.airlines.destroy', [
-            'roleSlug' => 'airline-manager',
-            'airline' => 'ZY',
-        ]))
             ->assertRedirect(route('role.airlines.index', ['roleSlug' => 'airline-manager']))
-            ->assertSessionHas('status', 'Airline deleted successfully.');
+            ->assertSessionHasNoErrors();
 
-        $this->assertCount(0, Storage::disk('public')->allFiles('airlines'));
-        $this->get(route('role.airlines.show', [
-            'roleSlug' => 'airline-manager',
-            'airline' => 'ZY',
-        ]))->assertNotFound();
+        $this->assertDatabaseHas('airlines', [
+            'id' => $airline->id,
+            'name' => 'Sample Airways Updated',
+            'airline_code' => 'SMU',
+        ]);
+    }
+
+    private function createAirlineStatus(): MasterDataItem
+    {
+        $category = MasterDataCategory::create([
+            'key' => 'status',
+            'name' => 'Status',
+            'is_active' => true,
+        ]);
+
+        return MasterDataItem::create([
+            'master_data_category_id' => $category->id,
+            'key' => 'active',
+            'value' => 'Active',
+            'label' => 'Active',
+            'is_active' => true,
+        ]);
     }
 
     private function createAirlineManager(): User

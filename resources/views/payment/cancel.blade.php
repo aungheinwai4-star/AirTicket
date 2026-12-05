@@ -1,4 +1,4 @@
-@extends('layouts.app')
+@extends('layouts.admin-dashboard')
 
 @section('content')
 <section class="mx-auto flex max-w-xl flex-col items-center py-16 text-center">

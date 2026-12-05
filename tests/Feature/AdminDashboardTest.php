@@ -27,28 +27,29 @@ class AdminDashboardTest extends TestCase
         $this->get(route('dashboard'))->assertForbidden();
     }
 
-    public function test_dashboard_renders_database_backed_totals_and_the_recent_registration_panel(): void
+    public function test_super_admin_dashboard_renders_live_metrics_and_database_empty_states(): void
     {
         $user = $this->createAdminUser();
         Role::create(['name' => 'editor', 'guard_name' => 'web']);
         Permission::create(['name' => 'content.edit', 'guard_name' => 'web']);
-        $registeredUser = User::factory()->create();
+        User::factory()->create();
 
         $this->actingAs($user)
             ->get(route('role.dashboard', ['roleSlug' => 'super-admin']))
             ->assertOk()
-            ->assertSee('Total users')
-            ->assertSee('Verified accounts')
-            ->assertSee('Roles')
-            ->assertSee('Permissions')
-            ->assertSee('Recent registrations')
-            ->assertSee('Administrative activity')
-            ->assertSee('Switch to dark theme')
+            ->assertSee('Live database metrics')
+            ->assertSee('Registered Users')
+            ->assertSee('Total Flights')
+            ->assertSee('Total Bookings')
+            ->assertSee('Paid Revenue')
+            ->assertSee('No paid payments')
+            ->assertSee('No bookings have been recorded yet.')
+            ->assertSee('No flight data yet')
             ->assertSee('My profile')
             ->assertSee('Sign out')
             ->assertSee($user->email)
-            ->assertDontSee('3 sample notifications')
-            ->assertSee($registeredUser->email);
+            ->assertDontSee('BK-1001')
+            ->assertDontSee('AirAsia');
     }
 
     public function test_dashboard_only_shows_statistics_allowed_by_the_users_permissions(): void

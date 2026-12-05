@@ -1,4 +1,4 @@
-@extends('layouts.app')
+@extends('layouts.admin-dashboard')
 
 @section('title', 'Dashboard')
 @section('description', 'A permission-scoped overview of your administration workspace.')

@@ -6,7 +6,7 @@
             $query->where('is_active', true);
 
             if ($airline?->status_id) {
-                $query->orWhereKey($airline->status_id);
+                $query->orWhere('id', $airline->status_id);
             }
         })
         ->orderBy('sort_order')
@@ -22,7 +22,6 @@
         :value="$airline?->name"
         placeholder="Example Airlines"
         maxlength="150"
-        is-required
     />
     <x-crud.field
         name="airline_code"
@@ -31,17 +30,14 @@
         placeholder="ABC"
         maxlength="3"
         minlength="3"
-        is-required
         hint="Use the airline's three-letter code."
     />
 
     <div class="space-y-1.5">
         <label for="status_id" class="field-label">
             Status
-            <span class="ml-1 text-rose-600" aria-hidden="true">*</span>
-            <span class="sr-only">(required)</span>
         </label>
-        <select id="status_id" name="status_id" class="input-control" required>
+        <select id="status_id" name="status_id" class="input-control">
             <option value="">Select status</option>
             @foreach ($statuses as $status)
                 <option value="{{ $status->id }}"

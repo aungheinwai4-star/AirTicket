@@ -1,4 +1,4 @@
-@extends('layouts.app')
+@extends('layouts.admin-dashboard')
 
 @section('title', 'Create permission')
 @section('description', 'Add a specific access rule to the catalog.')

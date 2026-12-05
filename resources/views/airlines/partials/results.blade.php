@@ -60,16 +60,16 @@
                             </td>
                             <td class="px-5 py-4 sm:px-6">
                                 <div class="flex items-center justify-end gap-1.5">
-                                    <a class="icon-button" href="{{ route('airlines.show', data_get($airline, 'id')) }}" aria-label="View airline">
+                                    <a class="icon-button" href="{{ route('role.airlines.show', ['id' => data_get($airline, 'id')]) }}" aria-label="View airline">
                                         <x-icon name="eye" class="h-4 w-4" />
                                     </a>
                                     @can('update', $airline)
                                         <x-crud.edit-button
-                                            :href="route('airlines.edit', data_get($airline, 'id'))"
+                                            :href="route('role.airlines.edit', ['id' => data_get($airline, 'id')])"
                                             label="Edit airline"
                                         />
                                         <x-crud.delete-button
-                                            :action="route('airlines.destroy', data_get($airline, 'id'))"
+                                            :action="route('role.airlines.destroy', ['id' => data_get($airline, 'id')])"
                                             title="Delete airline?"
                                             :message="'This will move ' . data_get($airline, 'name', 'this airline') . ' to the trash. Related records will remain intact.'"
                                             :aria-label="'Delete ' . data_get($airline, 'name', 'airline')"
@@ -95,7 +95,7 @@
             description="Create the first airline record to start managing your airline catalog."
         >
             @can('create', \App\Models\Airline::class)
-                <a class="btn-primary" href="{{ route('airlines.create') }}">
+                <a class="btn-primary" href="{{ route('role.airlines.create') }}">
                     <x-icon name="plus" class="h-4 w-4" /> Add airline
                 </a>
             @endcan

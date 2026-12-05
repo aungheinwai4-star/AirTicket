@@ -9,7 +9,6 @@ use App\Http\Controllers\Web\SeatManagementController;
 use App\Http\Controllers\Web\FlightManagementController;
 use App\Http\Controllers\Web\BookingManagementController;
 use App\Http\Controllers\Web\ETicketManagementController;
-use App\Http\Controllers\Web\AirlineManagementController;
 use App\Http\Controllers\Web\AircraftManagementController;
 use App\Http\Controllers\Web\AirportManagementController;
 use App\Http\Controllers\Web\PassengerManagementController;
@@ -239,19 +238,15 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
         Route::prefix('airlines')
             ->name('airlines.')
             ->middleware(['verified', 'can:manage flights'])
-            ->controller(AirlineManagementController::class)
+            ->controller(AirlineController::class)
             ->group(function () {
+                Route::get('/create', 'createPage')->name('create');
                 Route::get('/', 'index')->name('index');
-                Route::get('/search', 'search')->name('search');
-                Route::get('/create', 'create')->name('create');
                 Route::post('/', 'store')->name('store');
-                Route::get('/status', 'status')->name('status');
-                Route::get('/{airline}/edit', 'edit')->name('edit');
-                Route::put('/{airline}', 'update')->name('update');
-                Route::put('/{airline}/status', 'updateStatus')->name('status.update');
-                Route::get('/{airline}/delete', 'confirmDelete')->name('delete.confirm');
-                Route::delete('/{airline}', 'destroy')->name('destroy');
-                Route::get('/{airline}', 'show')->name('show');
+                Route::get('/{id}/edit', 'editPage')->name('edit');
+                Route::put('/{id}', 'update')->name('update');
+                Route::delete('/{id}', 'destroy')->name('destroy');
+                Route::get('/{id}', 'show')->name('show');
             });
 
         Route::prefix('aircraft')
@@ -370,20 +365,6 @@ Route::middleware(['auth', 'share.active.role', 'can:manage master data'])->grou
             Route::post('/', [MasterDataItemController::class, 'store'])->name('store');
             Route::put('/{id}', [MasterDataItemController::class, 'update'])->name('update');
             Route::delete('/{id}', [MasterDataItemController::class, 'destroy'])->name('destroy');
-        });
-});
-
-Route::middleware(['auth', 'share.active.role', 'can:manage flights'])->group(function () {
-    Route::prefix('airlines')
-        ->name('airlines.')
-        ->group(function () {
-            Route::get('/create', [AirlineController::class, 'createPage'])->name('create');
-            Route::get('/', [AirlineController::class, 'index'])->name('index');
-            Route::get('/{id}', [AirlineController::class, 'show'])->name('show');
-            Route::get('/{id}/edit', [AirlineController::class, 'editPage'])->name('edit');
-            Route::post('/', [AirlineController::class, 'store'])->name('store');
-            Route::put('/{id}', [AirlineController::class, 'update'])->name('update');
-            Route::delete('/{id}', [AirlineController::class, 'destroy'])->name('destroy');
         });
 });
 

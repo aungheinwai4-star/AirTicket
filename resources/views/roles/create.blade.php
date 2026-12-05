@@ -1,4 +1,4 @@
-@extends('layouts.app')
+@extends('layouts.admin-dashboard')
 
 @section('title', 'Create role')
 @section('description', 'Define a role and choose its access permissions.')

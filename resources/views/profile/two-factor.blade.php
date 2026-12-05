@@ -1,4 +1,4 @@
-@extends(($roleDashboard ?? false) ? 'layouts.app' : 'layouts.public')
+@extends(($roleDashboard ?? false) ? 'layouts.admin-dashboard' : 'layouts.public')
 
 @section('title', 'Two-factor authentication')
 

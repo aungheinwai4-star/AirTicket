@@ -1,4 +1,4 @@
-@extends('layouts.app')
+@extends('layouts.admin-dashboard')
 @section('title', 'View Master Data Category')
 @section('description', 'Category details and management.')
 @section('content')

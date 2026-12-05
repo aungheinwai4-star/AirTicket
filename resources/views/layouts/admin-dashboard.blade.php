@@ -115,26 +115,36 @@
         <div x-cloak x-show="sidebarOpen" x-transition.opacity @click="closeSidebar()" class="fixed inset-0 z-40 bg-slate-950/50 lg:hidden" aria-hidden="true"></div>
 
         @php
+            $navigationUser = auth()->user();
+            $navigationRoles = $availableRoles ?? \App\Support\AdminDashboardAccess::assignedRoles($navigationUser);
+            $navigationRole = $activeRole ?? $navigationRoles->firstWhere('id', session('active_role_id')) ?? $navigationRoles->first();
+            $navigationRoleSlug = $navigationRole
+                ? (($roleSlugs ?? [])[$navigationRole->getKey()] ?? \App\Support\AdminDashboardAccess::slugFor($navigationRole))
+                : null;
+            $roleRouteParameters = $navigationRoleSlug ? ['roleSlug' => $navigationRoleSlug] : [];
+
             $adminNavigation = [
-                ['label' => 'Dashboard', 'icon' => 'layout-dashboard', 'href' => route('role.dashboard')],
-                ['label' => 'Customer Management', 'icon' => 'users', 'href' => auth()->user()->can('manage flights') ? route('role.passengers.index') : null],
-                ['label' => 'Airline Management', 'icon' => 'plane', 'href' => auth()->user()->can('manage flights') ? route('role.airlines.index') : null],
-                ['label' => 'Airport Management', 'icon' => 'map-pin', 'href' => auth()->user()->can('manage flights') ? route('role.airports.index') : null],
-                ['label' => 'Aircraft Management', 'icon' => 'plane', 'href' => auth()->user()->can('manage flights') ? route('role.aircraft.index') : null],
-                ['label' => 'Flight Management', 'icon' => 'calendar-days', 'href' => auth()->user()->can('manage flights') ? route('role.flights.index') : null],
-                ['label' => 'Fare Management', 'icon' => 'tag', 'href' => auth()->user()->can('manage flights') ? route('role.fares.dashboard') : null],
-                ['label' => 'Seat Management', 'icon' => 'seat', 'href' => auth()->user()->can('manage flights') ? route('role.seats.dashboard') : null],
-                ['label' => 'ADD-ONS Management', 'icon' => 'package-plus', 'href' => auth()->user()->can('manage flights') ? route('role.addons.dashboard') : null],
-                ['label' => 'Booking Management', 'icon' => 'ticket', 'href' => auth()->user()->can('manage flights') ? route('role.bookings.index') : null],
-                ['label' => 'User Management', 'icon' => 'users-round', 'href' => auth()->user()->can('manage users') ? route('role.users.index') : null],
-                ['label' => 'Payment Management', 'icon' => 'credit-card', 'href' => auth()->user()->can('manage flights') ? route('role.payments.index') : null],
-                ['label' => 'E-Ticket Management', 'icon' => 'ticket', 'href' => auth()->user()->can('manage flights') ? route('role.etickets.index') : null],
+                ['label' => 'Dashboard', 'icon' => 'layout-dashboard', 'href' => $navigationRoleSlug ? route('role.dashboard', $roleRouteParameters) : route('dashboard')],
+                ['label' => 'Customer Management', 'icon' => 'users', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.passengers.index', $roleRouteParameters) : null],
+                ['label' => 'Airline Management', 'icon' => 'plane', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.airlines.index', $roleRouteParameters) : null],
+                ['label' => 'Airport Management', 'icon' => 'map-pin', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.airports.index', $roleRouteParameters) : null],
+                ['label' => 'Aircraft Management', 'icon' => 'plane', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.aircraft.index', $roleRouteParameters) : null],
+                ['label' => 'Flight Management', 'icon' => 'calendar-days', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.flights.index', $roleRouteParameters) : null],
+                ['label' => 'Fare Management', 'icon' => 'tag', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.fares.dashboard', $roleRouteParameters) : null],
+                ['label' => 'Seat Management', 'icon' => 'seat', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.seats.dashboard', $roleRouteParameters) : null],
+                ['label' => 'ADD-ONS Management', 'icon' => 'package-plus', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.addons.dashboard', $roleRouteParameters) : null],
+                ['label' => 'Booking Management', 'icon' => 'ticket', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.bookings.index', $roleRouteParameters) : null],
+                ['label' => 'User Management', 'icon' => 'users-round', 'href' => $navigationRoleSlug && $navigationUser->can('manage users') ? route('role.users.index', $roleRouteParameters) : null],
+                ['label' => 'Payment Management', 'icon' => 'credit-card', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.payments.index', $roleRouteParameters) : null],
+                ['label' => 'E-Ticket Management', 'icon' => 'ticket', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.etickets.index', $roleRouteParameters) : null],
                 ['label' => 'Reports', 'icon' => 'chart', 'href' => null],
-                ['label' => 'Settings', 'icon' => 'settings', 'href' => route('role.profile')],
+                ['label' => 'Settings', 'icon' => 'settings', 'href' => $navigationRoleSlug ? route('role.profile', $roleRouteParameters) : route('profile.edit')],
             ];
         @endphp
 
-        @php($compactAdminHeader = $__env->hasSection('compact-admin-header'))
+        @php
+            $compactAdminHeader = $__env->hasSection('compact-admin-header');
+        @endphp
 
         <aside
             id="admin-sidebar"
@@ -159,19 +169,34 @@
                         <div class="mx-2 my-3 border-t border-white/15"></div>
                     @endif
                     @if ($item['href'])
+                        @php
+                            $isActive = match ($item['label']) {
+                                'Dashboard' => request()->routeIs('dashboard', 'role.dashboard'),
+                                'Customer Management' => request()->routeIs('role.passengers.*'),
+                                'Airline Management' => request()->routeIs('role.airlines.*', 'airlines.*'),
+                                'Airport Management' => request()->routeIs('role.airports.*'),
+                                'Aircraft Management' => request()->routeIs('role.aircraft.*'),
+                                'Flight Management' => request()->routeIs('role.flights.*'),
+                                'Fare Management' => request()->routeIs('role.fares.*'),
+                                'Seat Management' => request()->routeIs('role.seats.*'),
+                                'ADD-ONS Management' => request()->routeIs('role.addons.*'),
+                                'Booking Management' => request()->routeIs('role.bookings.*'),
+                                'User Management' => request()->routeIs('role.users.*'),
+                                'Payment Management' => request()->routeIs('role.payments.*'),
+                                'E-Ticket Management' => request()->routeIs('role.etickets.*'),
+                                'Settings' => request()->routeIs('role.profile', 'profile.*'),
+                                default => false,
+                            };
+                        @endphp
                         <a
                             href="{{ $item['href'] }}"
                             @click="closeSidebar()"
-                            @if ($item['label'] === 'Fare Management' && request()->routeIs('role.fares.*')) style="background-color:#1475f7;color:#fff;" aria-current="page" @endif
-                            @if ($item['label'] === 'E-Ticket Management' && request()->routeIs('role.etickets.*')) style="background-color:#1475f7;color:#fff;" aria-current="page" @endif
-                            @if ($item['label'] === 'Payment Management' && request()->routeIs('role.payments.*')) style="background-color:#1475f7;color:#fff;" aria-current="page" @endif
+                            @if ($isActive) style="background-color:#1475f7;color:#fff;" aria-current="page" @endif
                             @class([
                                 'flex min-h-10 items-center gap-3 rounded-lg px-3 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300',
-                                'text-white shadow-md shadow-blue-950/30' => ($item['label'] === 'Dashboard' && request()->routeIs('role.dashboard')) || ($item['label'] === 'Customer Management' && request()->routeIs('role.passengers.*')) || ($item['label'] === 'User Management' && request()->routeIs('role.users.*')) || ($item['label'] === 'Flight Management' && request()->routeIs('role.flights.*')) || ($item['label'] === 'Airport Management' && request()->routeIs('role.airports.*')) || ($item['label'] === 'Seat Management' && request()->routeIs('role.seats.*')) || ($item['label'] === 'ADD-ONS Management' && request()->routeIs('role.addons.*')),
-                                'text-blue-50 hover:bg-white/10' => !(($item['label'] === 'Dashboard' && request()->routeIs('role.dashboard')) || ($item['label'] === 'Customer Management' && request()->routeIs('role.passengers.*')) || ($item['label'] === 'User Management' && request()->routeIs('role.users.*')) || ($item['label'] === 'Flight Management' && request()->routeIs('role.flights.*')) || ($item['label'] === 'Airport Management' && request()->routeIs('role.airports.*')) || ($item['label'] === 'Seat Management' && request()->routeIs('role.seats.*')) || ($item['label'] === 'ADD-ONS Management' && request()->routeIs('role.addons.*'))),
+                                'text-white shadow-md shadow-blue-950/30' => $isActive,
+                                'text-blue-50 hover:bg-white/10' => !$isActive,
                             ])
-                            @if (($item['label'] === 'Dashboard' && request()->routeIs('role.dashboard')) || ($item['label'] === 'Customer Management' && request()->routeIs('role.passengers.*')) || ($item['label'] === 'User Management' && request()->routeIs('role.users.*')) || ($item['label'] === 'Flight Management' && request()->routeIs('role.flights.*')) || ($item['label'] === 'Airport Management' && request()->routeIs('role.airports.*')) || ($item['label'] === 'Seat Management' && request()->routeIs('role.seats.*')) || ($item['label'] === 'ADD-ONS Management' && request()->routeIs('role.addons.*'))) style="background-color:#1475f7;" @endif
-                            @if (($item['label'] === 'Dashboard' && request()->routeIs('role.dashboard')) || ($item['label'] === 'Customer Management' && request()->routeIs('role.passengers.*')) || ($item['label'] === 'User Management' && request()->routeIs('role.users.*')) || ($item['label'] === 'Flight Management' && request()->routeIs('role.flights.*')) || ($item['label'] === 'Airport Management' && request()->routeIs('role.airports.*')) || ($item['label'] === 'Seat Management' && request()->routeIs('role.seats.*')) || ($item['label'] === 'ADD-ONS Management' && request()->routeIs('role.addons.*'))) aria-current="page" @endif
                         >
                             <x-icon :name="$item['icon']" class="h-[17px] w-[17px] shrink-0" />
                             <span class="truncate">{{ $item['label'] }}</span>
@@ -226,7 +251,7 @@
                         'w-full border-0 bg-transparent text-slate-700 outline-none placeholder:text-slate-400 focus:ring-0',
                         'text-[11px]' => $compactAdminHeader,
                         'text-xs' => !$compactAdminHeader,
-                    ]) placeholder="{{ $compactAdminHeader ? 'Search...' : 'Search bookings...' }}" aria-label="Search sample bookings">
+                    ]) placeholder="{{ $compactAdminHeader ? 'Search...' : 'Search bookings...' }}" aria-label="Search bookings">
                 </div>
                 <div @class([
                     'ml-auto flex items-center',
@@ -289,9 +314,25 @@
                 'px-5 py-3' => $compactAdminHeader,
                 'px-4 py-5 sm:px-6 lg:px-7' => !$compactAdminHeader,
             ])>
+                @if (session('success'))
+                    <div role="status" class="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+                        {{ session('success') }}
+                    </div>
+                @endif
+
+                @if (session('error'))
+                    <div role="alert" class="mb-6 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+                        {{ session('error') }}
+                    </div>
+                @endif
+
                 @yield('content')
+                @isset($slot)
+                    {{ $slot }}
+                @endisset
             </main>
         </div>
     </div>
+    @yield('scripts')
 </body>
 </html>

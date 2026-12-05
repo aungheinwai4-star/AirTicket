@@ -1,4 +1,4 @@
-@extends('layouts.app')
+@extends('layouts.admin-dashboard')
 
 @section('title', 'Users')
 @section('description', 'Manage workspace accounts and their access.')

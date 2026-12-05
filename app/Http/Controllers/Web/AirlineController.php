@@ -11,4 +11,13 @@ class AirlineController extends Controller
     {
         parent::__construct($this->airlines);
     }
+
+    protected function getBladePath(?string $override = null): string
+    {
+        $view = parent::getBladePath($override);
+
+        return str_starts_with($view, 'role.')
+            ? substr($view, \strlen('role.'))
+            : $view;
+    }
 }
