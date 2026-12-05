@@ -21,6 +21,7 @@ use App\Http\Controllers\Web\SeatSelectionController;
 use App\Http\Controllers\Web\MessageController;
 use App\Http\Controllers\Web\MasterDataCategoryController;
 use App\Http\Controllers\Web\MasterDataItemController;
+use App\Http\Controllers\Web\AirlineController;
 use App\Http\Controllers\Web\PaymentController;
 use App\Http\Controllers\Web\PaymentManagementController;
 use App\Http\Controllers\Web\PermissionController;
@@ -369,6 +370,20 @@ Route::middleware(['auth', 'share.active.role', 'can:manage master data'])->grou
             Route::post('/', [MasterDataItemController::class, 'store'])->name('store');
             Route::put('/{id}', [MasterDataItemController::class, 'update'])->name('update');
             Route::delete('/{id}', [MasterDataItemController::class, 'destroy'])->name('destroy');
+        });
+});
+
+Route::middleware(['auth', 'share.active.role', 'can:manage flights'])->group(function () {
+    Route::prefix('airlines')
+        ->name('airlines.')
+        ->group(function () {
+            Route::get('/create', [AirlineController::class, 'createPage'])->name('create');
+            Route::get('/', [AirlineController::class, 'index'])->name('index');
+            Route::get('/{id}', [AirlineController::class, 'show'])->name('show');
+            Route::get('/{id}/edit', [AirlineController::class, 'editPage'])->name('edit');
+            Route::post('/', [AirlineController::class, 'store'])->name('store');
+            Route::put('/{id}', [AirlineController::class, 'update'])->name('update');
+            Route::delete('/{id}', [AirlineController::class, 'destroy'])->name('destroy');
         });
 });
 

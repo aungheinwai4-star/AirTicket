@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Models\ClientProfile;
 use App\Models\CommonTable;
+use App\Models\Airline;
 use App\Models\MasterDataCategory;
 use App\Models\MasterDataItem;
 use App\Models\Organization;
@@ -12,6 +13,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Policies\ClientProfilePolicy;
 use App\Policies\CommonTablePolicy;
+use App\Policies\AirlinePolicy;
 use App\Policies\MasterDataCategoryPolicy;
 use App\Policies\MasterDataItemPolicy;
 use App\Policies\OrganizationPolicy;
@@ -30,6 +32,7 @@ class AuthServiceProvider extends ServiceProvider
         Permission::class => PermissionPolicy::class,
         Organization::class => OrganizationPolicy::class,
         ClientProfile::class => ClientProfilePolicy::class,
+        Airline::class => AirlinePolicy::class,
         CommonTable::class => CommonTablePolicy::class,
         MasterDataCategory::class => MasterDataCategoryPolicy::class,
         MasterDataItem::class => MasterDataItemPolicy::class,

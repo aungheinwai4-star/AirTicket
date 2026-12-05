@@ -27,6 +27,7 @@ class AirlinesRequest extends FormRequest
                 Rule::unique('airlines', 'airline_code')->ignore($this->routeRecordId('airline', 'id')),
             ],
             'description' => ['nullable', 'string', 'max:2000'],
+            'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ];
     }
 }

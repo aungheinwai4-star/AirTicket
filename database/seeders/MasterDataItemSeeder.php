@@ -12,24 +12,66 @@ class MasterDataItemSeeder extends Seeder
     public function run(): void
     {
         $items = [
+
+            // ==========================================
+            // GENERAL STATUS
+            // Airlines, Airports, Aircraft, Add-ons
+            // ==========================================
+
             'status' => [
                 ['key' => 'active', 'value' => 'Active', 'label' => 'Active'],
                 ['key' => 'inactive', 'value' => 'Inactive', 'label' => 'Inactive'],
-                ['key' => 'pending', 'value' => 'Pending', 'label' => 'Pending'],
-                ['key' => 'approved', 'value' => 'Approved', 'label' => 'Approved'],
-                ['key' => 'rejected', 'value' => 'Rejected', 'label' => 'Rejected'],
-                ['key' => 'archived', 'value' => 'Archived', 'label' => 'Archived'],
             ],
 
-            'order-status' => [
+            // ==========================================
+            // ACCOUNT STATUS
+            // ==========================================
+
+            'account-status' => [
+                ['key' => 'active', 'value' => 'Active', 'label' => 'Active'],
+                ['key' => 'inactive', 'value' => 'Inactive', 'label' => 'Inactive'],
+                ['key' => 'pending', 'value' => 'Pending', 'label' => 'Pending'],
+                ['key' => 'suspended', 'value' => 'Suspended', 'label' => 'Suspended'],
+            ],
+
+            // ==========================================
+            // FLIGHT STATUS
+            // ==========================================
+
+            'flight-status' => [
+                ['key' => 'scheduled', 'value' => 'Scheduled', 'label' => 'Scheduled'],
+                ['key' => 'boarding', 'value' => 'Boarding', 'label' => 'Boarding'],
+                ['key' => 'departed', 'value' => 'Departed', 'label' => 'Departed'],
+                ['key' => 'arrived', 'value' => 'Arrived', 'label' => 'Arrived'],
+                ['key' => 'delayed', 'value' => 'Delayed', 'label' => 'Delayed'],
+                ['key' => 'cancelled', 'value' => 'Cancelled', 'label' => 'Cancelled'],
+            ],
+
+            // ==========================================
+            // FLIGHT SEAT STATUS
+            // ==========================================
+
+            'flight-seat-status' => [
+                ['key' => 'available', 'value' => 'Available', 'label' => 'Available'],
+                ['key' => 'held', 'value' => 'Held', 'label' => 'Temporarily Reserved'],
+                ['key' => 'booked', 'value' => 'Booked', 'label' => 'Booked'],
+                ['key' => 'blocked', 'value' => 'Blocked', 'label' => 'Blocked'],
+            ],
+
+            // ==========================================
+            // BOOKING STATUS
+            // ==========================================
+
+            'booking-status' => [
                 ['key' => 'pending', 'value' => 'Pending', 'label' => 'Pending'],
                 ['key' => 'confirmed', 'value' => 'Confirmed', 'label' => 'Confirmed'],
-                ['key' => 'processing', 'value' => 'Processing', 'label' => 'Processing'],
-                ['key' => 'shipped', 'value' => 'Shipped', 'label' => 'Shipped'],
-                ['key' => 'completed', 'value' => 'Completed', 'label' => 'Completed'],
                 ['key' => 'cancelled', 'value' => 'Cancelled', 'label' => 'Cancelled'],
-                ['key' => 'refunded', 'value' => 'Refunded', 'label' => 'Refunded'],
+                ['key' => 'expired', 'value' => 'Expired', 'label' => 'Expired'],
             ],
+
+            // ==========================================
+            // PAYMENT STATUS
+            // ==========================================
 
             'payment-status' => [
                 ['key' => 'pending', 'value' => 'Pending', 'label' => 'Pending'],
@@ -40,31 +82,64 @@ class MasterDataItemSeeder extends Seeder
                 ['key' => 'refunded', 'value' => 'Refunded', 'label' => 'Refunded'],
             ],
 
+            // ==========================================
+            // PAYMENT METHOD
+            // ==========================================
+
             'payment-method' => [
-                ['key' => 'cash', 'value' => 'Cash', 'label' => 'Cash'],
-                ['key' => 'card', 'value' => 'Credit / Debit Card', 'label' => 'Card'],
+                ['key' => 'stripe-card', 'value' => 'Stripe Card', 'label' => 'Credit / Debit Card'],
                 ['key' => 'bank-transfer', 'value' => 'Bank Transfer', 'label' => 'Bank Transfer'],
                 ['key' => 'mobile-wallet', 'value' => 'Mobile Wallet', 'label' => 'Mobile Wallet'],
-                ['key' => 'online-payment', 'value' => 'Online Payment', 'label' => 'Online Payment'],
             ],
 
-            'shipping-status' => [
-                ['key' => 'pending', 'value' => 'Pending', 'label' => 'Pending'],
-                ['key' => 'ready-for-pickup', 'value' => 'Ready for Pickup', 'label' => 'Ready for Pickup'],
-                ['key' => 'picked-up', 'value' => 'Picked Up', 'label' => 'Picked Up'],
-                ['key' => 'in-transit', 'value' => 'In Transit', 'label' => 'In Transit'],
-                ['key' => 'out-for-delivery', 'value' => 'Out for Delivery', 'label' => 'Out for Delivery'],
-                ['key' => 'delivered', 'value' => 'Delivered', 'label' => 'Delivered'],
-                ['key' => 'failed', 'value' => 'Delivery Failed', 'label' => 'Delivery Failed'],
-                ['key' => 'returned', 'value' => 'Returned', 'label' => 'Returned'],
+            // ==========================================
+            // E-TICKET STATUS
+            // ==========================================
+
+            'ticket-status' => [
+                ['key' => 'issued', 'value' => 'Issued', 'label' => 'Issued'],
+                ['key' => 'cancelled', 'value' => 'Cancelled', 'label' => 'Cancelled'],
+                ['key' => 'refunded', 'value' => 'Refunded', 'label' => 'Refunded'],
             ],
 
-            'priority' => [
-                ['key' => 'low', 'value' => 'Low', 'label' => 'Low'],
-                ['key' => 'medium', 'value' => 'Medium', 'label' => 'Medium'],
-                ['key' => 'high', 'value' => 'High', 'label' => 'High'],
-                ['key' => 'urgent', 'value' => 'Urgent', 'label' => 'Urgent'],
+            // ==========================================
+            // SEAT CLASS
+            // ==========================================
+
+            'seat-class' => [
+                ['key' => 'economy', 'value' => 'Economy', 'label' => 'Economy Class'],
+                ['key' => 'premium-economy', 'value' => 'Premium Economy', 'label' => 'Premium Economy'],
+                ['key' => 'business', 'value' => 'Business', 'label' => 'Business Class'],
+                ['key' => 'first', 'value' => 'First', 'label' => 'First Class'],
             ],
+
+            // ==========================================
+            // SEAT TYPE
+            // ==========================================
+
+            'seat-type' => [
+                ['key' => 'window', 'value' => 'Window', 'label' => 'Window Seat'],
+                ['key' => 'middle', 'value' => 'Middle', 'label' => 'Middle Seat'],
+                ['key' => 'aisle', 'value' => 'Aisle', 'label' => 'Aisle Seat'],
+                ['key' => 'extra-legroom', 'value' => 'Extra Legroom', 'label' => 'Extra Legroom'],
+                ['key' => 'exit-row', 'value' => 'Exit Row', 'label' => 'Exit Row'],
+            ],
+
+            // ==========================================
+            // CURRENCY
+            // ==========================================
+
+            'currency' => [
+                ['key' => 'USD', 'value' => 'USD', 'label' => 'US Dollar'],
+                ['key' => 'MMK', 'value' => 'MMK', 'label' => 'Myanmar Kyat'],
+                ['key' => 'THB', 'value' => 'THB', 'label' => 'Thai Baht'],
+                ['key' => 'SGD', 'value' => 'SGD', 'label' => 'Singapore Dollar'],
+                ['key' => 'EUR', 'value' => 'EUR', 'label' => 'Euro'],
+            ],
+
+            // ==========================================
+            // PASSENGER GENDER
+            // ==========================================
 
             'gender' => [
                 ['key' => 'male', 'value' => 'Male', 'label' => 'Male'],
@@ -73,9 +148,15 @@ class MasterDataItemSeeder extends Seeder
                 ['key' => 'prefer-not-to-say', 'value' => 'Prefer not to say', 'label' => 'Prefer not to say'],
             ],
 
-            'yes-no' => [
-                ['key' => 'yes', 'value' => 'Yes', 'label' => 'Yes'],
-                ['key' => 'no', 'value' => 'No', 'label' => 'No'],
+            // ==========================================
+            // ADD-ON TYPE
+            // ==========================================
+
+            'add-on-type' => [
+                ['key' => 'meal', 'value' => 'Meal', 'label' => 'Meal Selection'],
+                ['key' => 'extra-baggage', 'value' => 'Extra Baggage', 'label' => 'Extra Baggage'],
+                ['key' => 'priority-boarding', 'value' => 'Priority Boarding', 'label' => 'Priority Boarding'],
+                ['key' => 'travel-insurance', 'value' => 'Travel Insurance', 'label' => 'Travel Insurance'],
             ],
         ];
 

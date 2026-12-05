@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Contracts\ClientProfileInterface;
 use App\Contracts\CommonTableInterface;
+use App\Contracts\AirlineInterface;
 use App\Contracts\MasterDataCategoryInterface;
 use App\Contracts\MasterDataItemInterface;
 use App\Contracts\MediaInterface;
@@ -14,6 +15,7 @@ use App\Contracts\roleInterface;
 use App\Contracts\UserInterface;
 use App\Repositories\ClientProfileRepository;
 use App\Repositories\CommonTableRepository;
+use App\Repositories\AirlineRepository;
 use App\Repositories\MasterDataCategoryRepository;
 use App\Repositories\MasterDataItemRepository;
 use App\Repositories\MediaRepository;
@@ -35,6 +37,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(messageInterface::class, messageRepository::class);
         $this->app->bind(OrganizationInterface::class, OrganizationRepository::class);
         $this->app->bind(ClientProfileInterface::class, ClientProfileRepository::class);
+        $this->app->bind(AirlineInterface::class, AirlineRepository::class);
         $this->app->bind(CommonTableInterface::class, CommonTableRepository::class);
         $this->app->bind(MasterDataCategoryInterface::class, MasterDataCategoryRepository::class);
         $this->app->bind(MasterDataItemInterface::class, MasterDataItemRepository::class);
