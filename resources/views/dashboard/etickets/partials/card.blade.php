@@ -1,0 +1,29 @@
+<article class="overflow-hidden rounded-xl border border-blue-100 bg-white shadow-sm">
+    <header class="flex items-center justify-between gap-3 bg-gradient-to-r from-[#0f4c9a] to-[#1475f7] px-5 py-4 text-white">
+        <div class="flex items-center gap-2 font-bold"><x-icon name="ticket" class="h-5 w-5" />AIRNOVA <span class="text-xs font-medium text-blue-100">E-Ticket</span></div>
+        <span @class([
+            'rounded-full px-2.5 py-1 text-xs font-bold',
+            'bg-emerald-100 text-emerald-800' => $ticket['status'] === 'Active',
+            'bg-amber-100 text-amber-800' => $ticket['status'] === 'Used',
+            'bg-rose-100 text-rose-800' => $ticket['status'] === 'Cancelled',
+            'bg-violet-100 text-violet-800' => $ticket['status'] === 'Refunded',
+        ])>{{ $ticket['status'] }}</span>
+    </header>
+    <div class="p-5">
+        <p class="text-[11px] font-bold uppercase tracking-[0.16em] text-slate-500">Passenger ticket</p>
+        <p class="mt-1 text-xl font-extrabold tracking-wide text-[#122b56]">{{ $ticket['reference'] }}</p>
+        <div class="mt-4 h-10 rounded-md border border-slate-100 bg-white" role="img" aria-label="Decorative ticket barcode" style="background-image: repeating-linear-gradient(90deg, #172554 0, #172554 2px, transparent 2px, transparent 4px, #172554 4px, #172554 5px, transparent 5px, transparent 8px); background-size: 100% 100%;"></div>
+        <div class="mt-4 flex h-28 items-center justify-center rounded-lg bg-gradient-to-br from-sky-100 via-blue-50 to-white text-blue-700">
+            <div class="text-center">
+                <x-icon name="plane" class="mx-auto h-10 w-10 rotate-[-12deg]" />
+                <p class="mt-2 text-xs font-bold">{{ $ticket['airline'] }}</p>
+            </div>
+        </div>
+        <div class="mt-4 grid grid-cols-2 gap-3 border-t border-dashed border-slate-200 pt-4 text-xs">
+            <div><p class="text-slate-500">Flight</p><p class="mt-1 font-bold text-slate-800">{{ $ticket['flight'] }}</p></div>
+            <div><p class="text-slate-500">Seat</p><p class="mt-1 font-bold text-slate-800">{{ $ticket['seat'] }}</p></div>
+            <div class="col-span-2"><p class="text-slate-500">Route</p><p class="mt-1 font-semibold text-slate-800">{{ $ticket['route'] }}</p></div>
+            <div class="col-span-2"><p class="text-slate-500">Departure</p><p class="mt-1 font-semibold text-slate-800">{{ \Illuminate\Support\Carbon::parse($ticket['issue_date'])->format('M d, Y') }} · {{ $ticket['departure'] }}</p></div>
+        </div>
+    </div>
+</article>

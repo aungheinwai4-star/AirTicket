@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>@yield('title', 'Admin Dashboard') - AIRNOVA Airlines</title>
+    <script>
+        (function () {
+            const dark = localStorage.getItem('theme') === 'dark';
+            document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+            document.documentElement.classList.toggle('dark', dark);
+        }());
+    </script>
+    <link rel="preconnect" href="https://fonts.bunny.net">
+    <link href="https://fonts.bunny.net/css?family=figtree:400,500,600,700&display=swap" rel="stylesheet">
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
+    <link rel="icon" type="image/png" href="{{ asset('rbac-logo.png') }}?v=1">
+    <style>
+        .admin-dashboard-body { background: #f3f6fc; }
+        .admin-dashboard-sidebar { position: fixed; inset: 0 auto 0 0; width: 220px; transform: translateX(-100%); background: #0b234c; }
+        .admin-dashboard-sidebar[data-open="true"] { transform: translateX(0); }
+        .admin-dashboard-main { min-height: 100vh; }
+        .admin-dashboard-search { background: #f0f3f9; }
+        .seat-map-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .seat-map-workspace { grid-template-columns: minmax(0, 1fr); }
+        .seat-map-grid { display: grid; grid-template-columns: 6rem repeat(3, 2rem) 5.5rem repeat(3, 2rem); column-gap: .5rem; row-gap: .5rem; }
+        .seat-map-scroll { max-height: 300px; overflow: auto; scrollbar-width: none; }
+        .seat-map-scroll::-webkit-scrollbar { display: none; }
+        .seat-map-stat-card {
+            border-color: #e2e8f0;
+            background: linear-gradient(140deg, #fff 20%, #f8fbff);
+            box-shadow: 0 3px 10px rgb(15 23 42 / 0.045);
+            transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+        }
+        .seat-map-stat-card:hover {
+            transform: translateY(-1px);
+            border-color: #bfdbfe;
+            box-shadow: 0 8px 18px rgb(37 99 235 / 0.09);
+        }
+        .seat-map-panel {
+            border-color: #dce7f5;
+            background: linear-gradient(145deg, #fff, #f8fbff);
+            box-shadow: 0 12px 28px rgb(30 64 175 / 0.07);
+        }
+        .seat-map-seat {
+            height: 2rem;
+            width: 2rem;
+            border: 1px solid rgb(255 255 255 / 0.45);
+            box-shadow: 0 3px 7px rgb(15 23 42 / 0.16), inset 0 1px 1px rgb(255 255 255 / 0.35);
+            transition: filter 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+        }
+        .seat-map-seat:hover { transform: translateY(-2px); filter: brightness(1.05); }
+        .seat-map-seat:active { transform: scale(.94); }
+        .seat-map-seat[data-seat-type="Economy"] { background: linear-gradient(145deg, #60a5fa, #2563eb); color: #fff; }
+        .seat-map-seat[data-seat-type="Business"] { background: linear-gradient(145deg, #a78bfa, #6d28d9); color: #fff; }
+        .seat-map-seat[data-seat-type="First Class"] { background: linear-gradient(145deg, #fcd34d, #f59e0b); color: #451a03; }
+        .seat-map-seat[data-seat-type="Unavailable"] { background: linear-gradient(145deg, #e2e8f0, #94a3b8); color: #475569; }
+        .seat-map-seat[data-seat-type="Exit Row"] { background: linear-gradient(145deg, #fb7185, #dc2626); color: #fff; }
+        .seat-map-legend-option[aria-pressed="true"] {
+            border-color: #93c5fd;
+            background: linear-gradient(100deg, #eff6ff, #f8fbff);
+            box-shadow: inset 3px 0 #3b82f6, 0 3px 8px rgb(37 99 235 / 0.08);
+        }
+        .seat-map-primary-action { box-shadow: 0 6px 14px rgb(37 99 235 / 0.24); }
+        @media (min-width: 560px) {
+            .seat-map-summary-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+            .seat-map-workspace { grid-template-columns: minmax(0, 1.5fr) minmax(220px, .8fr); }
+        }
+        @media (max-width: 559px) {
+            .seat-map-grid { grid-template-columns: 3rem repeat(3, 1.5rem) 1.5rem repeat(3, 1.5rem); column-gap: .25rem; row-gap: .25rem; }
+            .seat-map-seat { height: 1.5rem; width: 1.5rem; }
+        }
+        .admin-dashboard-nav {
+            min-height: 0;
+            scrollbar-width: none;
+        }
+        .admin-dashboard-nav::-webkit-scrollbar { display: none; }
+        .admin-dashboard-stat-grid, .admin-dashboard-feature-grid, .admin-dashboard-lower-grid { display: grid; gap: .75rem; }
+        .admin-dashboard-stat-grid { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+        .admin-dashboard-feature-grid, .admin-dashboard-lower-grid { grid-template-columns: minmax(0, 1fr); }
+        .admin-kpi-card[data-tone="blue"] { background: linear-gradient(135deg, #3b82f6, #38bdf8); }
+        .admin-kpi-card[data-tone="teal"] { background: linear-gradient(135deg, #14b8a6, #34d399); }
+        .admin-kpi-card[data-tone="amber"] { background: linear-gradient(135deg, #f59e0b, #fdba74); }
+        .admin-kpi-card[data-tone="violet"] { background: linear-gradient(135deg, #7c3aed, #a78bfa); }
+        .admin-promo { background: linear-gradient(135deg, #4c9cf5, #247bdc 55%, #153b80); }
+        @media (min-width: 640px) {
+            .admin-dashboard-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (min-width: 1024px) {
+            .admin-dashboard-sidebar { transform: translateX(0); }
+            .admin-dashboard-main { margin-left: 220px; }
+        }
+        @media (min-width: 1280px) {
+            .admin-dashboard-stat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+            .admin-dashboard-feature-grid { grid-template-columns: 1.4fr 1fr .95fr; }
+            .admin-dashboard-lower-grid { grid-template-columns: 1.55fr 1fr; }
+        }
+    </style>
+</head>
+<body class="admin-dashboard-body min-h-screen font-sans text-slate-900 antialiased">
+    <div
+        x-data="{
+            sidebarOpen: false,
+            profileOpen: false,
+            bookingQuery: '',
+            closeSidebar() {
+                this.sidebarOpen = false;
+                this.$nextTick(() => this.$refs.sidebarToggle.focus());
+            }
+        }"
+        @keydown.escape.window="if (profileOpen) profileOpen = false; else if (sidebarOpen) closeSidebar()"
+        class="min-h-screen"
+    >
+        <div x-cloak x-show="sidebarOpen" x-transition.opacity @click="closeSidebar()" class="fixed inset-0 z-40 bg-slate-950/50 lg:hidden" aria-hidden="true"></div>
+
+        @php
+            $adminNavigation = [
+                ['label' => 'Dashboard', 'icon' => 'layout-dashboard', 'href' => route('role.dashboard')],
+                ['label' => 'Customer Management', 'icon' => 'users', 'href' => auth()->user()->can('manage flights') ? route('role.passengers.index') : null],
+                ['label' => 'Airline Management', 'icon' => 'plane', 'href' => auth()->user()->can('manage flights') ? route('role.airlines.index') : null],
+                ['label' => 'Airport Management', 'icon' => 'map-pin', 'href' => auth()->user()->can('manage flights') ? route('role.airports.index') : null],
+                ['label' => 'Aircraft Management', 'icon' => 'plane', 'href' => auth()->user()->can('manage flights') ? route('role.aircraft.index') : null],
+                ['label' => 'Flight Management', 'icon' => 'calendar-days', 'href' => auth()->user()->can('manage flights') ? route('role.flights.index') : null],
+                ['label' => 'Fare Management', 'icon' => 'tag', 'href' => auth()->user()->can('manage flights') ? route('role.fares.dashboard') : null],
+                ['label' => 'Seat Management', 'icon' => 'seat', 'href' => auth()->user()->can('manage flights') ? route('role.seats.dashboard') : null],
+                ['label' => 'ADD-ONS Management', 'icon' => 'package-plus', 'href' => auth()->user()->can('manage flights') ? route('role.addons.dashboard') : null],
+                ['label' => 'Booking Management', 'icon' => 'ticket', 'href' => auth()->user()->can('manage flights') ? route('role.bookings.index') : null],
+                ['label' => 'User Management', 'icon' => 'users-round', 'href' => auth()->user()->can('manage users') ? route('role.users.index') : null],
+                ['label' => 'Payment Management', 'icon' => 'credit-card', 'href' => auth()->user()->can('manage flights') ? route('role.payments.index') : null],
+                ['label' => 'E-Ticket Management', 'icon' => 'ticket', 'href' => auth()->user()->can('manage flights') ? route('role.etickets.index') : null],
+                ['label' => 'Reports', 'icon' => 'chart', 'href' => null],
+                ['label' => 'Settings', 'icon' => 'settings', 'href' => route('role.profile')],
+            ];
+        @endphp
+
+        @php($compactAdminHeader = $__env->hasSection('compact-admin-header'))
+
+        <aside
+            id="admin-sidebar"
+            class="admin-dashboard-sidebar fixed inset-y-0 left-0 z-50 flex w-[220px] -translate-x-full flex-col text-white shadow-xl transition-transform duration-200 lg:translate-x-0"
+            :class="{ 'translate-x-0': sidebarOpen, '-translate-x-full lg:translate-x-0': !sidebarOpen }"
+            :data-open="sidebarOpen ? 'true' : 'false'"
+            aria-label="Admin navigation"
+        >
+            <a href="{{ route('home') }}" class="flex h-[118px] shrink-0 flex-col justify-center border-b border-white/10 px-6">
+                <span class="flex items-center gap-2">
+                    <svg class="h-9 w-9 text-[#1683ff]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/>
+                    </svg>
+                    <span class="text-xl font-extrabold tracking-wide">AIRNOVA</span>
+                </span>
+                <span class="ml-10 mt-0.5 text-[10px] tracking-[0.18em] text-blue-200">FLY BEYOND LIMITS</span>
+            </a>
+
+            <nav class="admin-dashboard-nav flex-1 space-y-1 overflow-y-auto px-2.5 py-4" aria-label="Airline management">
+                @foreach ($adminNavigation as $item)
+                    @if (in_array($item['label'], ['Reports', 'Settings'], true))
+                        <div class="mx-2 my-3 border-t border-white/15"></div>
+                    @endif
+                    @if ($item['href'])
+                        <a
+                            href="{{ $item['href'] }}"
+                            @click="closeSidebar()"
+                            @if ($item['label'] === 'Fare Management' && request()->routeIs('role.fares.*')) style="background-color:#1475f7;color:#fff;" aria-current="page" @endif
+                            @if ($item['label'] === 'E-Ticket Management' && request()->routeIs('role.etickets.*')) style="background-color:#1475f7;color:#fff;" aria-current="page" @endif
+                            @if ($item['label'] === 'Payment Management' && request()->routeIs('role.payments.*')) style="background-color:#1475f7;color:#fff;" aria-current="page" @endif
+                            @class([
+                                'flex min-h-10 items-center gap-3 rounded-lg px-3 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300',
+                                'text-white shadow-md shadow-blue-950/30' => ($item['label'] === 'Dashboard' && request()->routeIs('role.dashboard')) || ($item['label'] === 'Customer Management' && request()->routeIs('role.passengers.*')) || ($item['label'] === 'User Management' && request()->routeIs('role.users.*')) || ($item['label'] === 'Flight Management' && request()->routeIs('role.flights.*')) || ($item['label'] === 'Airport Management' && request()->routeIs('role.airports.*')) || ($item['label'] === 'Seat Management' && request()->routeIs('role.seats.*')) || ($item['label'] === 'ADD-ONS Management' && request()->routeIs('role.addons.*')),
+                                'text-blue-50 hover:bg-white/10' => !(($item['label'] === 'Dashboard' && request()->routeIs('role.dashboard')) || ($item['label'] === 'Customer Management' && request()->routeIs('role.passengers.*')) || ($item['label'] === 'User Management' && request()->routeIs('role.users.*')) || ($item['label'] === 'Flight Management' && request()->routeIs('role.flights.*')) || ($item['label'] === 'Airport Management' && request()->routeIs('role.airports.*')) || ($item['label'] === 'Seat Management' && request()->routeIs('role.seats.*')) || ($item['label'] === 'ADD-ONS Management' && request()->routeIs('role.addons.*'))),
+                            ])
+                            @if (($item['label'] === 'Dashboard' && request()->routeIs('role.dashboard')) || ($item['label'] === 'Customer Management' && request()->routeIs('role.passengers.*')) || ($item['label'] === 'User Management' && request()->routeIs('role.users.*')) || ($item['label'] === 'Flight Management' && request()->routeIs('role.flights.*')) || ($item['label'] === 'Airport Management' && request()->routeIs('role.airports.*')) || ($item['label'] === 'Seat Management' && request()->routeIs('role.seats.*')) || ($item['label'] === 'ADD-ONS Management' && request()->routeIs('role.addons.*'))) style="background-color:#1475f7;" @endif
+                            @if (($item['label'] === 'Dashboard' && request()->routeIs('role.dashboard')) || ($item['label'] === 'Customer Management' && request()->routeIs('role.passengers.*')) || ($item['label'] === 'User Management' && request()->routeIs('role.users.*')) || ($item['label'] === 'Flight Management' && request()->routeIs('role.flights.*')) || ($item['label'] === 'Airport Management' && request()->routeIs('role.airports.*')) || ($item['label'] === 'Seat Management' && request()->routeIs('role.seats.*')) || ($item['label'] === 'ADD-ONS Management' && request()->routeIs('role.addons.*'))) aria-current="page" @endif
+                        >
+                            <x-icon :name="$item['icon']" class="h-[17px] w-[17px] shrink-0" />
+                            <span class="truncate">{{ $item['label'] }}</span>
+                        </a>
+                    @else
+                        <span class="flex min-h-10 items-center gap-3 rounded-lg px-3 text-[12px] font-medium text-blue-50/90" aria-disabled="true" title="Coming soon">
+                            <x-icon :name="$item['icon']" class="h-[17px] w-[17px] shrink-0" />
+                            <span class="truncate">{{ $item['label'] }}</span>
+                        </span>
+                    @endif
+                @endforeach
+                <form method="POST" action="{{ route('logout') }}">
+                    @csrf
+                    <button type="submit" class="flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-[12px] font-medium text-blue-50/90 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300">
+                        <x-icon name="log-out" class="h-[17px] w-[17px] shrink-0" />
+                        Logout
+                    </button>
+                </form>
+            </nav>
+        </aside>
+
+        <div class="admin-dashboard-main min-h-screen lg:ml-[220px]">
+            <header @class([
+                'sticky top-0 z-30 flex items-center border-b border-slate-200/80 bg-white/95 shadow-sm backdrop-blur',
+                'h-12 gap-3 px-5' => $compactAdminHeader,
+                'h-16 gap-4 px-4 sm:px-6 lg:px-7' => !$compactAdminHeader,
+            ])>
+                <button
+                    type="button"
+                    x-ref="sidebarToggle"
+                    id="admin-sidebar-toggle"
+                    @click="sidebarOpen = !sidebarOpen"
+                    @class([
+                        'flex shrink-0 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 lg:hidden',
+                        'h-8 w-8' => $compactAdminHeader,
+                        'h-9 w-9' => !$compactAdminHeader,
+                    ])
+                    :aria-label="sidebarOpen ? 'Close admin navigation' : 'Open admin navigation'"
+                    :aria-expanded="sidebarOpen"
+                    aria-controls="admin-sidebar"
+                >
+                    <svg x-show="!sidebarOpen" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+                    <svg x-cloak x-show="sidebarOpen" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+                </button>
+                <div @class([
+                    'admin-dashboard-search flex w-full items-center rounded-full text-slate-400',
+                    'max-w-[110px] gap-2 px-2 py-0.5' => $compactAdminHeader,
+                    'max-w-[125px] gap-2 px-2.5 py-1' => !$compactAdminHeader,
+                ]) style="width: {{ $compactAdminHeader ? '110px' : '125px' }}; max-width: 100%;">
+                    <x-icon name="search" class="h-3.5 w-3.5 shrink-0" />
+                    <input type="search" x-model="bookingQuery" @class([
+                        'w-full border-0 bg-transparent text-slate-700 outline-none placeholder:text-slate-400 focus:ring-0',
+                        'text-[11px]' => $compactAdminHeader,
+                        'text-xs' => !$compactAdminHeader,
+                    ]) placeholder="{{ $compactAdminHeader ? 'Search...' : 'Search bookings...' }}" aria-label="Search sample bookings">
+                </div>
+                <div @class([
+                    'ml-auto flex items-center',
+                    'gap-2.5' => $compactAdminHeader,
+                    'gap-4 sm:gap-6' => !$compactAdminHeader,
+                ])>
+                    <button
+                        type="button"
+                        x-data="{ dark: document.documentElement.dataset.theme === 'dark' }"
+                        @click="dark = !dark; document.documentElement.dataset.theme = dark ? 'dark' : 'light'; document.documentElement.classList.toggle('dark', dark); localStorage.setItem('theme', dark ? 'dark' : 'light')"
+                        :aria-label="dark ? 'Switch to light theme' : 'Switch to dark theme'"
+                        class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-600 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    >
+                        <x-icon name="moon" x-cloak x-show="!dark" class="h-6 w-6" />
+                        <x-icon name="sun" x-cloak x-show="dark" class="h-6 w-6" />
+                    </button>
+                    <div class="relative" @click.outside="profileOpen = false">
+                        <button
+                            type="button"
+                            @click="profileOpen = !profileOpen"
+                            :aria-expanded="profileOpen"
+                            aria-haspopup="true"
+                            class="inline-flex items-center gap-2 rounded-xl py-1.5 pl-1 pr-1.5 text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                        >
+                            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-base font-semibold text-indigo-600">
+                                {{ strtoupper(substr(auth()->user()->first_name ?: auth()->user()->name ?: auth()->user()->email, 0, 1)) }}
+                            </span>
+                            <span class="max-w-24 truncate text-base font-medium">{{ auth()->user()->first_name ?: auth()->user()->name ?: 'Admin' }}</span>
+                            <x-icon name="chevron-down" class="h-5 w-5 shrink-0 text-slate-500" />
+                        </button>
+                        <div
+                            x-cloak
+                            x-show="profileOpen"
+                            x-transition.origin.top.right
+                            class="absolute right-0 z-50 mt-2 w-80 max-w-[calc(100vw-1rem)] rounded-2xl border border-slate-200 bg-white p-3 shadow-xl"
+                        >
+                            <div class="px-3 py-2">
+                                <p class="truncate text-base font-semibold text-slate-800">{{ auth()->user()->first_name ?: auth()->user()->name ?: 'Admin' }}</p>
+                                <p class="truncate text-sm text-slate-500">{{ auth()->user()->email }}</p>
+                            </div>
+                            <div class="my-2 border-t border-slate-100"></div>
+                            <a href="{{ route('profile.edit') }}" class="flex items-center gap-3 rounded-xl px-3 py-3 text-base text-slate-600 transition hover:bg-slate-50 hover:text-slate-900">
+                                <x-icon name="user-round" class="h-5 w-5" />
+                                <span>My profile</span>
+                            </a>
+                            <form method="POST" action="{{ route('logout') }}">
+                                @csrf
+                                <button type="submit" class="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-base text-slate-600 transition hover:bg-slate-50 hover:text-slate-900">
+                                    <x-icon name="log-out" class="h-5 w-5" />
+                                    <span>Sign out</span>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <main @class([
+                'mx-auto max-w-[1500px]',
+                'px-5 py-3' => $compactAdminHeader,
+                'px-4 py-5 sm:px-6 lg:px-7' => !$compactAdminHeader,
+            ])>
+                @yield('content')
+            </main>
+        </div>
+    </div>
+</body>
+</html>

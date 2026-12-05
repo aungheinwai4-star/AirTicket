@@ -1,0 +1,56 @@
+@extends('layouts.admin-dashboard')
+
+@section('title', 'Payment List')
+
+@section('content')
+<section class="space-y-5" aria-labelledby="payments-heading">
+    @include('dashboard.payments.partials.navigation')
+
+    <nav class="text-xs font-medium text-slate-500" aria-label="Breadcrumb">
+        <a href="{{ route('role.dashboard') }}" class="hover:text-blue-700">Dashboard</a>
+        <span class="mx-1.5">›</span><span class="text-slate-700">Payment Management</span>
+        <span class="mx-1.5">›</span><span class="text-slate-700">Payment List</span>
+    </nav>
+
+    <header class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 id="payments-heading" class="flex items-center gap-2 text-2xl font-bold tracking-tight text-[#122b56]">
+                <x-icon name="credit-card" class="h-6 w-6 text-blue-600" />Payment List
+            </h1>
+            <p class="mt-1 text-sm text-slate-500">Review payment transactions, check verification, and open payment details.</p>
+        </div>
+        <a href="{{ route('role.payments.export', request()->query()) }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"><x-icon name="download" class="h-4 w-4" />Export Report</a>
+    </header>
+
+    <form method="GET" action="{{ route('role.payments.index') }}" class="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 xl:grid-cols-[180px_170px_minmax(250px,1fr)_auto_auto]">
+        <label class="text-xs font-semibold text-slate-600">Payment Method
+            <select name="method" class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500">
+                <option value="">All Methods</option>
+                @foreach ($methods as $method)
+                    <option value="{{ $method }}" @selected(($filters['method'] ?? '') === $method)>{{ $method }}</option>
+                @endforeach
+            </select>
+        </label>
+        <label class="text-xs font-semibold text-slate-600">Status
+            <select name="status" class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500">
+                <option value="">All Statuses</option>
+                @foreach ($statuses as $status)
+                    <option value="{{ $status }}" @selected(($filters['status'] ?? '') === $status)>{{ $status }}</option>
+                @endforeach
+            </select>
+        </label>
+        <div class="grid grid-cols-2 gap-3">
+            <label class="text-xs font-semibold text-slate-600">Date From
+                <input type="date" name="date_from" value="{{ $filters['date_from'] ?? '' }}" class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500">
+            </label>
+            <label class="text-xs font-semibold text-slate-600">Date To
+                <input type="date" name="date_to" value="{{ $filters['date_to'] ?? '' }}" class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500">
+            </label>
+        </div>
+        <a href="{{ route('role.payments.index') }}" class="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-600 hover:bg-slate-50">Reset</a>
+        <button type="submit" class="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 text-sm font-semibold text-white hover:bg-blue-700"><x-icon name="search" class="h-4 w-4" />Search</button>
+    </form>
+
+    @include('dashboard.payments.partials.table', ['payments' => $payments])
+</section>
+@endsection
