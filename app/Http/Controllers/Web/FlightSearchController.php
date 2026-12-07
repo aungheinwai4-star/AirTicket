@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Models\Airline;
 use App\Services\DemoFlightSchedule;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -23,17 +24,17 @@ class FlightSearchController extends Controller
             ]);
 
             if ($selectionValidator->fails()) {
-                return view('home', [
+                return view('home', $this->homeViewData([
                     'flightSearch' => null,
                     'errors' => $selectionValidator->errors(),
                     'selectedDestination' => null,
-                ]);
+                ]));
             }
 
-            return view('home', [
+            return view('home', $this->homeViewData([
                 'flightSearch' => null,
                 'selectedDestination' => $selectionValidator->validated()['destination'] ?? null,
-            ]);
+            ]));
         }
 
         $validator = Validator::make($query, [
@@ -64,10 +65,10 @@ class FlightSearchController extends Controller
         });
 
         if ($validator->fails()) {
-            return view('home', [
+            return view('home', $this->homeViewData([
                 'flightSearch' => null,
                 'errors' => $validator->errors(),
-            ]);
+            ]));
         }
 
         $flightSearch = array_merge([
@@ -90,9 +91,22 @@ class FlightSearchController extends Controller
                 : $first['price'] <=> $second['price'];
         });
 
-        return view('home', [
+        return view('home', $this->homeViewData([
             'flightSearch' => $flightSearch,
             'demoFlights' => $demoFlights,
+        ]));
+    }
+
+    private function homeViewData(array $data): array
+    {
+        return array_merge($data, [
+            'availableAirlines' => Airline::query()
+                ->whereHas('status', static fn ($status) => $status
+                    ->where('key', 'active')
+                    ->whereHas('category', static fn ($category) => $category->where('key', 'status')))
+                ->with('media')
+                ->orderBy('name')
+                ->get(['id', 'name', 'airline_code']),
         ]);
     }
 }

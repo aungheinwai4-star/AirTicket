@@ -13,6 +13,16 @@
         ->orderBy('value')
         ->get();
     $currentImage = $airline?->media?->first();
+    $currentImageUrl = null;
+
+    if ($currentImage && \Illuminate\Support\Facades\Storage::disk('private')->exists($currentImage->url)) {
+        $imageMimeType = $currentImage->mime_type
+            ?: \Illuminate\Support\Facades\Storage::disk('private')->mimeType($currentImage->url)
+            ?: 'application/octet-stream';
+        $currentImageUrl = 'data:'.$imageMimeType.';base64,'.base64_encode(
+            \Illuminate\Support\Facades\Storage::disk('private')->get($currentImage->url)
+        );
+    }
 @endphp
 
 <div class="grid gap-5 sm:grid-cols-2">
@@ -52,6 +62,7 @@
     <x-crud.image-upload
         name="image"
         label="Airline logo"
+        :current-url="$currentImageUrl"
         :current-name="$currentImage?->original_filename"
         class="sm:col-span-2"
     />

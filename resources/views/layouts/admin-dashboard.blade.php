@@ -125,7 +125,7 @@
 
             $adminNavigation = [
                 ['label' => 'Dashboard', 'icon' => 'layout-dashboard', 'href' => $navigationRoleSlug ? route('role.dashboard', $roleRouteParameters) : route('dashboard')],
-                ['label' => 'Customer Management', 'icon' => 'users', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.passengers.index', $roleRouteParameters) : null],
+                ['label' => 'Passenger Management', 'icon' => 'users', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.passengers.index', $roleRouteParameters) : null],
                 ['label' => 'Airline Management', 'icon' => 'plane', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.airlines.index', $roleRouteParameters) : null],
                 ['label' => 'Airport Management', 'icon' => 'map-pin', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.airports.index', $roleRouteParameters) : null],
                 ['label' => 'Aircraft Management', 'icon' => 'plane', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.aircraft.index', $roleRouteParameters) : null],
@@ -172,7 +172,7 @@
                         @php
                             $isActive = match ($item['label']) {
                                 'Dashboard' => request()->routeIs('dashboard', 'role.dashboard'),
-                                'Customer Management' => request()->routeIs('role.passengers.*'),
+                                'Passenger Management' => request()->routeIs('role.passengers.*'),
                                 'Airline Management' => request()->routeIs('role.airlines.*', 'airlines.*'),
                                 'Airport Management' => request()->routeIs('role.airports.*'),
                                 'Aircraft Management' => request()->routeIs('role.aircraft.*'),

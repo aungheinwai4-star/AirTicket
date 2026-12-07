@@ -4,7 +4,7 @@
 @section('description', 'Add an airline to the booking system.')
 
 @section('content')
-<div class="mx-auto max-w-3xl">
+<div class="mx-auto w-full max-w-5xl">
     <x-crud.page-heading
         title="Create airline"
         description="Enter the airline details and choose its current status."
@@ -12,7 +12,7 @@
         back-label="Back to airlines"
     />
     <x-crud.panel>
-        <form action="{{ route('role.airlines.store') }}" method="POST" enctype="multipart/form-data" class="space-y-5">
+        <form action="{{ route('role.airlines.store') }}" method="POST" enctype="multipart/form-data" class="space-y-4">
             @csrf
             @include('airlines._form')
             <x-crud.form-actions

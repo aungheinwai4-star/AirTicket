@@ -234,11 +234,41 @@
 
     <section aria-label="Available airlines" class="mx-auto max-w-[1232px] px-4 pb-14 pt-36 sm:px-6 lg:px-0">
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 lg:gap-4">
-            @foreach (['Myanmar Airways International', 'Thai Airways', 'Singapore Airlines', 'Emirates', 'Qatar Airways'] as $airline)
-                <div class="flex min-h-[88px] items-center justify-center rounded-2xl bg-white px-4 text-center text-sm font-bold text-slate-700 shadow-sm">
-                    {{ $airline }}
+            @forelse ($availableAirlines as $airline)
+                @php
+                    $media = $airline->media->first();
+                    $logoDataUri = null;
+
+                    if ($media && \Illuminate\Support\Facades\Storage::disk('private')->exists($media->url)) {
+                        $logoMimeType = $media->mime_type
+                            ?: \Illuminate\Support\Facades\Storage::disk('private')->mimeType($media->url)
+                            ?: 'application/octet-stream';
+                        $logoDataUri = 'data:'.$logoMimeType.';base64,'.base64_encode(
+                            \Illuminate\Support\Facades\Storage::disk('private')->get($media->url)
+                        );
+                    }
+                @endphp
+                <div class="flex min-h-[128px] flex-col items-center justify-center rounded-2xl bg-white px-4 py-4 text-center shadow-sm">
+                    @if ($logoDataUri)
+                        <img
+                            src="{{ $logoDataUri }}"
+                            alt="{{ $airline->name }} logo"
+                            class="mb-2 h-12 w-12 object-contain"
+                            loading="lazy"
+                        >
+                    @else
+                        <span class="mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-400" aria-label="No airline logo">
+                            {{ $airline->airline_code }}
+                        </span>
+                    @endif
+                    <span class="text-sm font-bold text-slate-700">{{ $airline->name }}</span>
+                    <span class="mt-1 text-xs font-semibold tracking-wider text-slate-400">{{ $airline->airline_code }}</span>
                 </div>
-            @endforeach
+            @empty
+                <p class="col-span-full rounded-2xl bg-white px-4 py-6 text-center text-sm text-slate-500 shadow-sm">
+                    No active airlines are available right now.
+                </p>
+            @endforelse
         </div>
     </section>
 

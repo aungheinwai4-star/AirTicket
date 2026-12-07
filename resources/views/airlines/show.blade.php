@@ -8,6 +8,16 @@
     $airline = $data;
     $statusLabel = data_get($airline, 'status.label') ?: data_get($airline, 'status.value', 'Unknown');
     $currentImage = $airline->media->first();
+    $currentImageUrl = null;
+
+    if ($currentImage && \Illuminate\Support\Facades\Storage::disk('private')->exists($currentImage->url)) {
+        $imageMimeType = $currentImage->mime_type
+            ?: \Illuminate\Support\Facades\Storage::disk('private')->mimeType($currentImage->url)
+            ?: 'application/octet-stream';
+        $currentImageUrl = 'data:'.$imageMimeType.';base64,'.base64_encode(
+            \Illuminate\Support\Facades\Storage::disk('private')->get($currentImage->url)
+        );
+    }
 @endphp
 
 <section class="mx-auto max-w-4xl space-y-5">
@@ -29,6 +39,18 @@
 
     <div class="surface-card p-6">
         <dl class="grid gap-5 sm:grid-cols-2">
+            @if ($currentImageUrl)
+                <div class="sm:col-span-2">
+                    <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Airline image</dt>
+                    <dd class="mt-2">
+                        <img
+                            src="{{ $currentImageUrl }}"
+                            alt="{{ $airline->name }} logo"
+                            class="h-32 w-32 rounded-xl border border-slate-200 bg-white object-contain p-2"
+                        >
+                    </dd>
+                </div>
+            @endif
             <div>
                 <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Airline name</dt>
                 <dd class="mt-1 text-sm font-semibold text-slate-900">{{ $airline->name }}</dd>
