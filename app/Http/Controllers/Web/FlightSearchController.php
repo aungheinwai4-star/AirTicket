@@ -4,15 +4,23 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Models\Airline;
+use App\Models\Airport;
 use App\Services\DemoFlightSchedule;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class FlightSearchController extends Controller
 {
     public function __invoke(Request $request): View
     {
+        $airports = Airport::query()
+            ->activeForBooking()
+            ->orderBy('name')
+            ->get(['id', 'airport_code', 'name']);
+        $airportCodes = $airports->pluck('airport_code')->all();
         $query = $request->query();
         $hasSearch = collect(['from', 'to', 'depart_date'])->contains(
             fn (string $key): bool => array_key_exists($key, $query)
@@ -20,7 +28,7 @@ class FlightSearchController extends Controller
 
         if (! $hasSearch) {
             $selectionValidator = Validator::make($query, [
-                'destination' => ['sometimes', 'string', 'in:NPT,BKK,SIN,KUL,DPS,PEN,CGK,MNL,HKT'],
+                'destination' => ['sometimes', 'string', Rule::in($airportCodes)],
             ]);
 
             if ($selectionValidator->fails()) {
@@ -28,18 +36,18 @@ class FlightSearchController extends Controller
                     'flightSearch' => null,
                     'errors' => $selectionValidator->errors(),
                     'selectedDestination' => null,
-                ]));
+                ], $airports));
             }
 
             return view('home', $this->homeViewData([
                 'flightSearch' => null,
                 'selectedDestination' => $selectionValidator->validated()['destination'] ?? null,
-            ]));
+            ], $airports));
         }
 
         $validator = Validator::make($query, [
-            'from' => ['required', 'string', 'in:RGN,MDL,NPT,BKK,SIN,KUL,DPS,PEN,CGK,MNL,HKT'],
-            'to' => ['required', 'string', 'in:RGN,MDL,NPT,BKK,SIN,KUL,DPS,PEN,CGK,MNL,HKT', 'different:from'],
+            'from' => ['required', 'string', Rule::in($airportCodes)],
+            'to' => ['required', 'string', Rule::in($airportCodes), 'different:from'],
             'depart_date' => ['required', 'date', 'after_or_equal:today'],
             'return_date' => ['nullable', 'required_if:trip_type,round_trip', 'date', 'after_or_equal:depart_date'],
             'trip_type' => ['required', 'in:one_way,round_trip'],
@@ -68,7 +76,7 @@ class FlightSearchController extends Controller
             return view('home', $this->homeViewData([
                 'flightSearch' => null,
                 'errors' => $validator->errors(),
-            ]));
+            ], $airports));
         }
 
         $flightSearch = array_merge([
@@ -94,12 +102,13 @@ class FlightSearchController extends Controller
         return view('home', $this->homeViewData([
             'flightSearch' => $flightSearch,
             'demoFlights' => $demoFlights,
-        ]));
+        ], $airports));
     }
 
-    private function homeViewData(array $data): array
+    private function homeViewData(array $data, Collection $airports): array
     {
         return array_merge($data, [
+            'airports' => $airports,
             'availableAirlines' => Airline::query()
                 ->whereHas('status', static fn ($status) => $status
                     ->where('key', 'active')

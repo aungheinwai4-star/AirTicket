@@ -2,6 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Models\Address;
+use App\Models\Aircraft;
+use App\Models\Airline;
+use App\Models\Airport;
+use App\Models\Country;
+use App\Models\Flight;
+use App\Models\MasterDataCategory;
+use App\Models\MasterDataItem;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
@@ -12,62 +20,121 @@ class FlightManagementTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_flight_management_lists_searches_and_shows_demo_flights(): void
+    public function test_flights_can_be_created_updated_viewed_and_deleted(): void
     {
         $user = $this->createFlightManager();
+        $references = $this->createFlightReferences();
+        $this->actingAs($user);
 
-        $this->actingAs($user)
-            ->get(route('role.flights.index', ['roleSlug' => 'flight-manager']))
+        $this->get(route('role.flights.create', ['roleSlug' => 'flight-manager']))
             ->assertOk()
-            ->assertSee('Flight List')
-            ->assertSee('SQ978')
-            ->assertSee(route('role.flights.index', ['roleSlug' => 'flight-manager']), false);
+            ->assertSee('Create flight')
+            ->assertSee('name="flight_number"', false)
+            ->assertSee('name="departure_datetime"', false);
 
-        $this->get(route('role.flights.index', [
+        $this->post(route('role.flights.store', ['roleSlug' => 'flight-manager']), [
+            'airline_id' => $references['airline']->id,
+            'aircraft_id' => $references['aircraft']->id,
+            'departure_airport_id' => $references['departure']->id,
+            'arrival_airport_id' => $references['arrival']->id,
+            'status_id' => $references['status']->id,
+            'flight_number' => 'AB123',
+            'departure_datetime' => '2026-12-10T10:30',
+            'arrival_datetime' => '2026-12-10T12:45',
+        ])
+            ->assertRedirect(route('role.flights.index', ['roleSlug' => 'flight-manager']))
+            ->assertSessionHasNoErrors();
+
+        $flight = Flight::query()->where('flight_number', 'AB123')->firstOrFail();
+
+        $this->get(route('role.flights.edit', [
             'roleSlug' => 'flight-manager',
-            'search' => 'EK348',
+            'id' => $flight->id,
         ]))
             ->assertOk()
-            ->assertSee('EK348')
-            ->assertDontSee('SQ978');
+            ->assertSee('Edit flight')
+            ->assertSee('AB123');
+
+        $this->get(route('role.flights.index', ['roleSlug' => 'flight-manager']))
+            ->assertOk()
+            ->assertSee('Flight schedule')
+            ->assertSee('AB123')
+            ->assertSee('2h 15m');
 
         $this->get(route('role.flights.show', [
             'roleSlug' => 'flight-manager',
-            'flight' => 'SQ978',
+            'id' => $flight->id,
         ]))
             ->assertOk()
-            ->assertSee('Flight Details')
-            ->assertSee('Singapore (SIN)')
-            ->assertSee('Booking Records');
+            ->assertSee('Flight details')
+            ->assertSee('2h 15m')
+            ->assertSee('Yangon International Airport')
+            ->assertSee('Naypyidaw Airport');
+
+        $this->put(route('role.flights.update', [
+            'roleSlug' => 'flight-manager',
+            'id' => $flight->id,
+        ]), [
+            'airline_id' => $references['airline']->id,
+            'aircraft_id' => $references['aircraft']->id,
+            'departure_airport_id' => $references['departure']->id,
+            'arrival_airport_id' => $references['arrival']->id,
+            'status_id' => $references['status']->id,
+            'flight_number' => 'AB124',
+            'departure_datetime' => '2026-12-10T10:30',
+            'arrival_datetime' => '2026-12-10T13:00',
+        ])
+            ->assertRedirect(route('role.flights.index', ['roleSlug' => 'flight-manager']))
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('flights', [
+            'id' => $flight->id,
+            'flight_number' => 'AB124',
+        ]);
+
+        $this->delete(route('role.flights.destroy', [
+            'roleSlug' => 'flight-manager',
+            'id' => $flight->id,
+        ]))
+            ->assertRedirect(route('role.flights.index', ['roleSlug' => 'flight-manager']))
+            ->assertSessionHas('success');
+
+        $this->assertSoftDeleted('flights', ['id' => $flight->id]);
     }
 
-    public function test_flight_manager_can_update_a_flight_status(): void
+    public function test_flight_service_rejects_an_aircraft_from_another_airline(): void
     {
         $user = $this->createFlightManager();
+        $references = $this->createFlightReferences();
+        $otherAirline = Airline::create([
+            'status_id' => $references['status']->id,
+            'name' => 'Other Airline',
+            'airline_code' => 'OTH',
+        ]);
+        $otherAircraft = Aircraft::create([
+            'airline_id' => $otherAirline->id,
+            'status_id' => $references['status']->id,
+            'aircraft_code' => 'OTH-001',
+            'model' => 'Other Jet',
+        ]);
 
         $this->actingAs($user)
-            ->put(route('role.flights.status.update', [
-                'roleSlug' => 'flight-manager',
-                'flight' => 'SQ978',
-            ]), [
-                'status' => 'Inactive',
-                'reason' => 'Scheduled maintenance',
+            ->post(route('role.flights.store', ['roleSlug' => 'flight-manager']), [
+                'airline_id' => $references['airline']->id,
+                'aircraft_id' => $otherAircraft->id,
+                'departure_airport_id' => $references['departure']->id,
+                'arrival_airport_id' => $references['arrival']->id,
+                'status_id' => $references['status']->id,
+                'flight_number' => 'AB999',
+                'departure_datetime' => '2026-12-10T10:30',
+                'arrival_datetime' => '2026-12-10T12:45',
             ])
-            ->assertRedirect(route('role.flights.show', [
-                'roleSlug' => 'flight-manager',
-                'flight' => 'SQ978',
-            ]))
-            ->assertSessionHas('status', 'Flight status updated.');
+            ->assertSessionHasErrors('aircraft_id');
 
-        $this->get(route('role.flights.show', [
-            'roleSlug' => 'flight-manager',
-            'flight' => 'SQ978',
-        ]))
-            ->assertOk()
-            ->assertSee('Inactive');
+        $this->assertDatabaseMissing('flights', ['flight_number' => 'AB999']);
     }
 
-    public function test_flight_management_requires_its_permission(): void
+    public function test_flight_routes_require_the_manage_flights_permission(): void
     {
         $role = Role::create(['name' => 'flight-reader', 'guard_name' => 'web']);
         $user = User::factory()->create();
@@ -87,5 +154,60 @@ class FlightManagementTest extends TestCase
         $user->assignRole($role);
 
         return $user;
+    }
+
+    private function createFlightReferences(): array
+    {
+        $statusCategory = MasterDataCategory::create([
+            'key' => 'status',
+            'name' => 'Status',
+            'is_active' => true,
+        ]);
+        $status = MasterDataItem::create([
+            'master_data_category_id' => $statusCategory->id,
+            'key' => 'active',
+            'value' => 'Active',
+            'label' => 'Active',
+            'is_active' => true,
+        ]);
+        $airline = Airline::create([
+            'status_id' => $status->id,
+            'name' => 'Myanmar Airways International',
+            'airline_code' => 'MAI',
+        ]);
+        $aircraft = Aircraft::create([
+            'airline_id' => $airline->id,
+            'status_id' => $status->id,
+            'aircraft_code' => 'XY-1234',
+            'model' => 'Boeing 737-800',
+        ]);
+        $country = Country::create([
+            'iso2' => 'MM',
+            'iso3' => 'MMR',
+            'name' => 'Myanmar',
+        ]);
+        $departure = $this->createAirport('RGN', 'Yangon International Airport', $status, $country);
+        $arrival = $this->createAirport('NYT', 'Naypyidaw Airport', $status, $country);
+
+        return compact('airline', 'aircraft', 'departure', 'arrival', 'status');
+    }
+
+    private function createAirport(string $code, string $name, MasterDataItem $status, Country $country): Airport
+    {
+        $address = Address::forceCreate([
+            'addressable_type' => Airport::class,
+            'addressable_id' => 0,
+            'country_id' => $country->id,
+            'address_line_1' => 'Airport Road',
+            'is_default' => false,
+        ]);
+
+        return Airport::create([
+            'status_id' => $status->id,
+            'address_id' => $address->id,
+            'airport_code' => $code,
+            'name' => $name,
+            'timezone' => 'Asia/Yangon',
+        ]);
     }
 }

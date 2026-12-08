@@ -29,6 +29,7 @@ class AircraftRequest extends FormRequest
             'model' => ['required', 'string', 'max:100'],
             'manufacturer' => ['nullable', 'string', 'max:100'],
             'description' => ['nullable', 'string', 'max:2000'],
+            'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ];
     }
 }

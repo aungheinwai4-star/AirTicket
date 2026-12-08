@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Models\Airport;
 use App\Services\DemoFlightSchedule;
 use App\Services\DemoSeatMap;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class SeatSelectionController extends Controller
@@ -14,11 +16,12 @@ class SeatSelectionController extends Controller
     public function __invoke(Request $request): View
     {
         $schedule = DemoFlightSchedule::all();
+        $airportCodes = Airport::query()->activeForBooking()->pluck('airport_code')->all();
         $query = $request->query();
         $validator = Validator::make($query, [
             'flight' => ['required', 'string', 'in:'.implode(',', array_keys($schedule))],
-            'from' => ['required', 'string', 'in:RGN,MDL,NPT,BKK,SIN,KUL,DPS,PEN,CGK,MNL,HKT'],
-            'to' => ['required', 'string', 'in:RGN,MDL,NPT,BKK,SIN,KUL,DPS,PEN,CGK,MNL,HKT', 'different:from'],
+            'from' => ['required', 'string', Rule::in($airportCodes)],
+            'to' => ['required', 'string', Rule::in($airportCodes), 'different:from'],
             'depart_date' => ['required', 'date', 'after_or_equal:today'],
             'return_date' => ['nullable', 'required_if:trip_type,round_trip', 'date', 'after_or_equal:depart_date'],
             'trip_type' => ['required', 'in:one_way,round_trip'],
@@ -66,6 +69,12 @@ class SeatSelectionController extends Controller
         return view('flights.seat-selection', [
             'flight' => $schedule[$validated['flight']],
             'flightSearch' => $flightSearch,
+            'airportLabels' => Airport::query()
+                ->activeForBooking()
+                ->whereIn('airport_code', [$flightSearch['from'], $flightSearch['to']])
+                ->get(['id', 'address_id', 'airport_code', 'name'])
+                ->mapWithKeys(fn (Airport $airport) => [$airport->airport_code => $airport->display_name])
+                ->all(),
             'passengers' => $passengers,
             'seatColumns' => $flightSearch['cabin'] === 'First Class'
                 ? DemoSeatMap::firstClassColumns()

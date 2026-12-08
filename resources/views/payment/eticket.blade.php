@@ -1,17 +1,5 @@
 @php
-    $airports = [
-        'RGN' => 'Yangon',
-        'MDL' => 'Mandalay',
-        'NPT' => 'Nay Pyi Taw',
-        'BKK' => 'Bangkok',
-        'SIN' => 'Singapore',
-        'KUL' => 'Kuala Lumpur',
-        'DPS' => 'Denpasar Bali',
-        'PEN' => 'Penang',
-        'CGK' => 'Jakarta',
-        'MNL' => 'Manila',
-        'HKT' => 'Phuket',
-    ];
+    $airports = $booking['airportLabels'] ?? [];
     $departureDate = \Illuminate\Support\Carbon::parse($booking['flightSearch']['depart_date']);
 @endphp
 <!DOCTYPE html>

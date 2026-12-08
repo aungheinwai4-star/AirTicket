@@ -26,17 +26,15 @@ class BookingsRequest extends FormRequest
                 'required',
                 'string',
                 'max:30',
-                Rule::unique('bookings', 'booking_reference')->ignore($this->routeRecordId('booking', 'id')),
+                Rule::unique('bookings', 'booking_reference')->ignore($this->routeRecordId('id')),
             ],
             'pnr' => [
                 'nullable',
                 'string',
                 'max:20',
-                Rule::unique('bookings', 'pnr')->ignore($this->routeRecordId('booking', 'id')),
+                Rule::unique('bookings', 'pnr')->ignore($this->routeRecordId('id')),
             ],
-            'total_amount' => ['sometimes', 'numeric', 'decimal:0,2', 'min:0'],
             'booked_at' => ['nullable', 'date'],
-            'cancelled_at' => ['nullable', 'date'],
         ];
     }
 }

@@ -302,6 +302,8 @@ The application follows a Service–Repository–Interface structure:
 
 This structure helps keep controllers focused and makes business logic easier to maintain and extend.
 
+Database-backed booking CRUD is available under **Booking Records** in the role dashboard and uses the existing `manage flights` permission. Its service calculates booking totals from saved seat and add-on records in the booking currency. The existing session-based **Booking Management** demo remains separate.
+
 ## Tests
 
 Run the automated test suite:

@@ -1,17 +1,4 @@
 @php
-    $airports = [
-        'RGN' => 'Yangon',
-        'MDL' => 'Mandalay',
-        'NPT' => 'Nay Pyi Taw',
-        'BKK' => 'Bangkok',
-        'SIN' => 'Singapore',
-        'KUL' => 'Kuala Lumpur',
-        'DPS' => 'Denpasar Bali',
-        'PEN' => 'Penang',
-        'CGK' => 'Jakarta',
-        'MNL' => 'Manila',
-        'HKT' => 'Phuket',
-    ];
     $departureDate = \Illuminate\Support\Carbon::parse($flightSearch['depart_date']);
     $passengerSummary = $flightSearch['adults'].' '.\Illuminate\Support\Str::plural('Adult', $flightSearch['adults']);
     if ($flightSearch['children'] > 0) {
@@ -28,9 +15,9 @@
         <div class="flex flex-col gap-4 rounded-2xl border border-sky-100 bg-white px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
             <div>
                 <h1 class="text-lg font-bold text-slate-900 sm:text-xl">
-                    {{ $airports[$flightSearch['from']] }} ({{ $flightSearch['from'] }})
+                    {{ $airportLabels[$flightSearch['from']] ?? $flightSearch['from'] }} ({{ $flightSearch['from'] }})
                     <span class="px-1 text-slate-500" aria-label="to">→</span>
-                    {{ $airports[$flightSearch['to']] }} ({{ $flightSearch['to'] }})
+                    {{ $airportLabels[$flightSearch['to']] ?? $flightSearch['to'] }} ({{ $flightSearch['to'] }})
                 </h1>
                 <p class="mt-1 text-xs text-slate-500 sm:text-sm">
                     {{ $departureDate->format('M j, Y') }} • {{ $passengerSummary }} • {{ $flightSearch['trip_type'] === 'round_trip' ? 'Round Trip' : 'One Way Trip' }} • {{ $flightSearch['cabin'] }}

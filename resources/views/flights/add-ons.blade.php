@@ -4,19 +4,7 @@
 
 @section('content')
 @php
-    $airports = [
-        'RGN' => 'Yangon',
-        'MDL' => 'Mandalay',
-        'NPT' => 'Nay Pyi Taw',
-        'BKK' => 'Bangkok',
-        'SIN' => 'Singapore',
-        'KUL' => 'Kuala Lumpur',
-        'DPS' => 'Denpasar Bali',
-        'PEN' => 'Penang',
-        'CGK' => 'Jakarta',
-        'MNL' => 'Manila',
-        'HKT' => 'Phuket',
-    ];
+    $airports = $airportLabels;
     $departureDate = \Illuminate\Support\Carbon::parse($flightSearch['depart_date']);
     $totalFare = $flight['price'] * $passengerCount;
 @endphp
@@ -54,7 +42,7 @@
                     <p class="text-[11px] text-slate-500">{{ $flightSearch['trip_type'] === 'round_trip' ? 'Outbound' : 'One way' }}</p>
                     <p class="mt-1 text-xs font-bold text-slate-800">{{ $departureDate->format('d M Y') }}</p>
                     <p class="mt-1 text-xl font-extrabold text-[#0b315f]">{{ $flightSearch['from'] }} {{ $flight['departure'] }}</p>
-                    <p class="text-xs text-slate-600">{{ $airports[$flightSearch['from']] }}</p>
+                    <p class="text-xs text-slate-600">{{ $airports[$flightSearch['from']] ?? $flightSearch['from'] }}</p>
                 </div>
                 <div class="flex items-center gap-2 text-slate-500 sm:flex-col">
                     <svg class="h-5 w-5 rotate-90 text-[#0b315f] sm:rotate-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>
@@ -64,7 +52,7 @@
                     <p class="text-[11px] text-slate-500">{{ $flightSearch['trip_type'] === 'round_trip' && isset($flightSearch['return_date']) ? 'Return' : '' }}</p>
                     <p class="mt-1 text-xs font-bold text-slate-800">{{ $departureDate->format('d M Y') }}</p>
                     <p class="mt-1 text-xl font-extrabold text-[#0b315f]">{{ $flightSearch['to'] }} {{ $flight['arrival'] }}</p>
-                    <p class="text-xs text-slate-600">{{ $airports[$flightSearch['to']] }}</p>
+                    <p class="text-xs text-slate-600">{{ $airports[$flightSearch['to']] ?? $flightSearch['to'] }}</p>
                 </div>
             </div>
             <div class="flex min-w-[230px] items-center justify-between gap-5 border-t border-slate-100 pt-4 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">

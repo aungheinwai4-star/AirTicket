@@ -5,6 +5,15 @@ namespace Tests\Feature;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use App\Models\Address;
+use App\Models\Aircraft;
+use App\Models\Airline;
+use App\Models\Airport;
+use App\Models\Country;
+use App\Models\Fare;
+use App\Models\Flight;
+use App\Models\MasterDataCategory;
+use App\Models\MasterDataItem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -39,60 +48,51 @@ class FareManagementTest extends TestCase
         }
     }
 
-    public function test_fares_can_be_created_updated_filtered_statused_and_deleted(): void
+    public function test_fares_can_be_created_updated_filtered_and_deleted(): void
     {
         $this->actingAs($this->createFareManager());
         $role = ['roleSlug' => 'fare-manager'];
+        $references = $this->createFareReferences();
 
         $this->post(route('role.fares.store', $role), [
-            'airline' => 'Myanmar Airways International',
-            'route' => 'RGN → KUL',
-            'class' => 'Economy',
+            'flight_id' => $references['flight']->id,
+            'seat_class_id' => $references['seatClass']->id,
+            'currency_id' => $references['currency']->id,
             'base_fare' => '125.50',
-            'tax_fee' => '24.50',
-            'effective_date' => '2026-12-01',
-            'expires_date' => '2026-12-31',
-            'status' => 'Active',
-        ])->assertRedirect();
+            'tax_amount' => '24.50',
+            'service_fee' => '0.25',
+            'total_fare' => '0.00',
+            'is_active' => '1',
+        ])->assertRedirect(route('role.fares.index', $role));
 
-        $fares = session('admin_demo_fares');
-        $fareId = array_key_last($fares);
-        $this->assertSame(150.0, $fares[$fareId]['total_price']);
+        $fare = Fare::query()->where('flight_id', $references['flight']->id)->firstOrFail();
+        $this->assertSame('150.25', $fare->total_fare);
 
-        $this->get(route('role.fares.show', $role + ['fare' => $fareId]))
+        $this->get(route('role.fares.show', $role + ['id' => $fare->id]))
             ->assertOk()
             ->assertSee('Fare Details')
-            ->assertSee('RGN → KUL');
+            ->assertSee('AB123');
 
-        $this->put(route('role.fares.update', $role + ['fare' => $fareId]), [
-            'airline' => 'Myanmar Airways International',
-            'route' => 'RGN → KUL',
-            'class' => 'Business',
-            'base_fare' => '225',
-            'tax_fee' => '25',
-            'effective_date' => '2026-12-01',
-            'expires_date' => '2026-12-31',
-            'status' => 'Active',
-        ])->assertRedirect(route('role.fares.show', $role + ['fare' => $fareId]));
-        $this->assertSame(250.0, session('admin_demo_fares')[$fareId]['total_price']);
+        $this->put(route('role.fares.update', $role + ['id' => $fare->id]), [
+            'flight_id' => $references['flight']->id,
+            'seat_class_id' => $references['seatClass']->id,
+            'currency_id' => $references['currency']->id,
+            'base_fare' => '225.00',
+            'tax_amount' => '24.50',
+            'service_fee' => '0.50',
+            'total_fare' => '1.00',
+            'is_active' => '1',
+        ])->assertRedirect(route('role.fares.index', $role));
+        $this->assertSame('250.00', $fare->fresh()->total_fare);
 
-        $this->get(route('role.fares.index', $role + ['route' => 'RGN → KUL']))
+        $this->get(route('role.fares.index', $role + ['flight_id' => $references['flight']->id]))
             ->assertOk()
-            ->assertSee('RGN → KUL')
-            ->assertSee('1 fare');
+            ->assertSee('AB123')
+            ->assertSee('250.00');
 
-        $this->put(route('role.fares.status.update', $role), [
-            'statuses' => [$fareId => 'Inactive'],
-        ])->assertRedirect(route('role.fares.status', $role));
-        $this->assertSame('Inactive', session('admin_demo_fares')[$fareId]['status']);
-
-        $this->get(route('role.fares.delete.confirm', $role + ['fare' => $fareId]))
-            ->assertOk()
-            ->assertSee('Delete this fare?');
-        $this->delete(route('role.fares.destroy', $role + ['fare' => $fareId]))
+        $this->delete(route('role.fares.destroy', $role + ['id' => $fare->id]))
             ->assertRedirect(route('role.fares.index', $role));
-        $this->assertArrayNotHasKey($fareId, session('admin_demo_fares'));
-        $this->assertNotEmpty(session('admin_demo_fare_history'));
+        $this->assertDatabaseMissing('fares', ['id' => $fare->id]);
     }
 
     public function test_fare_rules_discounts_seasons_and_taxes_can_be_managed_with_validation(): void
@@ -163,5 +163,110 @@ class FareManagementTest extends TestCase
         $user->assignRole($role);
 
         return $user;
+    }
+
+    private function createFareReferences(): array
+    {
+        $generalStatusCategory = MasterDataCategory::create([
+            'key' => 'status',
+            'name' => 'General Status',
+            'is_active' => true,
+        ]);
+        $activeStatus = MasterDataItem::create([
+            'master_data_category_id' => $generalStatusCategory->id,
+            'key' => 'active',
+            'value' => 'Active',
+            'label' => 'Active',
+            'is_active' => true,
+        ]);
+        $flightStatusCategory = MasterDataCategory::create([
+            'key' => 'flight-status',
+            'name' => 'Flight Status',
+            'is_active' => true,
+        ]);
+        $scheduledStatus = MasterDataItem::create([
+            'master_data_category_id' => $flightStatusCategory->id,
+            'key' => 'scheduled',
+            'value' => 'Scheduled',
+            'label' => 'Scheduled',
+            'is_active' => true,
+        ]);
+        $seatClassCategory = MasterDataCategory::create([
+            'key' => 'seat-class',
+            'name' => 'Seat Class',
+            'is_active' => true,
+        ]);
+        $seatClass = MasterDataItem::create([
+            'master_data_category_id' => $seatClassCategory->id,
+            'key' => 'economy',
+            'value' => 'Economy',
+            'label' => 'Economy',
+            'is_active' => true,
+        ]);
+        $currencyCategory = MasterDataCategory::create([
+            'key' => 'currency',
+            'name' => 'Currency',
+            'is_active' => true,
+        ]);
+        $currency = MasterDataItem::create([
+            'master_data_category_id' => $currencyCategory->id,
+            'key' => 'USD',
+            'value' => 'USD',
+            'label' => 'US Dollar',
+            'is_active' => true,
+        ]);
+        $airline = Airline::create([
+            'status_id' => $activeStatus->id,
+            'name' => 'Example Airways',
+            'airline_code' => 'EXA',
+        ]);
+        $aircraft = Aircraft::create([
+            'airline_id' => $airline->id,
+            'status_id' => $activeStatus->id,
+            'aircraft_code' => 'EX-001',
+            'model' => 'Example Jet',
+        ]);
+        $country = Country::create([
+            'iso2' => 'MM',
+            'iso3' => 'MMR',
+            'name' => 'Myanmar',
+        ]);
+        $departure = $this->createAirport('RGN', 'Yangon Airport', $activeStatus, $country);
+        $arrival = $this->createAirport('NYT', 'Naypyidaw Airport', $activeStatus, $country);
+        $flight = Flight::create([
+            'airline_id' => $airline->id,
+            'aircraft_id' => $aircraft->id,
+            'departure_airport_id' => $departure->id,
+            'arrival_airport_id' => $arrival->id,
+            'status_id' => $scheduledStatus->id,
+            'flight_number' => 'AB123',
+            'departure_datetime' => '2026-12-10 10:30:00',
+            'arrival_datetime' => '2026-12-10 12:45:00',
+        ]);
+
+        return compact('flight', 'seatClass', 'currency');
+    }
+
+    private function createAirport(
+        string $code,
+        string $name,
+        MasterDataItem $status,
+        Country $country
+    ): Airport {
+        $address = Address::forceCreate([
+            'addressable_type' => Airport::class,
+            'addressable_id' => 0,
+            'country_id' => $country->id,
+            'address_line_1' => 'Airport Road',
+            'is_default' => false,
+        ]);
+
+        return Airport::create([
+            'status_id' => $status->id,
+            'address_id' => $address->id,
+            'airport_code' => $code,
+            'name' => $name,
+            'timezone' => 'Asia/Yangon',
+        ]);
     }
 }

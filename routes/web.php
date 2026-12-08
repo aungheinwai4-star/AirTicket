@@ -2,35 +2,44 @@
 
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\TwoFactorController;
-use App\Http\Controllers\Web\DashboardController;
 use App\Http\Controllers\Web\AddOnManagementController;
-use App\Http\Controllers\Web\FareManagementController;
-use App\Http\Controllers\Web\SeatManagementController;
-use App\Http\Controllers\Web\FlightManagementController;
-use App\Http\Controllers\Web\BookingManagementController;
-use App\Http\Controllers\Web\ETicketManagementController;
-use App\Http\Controllers\Web\AircraftManagementController;
-use App\Http\Controllers\Web\AirportManagementController;
-use App\Http\Controllers\Web\PassengerManagementController;
-use App\Http\Controllers\Web\FlightSearchController;
 use App\Http\Controllers\Web\AddOnsController;
+use App\Http\Controllers\Web\AddressController;
+use App\Http\Controllers\Web\AddressLocationController;
+use App\Http\Controllers\Web\AircraftController;
+use App\Http\Controllers\Web\AircraftSeatController;
+use App\Http\Controllers\Web\AirlineController;
+use App\Http\Controllers\Web\AirportController;
+use App\Http\Controllers\Web\BookingController;
+use App\Http\Controllers\Web\BookingPassengerController;
+use App\Http\Controllers\Web\BookingSeatController;
+use App\Http\Controllers\Web\BookingManagementController;
 use App\Http\Controllers\Web\BookingReviewController;
-use App\Http\Controllers\Web\PassengerDetailsController;
-use App\Http\Controllers\Web\SeatSelectionController;
-use App\Http\Controllers\Web\MessageController;
+use App\Http\Controllers\Web\DashboardController;
+use App\Http\Controllers\Web\ETicketManagementController;
+use App\Http\Controllers\Web\FareController;
+use App\Http\Controllers\Web\FareManagementController;
+use App\Http\Controllers\Web\FlightController;
+use App\Http\Controllers\Web\FlightSearchController;
+use App\Http\Controllers\Web\FlightSeatController;
 use App\Http\Controllers\Web\MasterDataCategoryController;
 use App\Http\Controllers\Web\MasterDataItemController;
-use App\Http\Controllers\Web\AirlineController;
+use App\Http\Controllers\Web\MessageController;
+use App\Http\Controllers\Web\PassengerDetailsController;
+use App\Http\Controllers\Web\PassengerManagementController;
 use App\Http\Controllers\Web\PaymentController;
 use App\Http\Controllers\Web\PaymentManagementController;
+use App\Http\Controllers\Web\PaymentRecordController;
 use App\Http\Controllers\Web\PermissionController;
 use App\Http\Controllers\Web\RoleController;
+use App\Http\Controllers\Web\SeatManagementController;
+use App\Http\Controllers\Web\SeatHoldController;
+use App\Http\Controllers\Web\SeatSelectionController;
+use App\Http\Controllers\Web\TicketRecordController;
 use App\Http\Controllers\Web\UserController;
 use App\Support\AdminDashboardAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Web\AddressController;
-use App\Http\Controllers\Web\AddressLocationController;
 
 Route::get('/', FlightSearchController::class)->name('home');
 Route::get('/flights/passenger-details', PassengerDetailsController::class)
@@ -98,6 +107,43 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
                 Route::get('/history', 'history')->name('history');
                 Route::get('/status', 'status')->name('status');
                 Route::put('/status', 'updateStatus')->name('status.update');
+
+                Route::prefix('aircraft-seats')
+                    ->name('aircraft-seats.')
+                    ->group(function () {
+                        Route::get('/', [AircraftSeatController::class, 'index'])->name('index');
+                        Route::get('/create', [AircraftSeatController::class, 'createPage'])->name('create');
+                        Route::post('/', [AircraftSeatController::class, 'store'])->name('store');
+                        Route::get('/{aircraftSeat}/edit', [AircraftSeatController::class, 'editPage'])->name('edit');
+                        Route::put('/{aircraftSeat}', [AircraftSeatController::class, 'update'])->name('update');
+                        Route::delete('/{aircraftSeat}', [AircraftSeatController::class, 'destroy'])->name('destroy');
+                        Route::get('/{aircraftSeat}', [AircraftSeatController::class, 'show'])->name('show');
+                    });
+
+                Route::prefix('flight-seats')
+                    ->name('flight-seats.')
+                    ->group(function () {
+                        Route::get('/', [FlightSeatController::class, 'index'])->name('index');
+                        Route::get('/create', [FlightSeatController::class, 'createPage'])->name('create');
+                        Route::post('/', [FlightSeatController::class, 'store'])->name('store');
+                        Route::get('/{flightSeat}/edit', [FlightSeatController::class, 'editPage'])->name('edit');
+                        Route::put('/{flightSeat}', [FlightSeatController::class, 'update'])->name('update');
+                        Route::delete('/{flightSeat}', [FlightSeatController::class, 'destroy'])->name('destroy');
+                        Route::get('/{flightSeat}', [FlightSeatController::class, 'show'])->name('show');
+                    });
+
+                Route::prefix('holds')
+                    ->name('holds.')
+                    ->controller(SeatHoldController::class)
+                    ->group(function () {
+                        Route::get('/', 'listRecords')->name('index');
+                        Route::get('/create', 'createRecord')->name('create');
+                        Route::post('/', 'saveRecord')->name('store');
+                        Route::get('/{id}/edit', 'editRecord')->name('edit');
+                        Route::put('/{id}', 'updateRecord')->name('update');
+                        Route::delete('/{id}', 'deleteRecord')->name('destroy');
+                        Route::get('/{id}', 'viewRecord')->name('show');
+                    });
             });
 
         Route::prefix('add-ons')
@@ -128,47 +174,46 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
         Route::prefix('fare-management')
             ->name('fares.')
             ->middleware(['verified', 'can:manage flights'])
-            ->controller(FareManagementController::class)
             ->group(function () {
-                Route::get('/', 'dashboard')->name('dashboard');
-                Route::get('/list', 'index')->name('index');
-                Route::get('/create', 'create')->name('create');
-                Route::post('/', 'store')->name('store');
-                Route::get('/rules', 'rules')->name('rules');
-                Route::put('/rules', 'updateRules')->name('rules.update');
-                Route::get('/discounts', 'discounts')->name('discounts');
-                Route::post('/discounts', 'storeDiscount')->name('discounts.store');
-                Route::delete('/discounts/{discount}', 'destroyDiscount')->name('discounts.destroy');
-                Route::get('/seasonal-pricing', 'seasonalPricing')->name('seasons');
-                Route::post('/seasonal-pricing', 'storeSeason')->name('seasons.store');
-                Route::delete('/seasonal-pricing/{season}', 'destroySeason')->name('seasons.destroy');
-                Route::get('/tax-fees', 'taxes')->name('taxes');
-                Route::post('/tax-fees', 'storeTax')->name('taxes.store');
-                Route::delete('/tax-fees/{tax}', 'destroyTax')->name('taxes.destroy');
-                Route::get('/status', 'status')->name('status');
-                Route::put('/status', 'updateStatus')->name('status.update');
-                Route::get('/{fare}/edit', 'edit')->name('edit');
-                Route::put('/{fare}', 'update')->name('update');
-                Route::get('/{fare}/delete', 'confirmDelete')->name('delete.confirm');
-                Route::delete('/{fare}', 'destroy')->name('destroy');
-                Route::get('/{fare}', 'show')->name('show');
+                Route::get('/', [FareManagementController::class, 'dashboard'])->name('dashboard');
+                Route::get('/list', [FareController::class, 'index'])->name('index');
+                Route::get('/create', [FareController::class, 'createPage'])->name('create');
+                Route::post('/', [FareController::class, 'store'])->name('store');
+
+                Route::controller(FareManagementController::class)->group(function () {
+                    Route::get('/rules', 'rules')->name('rules');
+                    Route::put('/rules', 'updateRules')->name('rules.update');
+                    Route::get('/discounts', 'discounts')->name('discounts');
+                    Route::post('/discounts', 'storeDiscount')->name('discounts.store');
+                    Route::delete('/discounts/{discount}', 'destroyDiscount')->name('discounts.destroy');
+                    Route::get('/seasonal-pricing', 'seasonalPricing')->name('seasons');
+                    Route::post('/seasonal-pricing', 'storeSeason')->name('seasons.store');
+                    Route::delete('/seasonal-pricing/{season}', 'destroySeason')->name('seasons.destroy');
+                    Route::get('/tax-fees', 'taxes')->name('taxes');
+                    Route::post('/tax-fees', 'storeTax')->name('taxes.store');
+                    Route::delete('/tax-fees/{tax}', 'destroyTax')->name('taxes.destroy');
+                    Route::get('/status', 'status')->name('status');
+                    Route::put('/status', 'updateStatus')->name('status.update');
+                });
+
+                Route::get('/{id}/edit', [FareController::class, 'editPage'])->name('edit');
+                Route::put('/{id}', [FareController::class, 'update'])->name('update');
+                Route::delete('/{id}', [FareController::class, 'destroy'])->name('destroy');
+                Route::get('/{id}', [FareController::class, 'show'])->name('show');
             });
 
         Route::prefix('flights')
             ->name('flights.')
             ->middleware(['verified', 'can:manage flights'])
-            ->controller(FlightManagementController::class)
+            ->controller(FlightController::class)
             ->group(function () {
                 Route::get('/', 'index')->name('index');
-                Route::get('/search', 'search')->name('search');
-                Route::get('/create', 'create')->name('create');
+                Route::get('/create', 'createPage')->name('create');
                 Route::post('/', 'store')->name('store');
-                Route::get('/{flight}/edit', 'edit')->name('edit');
-                Route::put('/{flight}', 'update')->name('update');
-                Route::get('/{flight}/status', 'status')->name('status');
-                Route::put('/{flight}/status', 'updateStatus')->name('status.update');
-                Route::get('/{flight}/bookings', 'bookings')->name('bookings');
-                Route::get('/{flight}', 'show')->name('show');
+                Route::get('/{id}/edit', 'editPage')->name('edit');
+                Route::put('/{id}', 'update')->name('update');
+                Route::delete('/{id}', 'destroy')->name('destroy');
+                Route::get('/{id}', 'show')->name('show');
             });
 
         Route::prefix('bookings')
@@ -184,6 +229,76 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
                 Route::get('/{booking}/print', 'print')->name('print');
                 Route::get('/{booking}/download', 'download')->name('download');
                 Route::get('/{booking}', 'show')->name('show');
+            });
+
+        Route::prefix('booking-records')
+            ->name('booking-records.')
+            ->middleware(['verified', 'can:manage flights'])
+            ->controller(BookingController::class)
+            ->group(function () {
+                Route::get('/', 'listRecords')->name('index');
+                Route::get('/create', 'createRecord')->name('create');
+                Route::post('/', 'saveRecord')->name('store');
+                Route::get('/{id}/edit', 'editRecord')->name('edit');
+                Route::put('/{id}', 'updateRecord')->name('update');
+                Route::delete('/{id}', 'deleteRecord')->name('destroy');
+                Route::get('/{id}', 'viewRecord')->name('show');
+            });
+
+        Route::prefix('booking-passengers')
+            ->name('booking-passengers.')
+            ->middleware(['verified', 'can:manage flights'])
+            ->controller(BookingPassengerController::class)
+            ->group(function () {
+                Route::get('/', 'listRecords')->name('index');
+                Route::get('/create', 'createRecord')->name('create');
+                Route::post('/', 'saveRecord')->name('store');
+                Route::get('/{id}/edit', 'editRecord')->name('edit');
+                Route::put('/{id}', 'updateRecord')->name('update');
+                Route::delete('/{id}', 'deleteRecord')->name('destroy');
+                Route::get('/{id}', 'viewRecord')->name('show');
+            });
+
+        Route::prefix('booking-seats')
+            ->name('booking-seats.')
+            ->middleware(['verified', 'can:manage flights'])
+            ->controller(BookingSeatController::class)
+            ->group(function () {
+                Route::get('/', 'listRecords')->name('index');
+                Route::get('/create', 'createRecord')->name('create');
+                Route::post('/', 'saveRecord')->name('store');
+                Route::get('/{id}/edit', 'editRecord')->name('edit');
+                Route::put('/{id}', 'updateRecord')->name('update');
+                Route::delete('/{id}', 'deleteRecord')->name('destroy');
+                Route::get('/{id}', 'viewRecord')->name('show');
+            });
+
+        Route::prefix('payment-records')
+            ->name('payment-records.')
+            ->middleware(['verified', 'can:manage flights'])
+            ->controller(PaymentRecordController::class)
+            ->group(function () {
+                Route::get('/', 'listRecords')->name('index');
+                Route::get('/create', 'createRecord')->name('create');
+                Route::post('/', 'saveRecord')->name('store');
+                Route::get('/{id}/edit', 'editRecord')->name('edit');
+                Route::put('/{id}', 'updateRecord')->name('update');
+                Route::delete('/{id}', 'deleteRecord')->name('destroy');
+                Route::get('/{id}', 'viewRecord')->name('show');
+            });
+
+        Route::prefix('ticket-records')
+            ->name('ticket-records.')
+            ->middleware(['verified', 'can:manage flights'])
+            ->controller(TicketRecordController::class)
+            ->group(function () {
+                Route::get('/', 'listRecords')->name('index');
+                Route::get('/create', 'createRecord')->name('create');
+                Route::post('/', 'saveRecord')->name('store');
+                Route::get('/{id}/edit', 'editRecord')->name('edit');
+                Route::put('/{id}', 'updateRecord')->name('update');
+                Route::delete('/{id}', 'deleteRecord')->name('destroy');
+                Route::get('/{id}', 'viewRecord')->name('show');
             });
 
         Route::prefix('e-tickets')
@@ -252,37 +367,29 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
         Route::prefix('aircraft')
             ->name('aircraft.')
             ->middleware(['verified', 'can:manage flights'])
-            ->controller(AircraftManagementController::class)
+            ->controller(AircraftController::class)
             ->group(function () {
+                Route::get('/create', 'createPage')->name('create');
                 Route::get('/', 'index')->name('index');
-                Route::get('/search', 'search')->name('search');
-                Route::get('/create', 'create')->name('create');
                 Route::post('/', 'store')->name('store');
-                Route::get('/status', 'status')->name('status');
-                Route::get('/{aircraft}/edit', 'edit')->name('edit');
-                Route::put('/{aircraft}', 'update')->name('update');
-                Route::put('/{aircraft}/status', 'updateStatus')->name('status.update');
-                Route::get('/{aircraft}/delete', 'confirmDelete')->name('delete.confirm');
-                Route::delete('/{aircraft}', 'destroy')->name('destroy');
-                Route::get('/{aircraft}', 'show')->name('show');
+                Route::get('/{id}/edit', 'editPage')->name('edit');
+                Route::put('/{id}', 'update')->name('update');
+                Route::delete('/{id}', 'destroy')->name('destroy');
+                Route::get('/{id}', 'show')->name('show');
             });
 
         Route::prefix('airports')
             ->name('airports.')
             ->middleware(['verified', 'can:manage flights'])
-            ->controller(AirportManagementController::class)
+            ->controller(AirportController::class)
             ->group(function () {
+                Route::get('/create', 'createPage')->name('create');
                 Route::get('/', 'index')->name('index');
-                Route::get('/search', 'search')->name('search');
-                Route::get('/create', 'create')->name('create');
                 Route::post('/', 'store')->name('store');
-                Route::get('/status', 'status')->name('status');
-                Route::get('/{airport}/edit', 'edit')->name('edit');
-                Route::put('/{airport}', 'update')->name('update');
-                Route::put('/{airport}/status', 'updateStatus')->name('status.update');
-                Route::get('/{airport}/delete', 'confirmDelete')->name('delete.confirm');
-                Route::delete('/{airport}', 'destroy')->name('destroy');
-                Route::get('/{airport}', 'show')->name('show');
+                Route::get('/{id}/edit', 'editPage')->name('edit');
+                Route::put('/{id}', 'update')->name('update');
+                Route::delete('/{id}', 'destroy')->name('destroy');
+                Route::get('/{id}', 'show')->name('show');
             });
 
         Route::get('/profile', [ProfileController::class, 'edit'])->name('profile');
@@ -336,7 +443,6 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
                 Route::delete('/{permission}', [PermissionController::class, 'destroy'])->name('destroy');
             });
     });
-
 
 // Dynamic Master Data CRUD.
 // Permission is assigned to roles through the existing RBAC system.

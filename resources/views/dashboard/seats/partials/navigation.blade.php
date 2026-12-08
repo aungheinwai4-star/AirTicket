@@ -12,6 +12,9 @@
     @foreach ([
         ['label' => 'Dashboard', 'route' => 'role.seats.dashboard', 'active' => request()->routeIs('role.seats.dashboard')],
         ['label' => 'Seat List', 'route' => 'role.seats.index', 'active' => request()->routeIs('role.seats.index', 'role.seats.show', 'role.seats.create', 'role.seats.edit', 'role.seats.delete.confirm', 'role.seats.map*')],
+        ['label' => 'Aircraft Seat Inventory', 'route' => 'role.seats.aircraft-seats.index', 'active' => request()->routeIs('role.seats.aircraft-seats.*')],
+        ['label' => 'Flight Seat Inventory', 'route' => 'role.seats.flight-seats.index', 'active' => request()->routeIs('role.seats.flight-seats.*')],
+        ['label' => 'Seat Holds', 'route' => 'role.seats.holds.index', 'active' => request()->routeIs('role.seats.holds.*')],
         ['label' => 'Seat Rules', 'route' => 'role.seats.rules', 'active' => request()->routeIs('role.seats.rules*')],
         ['label' => 'Seat History', 'route' => 'role.seats.history', 'active' => request()->routeIs('role.seats.history')],
         ['label' => 'Manage Status', 'route' => 'role.seats.status', 'active' => request()->routeIs('role.seats.status*')],

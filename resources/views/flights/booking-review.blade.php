@@ -4,19 +4,7 @@
 
 @section('content')
 @php
-    $airports = [
-        'RGN' => 'Yangon',
-        'MDL' => 'Mandalay',
-        'NPT' => 'Nay Pyi Taw',
-        'BKK' => 'Bangkok',
-        'SIN' => 'Singapore',
-        'KUL' => 'Kuala Lumpur',
-        'DPS' => 'Denpasar Bali',
-        'PEN' => 'Penang',
-        'CGK' => 'Jakarta',
-        'MNL' => 'Manila',
-        'HKT' => 'Phuket',
-    ];
+    $airports = $booking['airportLabels'] ?? [];
     $departureDate = \Illuminate\Support\Carbon::parse($booking['flightSearch']['depart_date']);
     $passengerCount = count($booking['passengers']);
     $farePerPassenger = $passengerCount > 0 ? $booking['baseFare'] / $passengerCount : 0;
@@ -51,7 +39,7 @@
                     <div class="mt-5 grid grid-cols-[1fr_auto_1fr] items-center gap-4">
                         <div>
                             <p class="text-2xl font-bold text-[#0b315f]">{{ $booking['flightSearch']['from'] }}</p>
-                            <p class="text-sm text-slate-500">{{ $airports[$booking['flightSearch']['from']] }}</p>
+                            <p class="text-sm text-slate-500">{{ $airports[$booking['flightSearch']['from']] ?? $booking['flightSearch']['from'] }}</p>
                             <p class="mt-2 text-sm font-semibold text-slate-800">{{ $booking['flight']['departure'] }}</p>
                         </div>
                         <div class="text-center text-xs text-slate-500">
@@ -60,7 +48,7 @@
                         </div>
                         <div class="text-right">
                             <p class="text-2xl font-bold text-[#0b315f]">{{ $booking['flightSearch']['to'] }}</p>
-                            <p class="text-sm text-slate-500">{{ $airports[$booking['flightSearch']['to']] }}</p>
+                            <p class="text-sm text-slate-500">{{ $airports[$booking['flightSearch']['to']] ?? $booking['flightSearch']['to'] }}</p>
                             <p class="mt-2 text-sm font-semibold text-slate-800">{{ $booking['flight']['arrival'] }}</p>
                         </div>
                     </div>

@@ -2,11 +2,64 @@
 
 namespace Tests\Feature;
 
-use App\Models\User;
+use App\Models\Address;
+use App\Models\Airport;
+use App\Models\Country;
+use App\Models\District;
+use App\Models\MasterDataCategory;
+use App\Models\MasterDataItem;
+use App\Models\State;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class FlightSearchTest extends TestCase
 {
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $category = MasterDataCategory::create([
+            'key' => 'status',
+            'name' => 'Status',
+            'is_active' => true,
+        ]);
+        $activeStatus = MasterDataItem::create([
+            'master_data_category_id' => $category->id,
+            'key' => 'active',
+            'value' => 'Active',
+            'label' => 'Active',
+            'is_active' => true,
+        ]);
+        $country = Country::create([
+            'iso2' => 'MM',
+            'iso3' => 'MMR',
+            'name' => 'Myanmar',
+        ]);
+        $state = State::create([
+            'country_id' => $country->id,
+            'source_id' => 'flight-search-region',
+            'name' => 'Yangon Region',
+        ]);
+
+        foreach ([
+            'RGN' => 'Yangon',
+            'MDL' => 'Mandalay',
+            'NPT' => 'Nay Pyi Taw',
+            'BKK' => 'Bangkok',
+            'SIN' => 'Singapore',
+            'KUL' => 'Kuala Lumpur',
+            'DPS' => 'Denpasar Bali',
+            'PEN' => 'Penang',
+            'CGK' => 'Jakarta',
+            'MNL' => 'Manila',
+            'HKT' => 'Phuket',
+        ] as $code => $name) {
+            $this->createAirport($activeStatus, $country, $code, $name, $state);
+        }
+    }
+
     public function test_search_flights_anchor_targets_the_popular_flights_section(): void
     {
         $this->get(route('home'))
@@ -82,6 +135,31 @@ class FlightSearchTest extends TestCase
         ]))
             ->assertOk()
             ->assertSee('Denpasar Bali (DPS)');
+    }
+
+    public function test_frontend_airport_choices_show_database_airport_names_and_codes(): void
+    {
+        $country = Country::query()->firstOrFail();
+        $activeStatus = MasterDataItem::query()->where('key', 'active')->firstOrFail();
+        $this->createAirport($activeStatus, $country, 'QXY', 'Custom Regional Airport');
+
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee('<option value="QXY"', false)
+            ->assertSee('Custom Regional Airport (QXY)');
+
+        $this->get(route('home', [
+            'from' => 'QXY',
+            'to' => 'RGN',
+            'depart_date' => now()->addDay()->toDateString(),
+            'trip_type' => 'one_way',
+            'adults' => 1,
+            'children' => 0,
+            'infants' => 0,
+            'cabin' => 'Economy',
+        ]))
+            ->assertOk()
+            ->assertSee('Custom Regional Airport (QXY)');
     }
 
     public function test_search_rejects_a_route_with_matching_departure_and_destination(): void
@@ -348,4 +426,37 @@ class FlightSearchTest extends TestCase
             ->assertDontSee('Seat 41A');
     }
 
+    private function createAirport(
+        MasterDataItem $status,
+        Country $country,
+        string $code,
+        string $name,
+        ?State $state = null
+    ): Airport
+    {
+        $district = $state ? District::create([
+            'state_id' => $state->id,
+            'source_id' => 'flight-search-'.$code,
+            'name' => $name,
+        ]) : null;
+        $address = Address::forceCreate([
+            'addressable_type' => Airport::class,
+            'addressable_id' => 0,
+            'country_id' => $country->id,
+            'state_id' => $state?->id,
+            'district_id' => $district?->id,
+            'address_line_1' => 'Airport Road',
+            'is_default' => false,
+        ]);
+        $airport = Airport::create([
+            'status_id' => $status->id,
+            'address_id' => $address->id,
+            'airport_code' => $code,
+            'name' => $name,
+            'timezone' => 'Asia/Yangon',
+        ]);
+        $address->forceFill(['addressable_id' => $airport->id])->save();
+
+        return $airport;
+    }
 }

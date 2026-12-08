@@ -4,19 +4,6 @@
 
 @section('content')
 @php
-    $airports = [
-        'RGN' => 'Yangon',
-        'MDL' => 'Mandalay',
-        'NPT' => 'Nay Pyi Taw',
-        'BKK' => 'Bangkok',
-        'SIN' => 'Singapore',
-        'KUL' => 'Kuala Lumpur',
-        'DPS' => 'Denpasar Bali',
-        'PEN' => 'Penang',
-        'CGK' => 'Jakarta',
-        'MNL' => 'Manila',
-        'HKT' => 'Phuket',
-    ];
     $departureDate = \Illuminate\Support\Carbon::parse($flightSearch['depart_date']);
     $passengerQuery = array_merge($flightSearch, ['flight' => $flight['id']]);
     $passengerFormValues = array_fill(0, count($passengers), [

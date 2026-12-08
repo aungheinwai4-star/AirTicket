@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
@@ -34,9 +35,21 @@ class Airport extends BaseModel
         return $this->belongsTo(MasterDataItem::class, 'status_id');
     }
 
+    public function scopeActiveForBooking(Builder $query): Builder
+    {
+        return $query->whereHas('status', static fn ($status) => $status
+            ->where('key', 'active')
+            ->whereHas('category', static fn ($category) => $category->where('key', 'status')));
+    }
+
     public function address(): BelongsTo
     {
         return $this->belongsTo(Address::class, 'address_id');
+    }
+
+    public function getDisplayNameAttribute(): string
+    {
+        return $this->name;
     }
 
     public function departingFlights(): HasMany

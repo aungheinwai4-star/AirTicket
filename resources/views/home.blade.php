@@ -27,24 +27,19 @@
         </div>
 
         @php
-            $airportCities = [
-                'RGN' => 'YANGON',
-                'MDL' => 'MANDALAY',
-                'NPT' => 'NAY PYI TAW',
-                'BKK' => 'BANGKOK',
-                'SIN' => 'SINGAPORE',
-                'KUL' => 'KUALA LUMPUR',
-                'DPS' => 'DENPASAR BALI',
-                'PEN' => 'PENANG',
-                'CGK' => 'JAKARTA',
-                'MNL' => 'MANILA',
-                'HKT' => 'PHUKET',
-            ];
+            $airportCodes = $airports->pluck('airport_code')->all();
+            $airportLabels = $airports->mapWithKeys(fn ($airport) => [
+                $airport->airport_code => $airport->display_name,
+            ])->all();
+            $defaultFrom = in_array('RGN', $airportCodes, true) ? 'RGN' : ($airportCodes[0] ?? '');
+            $defaultTo = in_array('NPT', $airportCodes, true) && $defaultFrom !== 'NPT'
+                ? 'NPT'
+                : (collect($airportCodes)->first(fn ($code) => $code !== $defaultFrom) ?? '');
             $selectedDestination = $selectedDestination ?? null;
-            $fromCode = $selectedDestination ? 'RGN' : old('from', 'RGN');
-            $toCode = $selectedDestination ?? old('to', 'NPT');
-            $fromCode = is_string($fromCode) && isset($airportCities[$fromCode]) ? $fromCode : 'RGN';
-            $toCode = is_string($toCode) && isset($airportCities[$toCode]) ? $toCode : 'NPT';
+            $fromCode = $selectedDestination ? $defaultFrom : old('from', $defaultFrom);
+            $toCode = $selectedDestination ?? old('to', $defaultTo);
+            $fromCode = is_string($fromCode) && in_array($fromCode, $airportCodes, true) ? $fromCode : $defaultFrom;
+            $toCode = is_string($toCode) && in_array($toCode, $airportCodes, true) ? $toCode : $defaultTo;
             $departDate = $selectedDestination ? now()->addDay()->toDateString() : old('depart_date', now()->addDay()->toDateString());
             $returnDate = $selectedDestination ? '' : old('return_date', '');
             $departDate = is_string($departDate) ? $departDate : now()->addDay()->toDateString();
@@ -61,8 +56,8 @@
             to: @js($toCode),
             departDate: @js($departDate),
             returnDate: @js($returnDate),
-            airportCities: { RGN: 'YANGON', MDL: 'MANDALAY', NPT: 'NAY PYI TAW', BKK: 'BANGKOK', SIN: 'SINGAPORE', KUL: 'KUALA LUMPUR', DPS: 'DENPASAR BALI', PEN: 'PENANG', CGK: 'JAKARTA', MNL: 'MANILA', HKT: 'PHUKET' },
-            cityName(code) { return this.airportCities[code] || '' },
+            airportLabels: @js($airportLabels),
+            cityName(code) { return this.airportLabels[code] || '' },
             formatFlightDate(value) {
                 if (!value) return 'Select date';
                 const date = new Date(value + 'T00:00:00');
@@ -83,6 +78,11 @@
                 <button type="button" @click="roundTrip = true" :aria-pressed="roundTrip" class="rounded-xl px-5 py-2.5 text-sm font-bold transition" :class="roundTrip ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-600'">Round Trip</button>
             </div>
             <form method="GET" action="{{ route('home') }}#flight-search" class="rounded-b-2xl rounded-tr-2xl bg-white p-4 shadow-[0_16px_38px_rgba(27,72,125,0.12)] sm:p-5">
+                @if ($airports->count() < 2)
+                    <div role="status" class="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                        At least two active airports are needed before you can search for flights.
+                    </div>
+                @endif
                 @if ($errors->any())
                     <div role="alert" class="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
                         <p class="font-semibold">Please check your flight details:</p>
@@ -102,19 +102,21 @@
                     <div class="relative col-span-1 grid grid-cols-2 gap-2 sm:col-span-2 lg:col-span-1">
                         <label class="relative flex h-[68px] min-w-0 flex-col justify-center rounded-lg border border-slate-200 bg-white px-4 transition focus-within:border-blue-400">
                             <span class="text-[26px] font-semibold leading-none text-[#0b3c83]" x-text="from">{{ $fromCode }}</span>
-                            <span class="mt-0.5 text-[13px] font-medium leading-5 tracking-[0.1em] text-[#111827]" x-text="cityName(from)">{{ $airportCities[$fromCode] }}</span>
-                            <select name="from" x-model="from" aria-label="Departure city" class="absolute inset-0 h-full w-full cursor-pointer opacity-0 focus:outline-none">
-                                @foreach ($airportCities as $code => $city)
-                                    <option value="{{ $code }}" @selected($fromCode === $code)>{{ $code }} - {{ ucwords(strtolower($city)) }}</option>
+                            <span class="mt-0.5 text-[13px] font-medium leading-5 tracking-[0.1em] text-[#111827]" x-text="cityName(from)">{{ $airportLabels[$fromCode] ?? 'Select airport' }}</span>
+                            <select name="from" x-model="from" aria-label="Departure city" required class="absolute inset-0 h-full w-full cursor-pointer opacity-0 focus:outline-none">
+                                <option value="">Select departure airport</option>
+                                @foreach ($airports as $airport)
+                                    <option value="{{ $airport->airport_code }}" @selected($fromCode === $airport->airport_code)>{{ $airport->display_name }} ({{ $airport->airport_code }})</option>
                                 @endforeach
                             </select>
                         </label>
                         <label class="relative flex h-[68px] min-w-0 flex-col justify-center rounded-lg border border-slate-200 bg-white px-4 transition focus-within:border-blue-400">
                             <span class="text-[26px] font-semibold leading-none text-[#0b3c83]" x-text="to">{{ $toCode }}</span>
-                            <span class="mt-0.5 text-[13px] font-medium leading-5 tracking-[0.1em] text-[#111827]" x-text="cityName(to)">{{ $airportCities[$toCode] }}</span>
-                            <select name="to" x-model="to" aria-label="Destination city" class="absolute inset-0 h-full w-full cursor-pointer opacity-0 focus:outline-none">
-                                @foreach ($airportCities as $code => $city)
-                                    <option value="{{ $code }}" @selected($toCode === $code)>{{ $code }} - {{ ucwords(strtolower($city)) }}</option>
+                            <span class="mt-0.5 text-[13px] font-medium leading-5 tracking-[0.1em] text-[#111827]" x-text="cityName(to)">{{ $airportLabels[$toCode] ?? 'Select airport' }}</span>
+                            <select name="to" x-model="to" aria-label="Destination city" required class="absolute inset-0 h-full w-full cursor-pointer opacity-0 focus:outline-none">
+                                <option value="">Select destination airport</option>
+                                @foreach ($airports as $airport)
+                                    <option value="{{ $airport->airport_code }}" @selected($toCode === $airport->airport_code)>{{ $airport->display_name }} ({{ $airport->airport_code }})</option>
                                 @endforeach
                             </select>
                         </label>
@@ -274,7 +276,9 @@
 
     <section id="flights" class="mx-auto max-w-[1232px] scroll-mt-[76px] px-4 pb-16 sm:px-6 lg:px-0">
         <p class="text-xs font-bold uppercase tracking-[0.16em] text-sky-600">Curated Routes</p>
-        <h2 class="mt-2 text-3xl font-extrabold tracking-tight text-[#102f58] sm:text-[2.4rem]">Popular Flights from Yangon</h2>
+        <h2 class="mt-2 text-3xl font-extrabold tracking-tight text-[#102f58] sm:text-[2.4rem]">
+            Popular Flights from {{ $airportLabels[$defaultFrom] ?? 'our airports' }}
+        </h2>
         @php
             $destinations = [
                 ['name' => 'Singapore', 'code' => 'SIN', 'fare' => '298', 'image' => 'photo-1525625293386-3f8f99389edd'],
@@ -286,29 +290,39 @@
                 ['name' => 'Manila', 'code' => 'MNL', 'fare' => '683', 'image' => 'photo-1518509562904-e7ef99cdcc86'],
                 ['name' => 'Phuket', 'code' => 'HKT', 'fare' => '693', 'image' => 'photo-1530789253388-582c481c54b0'],
             ];
+            $destinations = array_values(array_filter(
+                $destinations,
+                fn ($destination) => $destination['code'] !== $defaultFrom
+                    && in_array($destination['code'], $airportCodes, true)
+            ));
         @endphp
-        <div class="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            @foreach ($destinations as $destination)
+        @if (count($destinations))
+            <div class="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                @foreach ($destinations as $destination)
+                    @php($destinationName = $airportLabels[$destination['code']] ?? $destination['name'])
                 <a
                     href="{{ route('home', ['destination' => $destination['code']]) }}#flight-search"
-                    aria-label="Search flights from Yangon to {{ $destination['name'] }}"
+                    aria-label="Search flights from {{ $airportLabels[$defaultFrom] ?? 'airport' }} to {{ $destinationName }}"
                     class="group relative isolate flex min-h-[330px] overflow-hidden rounded-xl bg-slate-800 text-left shadow-lg transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-500 focus-visible:ring-offset-2 sm:min-h-[390px]"
                 >
                     <img
                         src="https://images.unsplash.com/{{ $destination['image'] }}?auto=format&fit=crop&w=900&q=85"
-                        alt="{{ $destination['name'] }} city view"
+                        alt="{{ $destinationName }} city view"
                         loading="lazy"
                         class="absolute inset-0 -z-20 h-full w-full object-cover transition duration-500 group-hover:scale-105"
                     >
                     <div class="absolute inset-0 -z-10 bg-gradient-to-t from-slate-950/90 via-slate-950/15 to-transparent"></div>
                     <div class="mt-auto p-6 text-white">
-                        <h3 class="text-2xl font-extrabold">{{ $destination['name'] }}</h3>
+                        <h3 class="text-2xl font-extrabold">{{ $destinationName }}</h3>
                         <p class="mt-1 font-medium">Economy</p>
                         <p class="mt-2 text-xl font-extrabold">From USD {{ $destination['fare'] }}</p>
                     </div>
                 </a>
-            @endforeach
-        </div>
+                @endforeach
+            </div>
+        @else
+            <p class="mt-4 text-sm text-slate-600">Add active airports to show available destination routes.</p>
+        @endif
     </section>
 
     <section id="benefits" class="mx-auto max-w-[1232px] px-4 pb-14 sm:px-6 lg:px-0">
