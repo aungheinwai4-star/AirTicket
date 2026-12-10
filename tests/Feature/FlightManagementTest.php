@@ -30,6 +30,7 @@ class FlightManagementTest extends TestCase
             ->assertOk()
             ->assertSee('Create flight')
             ->assertSee('name="flight_number"', false)
+            ->assertSee('name="has_return_flight"', false)
             ->assertSee('name="departure_datetime"', false);
 
         $this->post(route('role.flights.store', ['roleSlug' => 'flight-manager']), [
@@ -37,7 +38,7 @@ class FlightManagementTest extends TestCase
             'aircraft_id' => $references['aircraft']->id,
             'departure_airport_id' => $references['departure']->id,
             'arrival_airport_id' => $references['arrival']->id,
-            'status_id' => $references['status']->id,
+            'status_id' => $references['flightStatus']->id,
             'flight_number' => 'AB123',
             'departure_datetime' => '2026-12-10T10:30',
             'arrival_datetime' => '2026-12-10T12:45',
@@ -79,7 +80,7 @@ class FlightManagementTest extends TestCase
             'aircraft_id' => $references['aircraft']->id,
             'departure_airport_id' => $references['departure']->id,
             'arrival_airport_id' => $references['arrival']->id,
-            'status_id' => $references['status']->id,
+            'status_id' => $references['flightStatus']->id,
             'flight_number' => 'AB124',
             'departure_datetime' => '2026-12-10T10:30',
             'arrival_datetime' => '2026-12-10T13:00',
@@ -100,6 +101,71 @@ class FlightManagementTest extends TestCase
             ->assertSessionHas('success');
 
         $this->assertSoftDeleted('flights', ['id' => $flight->id]);
+    }
+
+    public function test_round_trip_creation_saves_a_reverse_route_flight(): void
+    {
+        $user = $this->createFlightManager();
+        $references = $this->createFlightReferences();
+
+        $this->actingAs($user)
+            ->post(route('role.flights.store', ['roleSlug' => 'flight-manager']), [
+                'airline_id' => $references['airline']->id,
+                'aircraft_id' => $references['aircraft']->id,
+                'departure_airport_id' => $references['departure']->id,
+                'arrival_airport_id' => $references['arrival']->id,
+                'status_id' => $references['flightStatus']->id,
+                'flight_number' => 'AB123',
+                'departure_datetime' => '2026-12-10T10:30',
+                'arrival_datetime' => '2026-12-10T12:45',
+                'has_return_flight' => '1',
+                'return_flight_number' => 'AB124',
+                'return_aircraft_id' => $references['aircraft']->id,
+                'return_status_id' => $references['flightStatus']->id,
+                'return_departure_datetime' => '2026-12-10T18:00',
+                'return_arrival_datetime' => '2026-12-10T20:15',
+            ])
+            ->assertRedirect(route('role.flights.index', ['roleSlug' => 'flight-manager']))
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success', 'Round-trip flights created successfully.');
+
+        $outbound = Flight::query()->where('flight_number', 'AB123')->firstOrFail();
+        $return = Flight::query()->where('flight_number', 'AB124')->firstOrFail();
+
+        $this->assertSame($references['departure']->id, $outbound->departure_airport_id);
+        $this->assertSame($references['arrival']->id, $outbound->arrival_airport_id);
+        $this->assertSame($references['arrival']->id, $return->departure_airport_id);
+        $this->assertSame($references['departure']->id, $return->arrival_airport_id);
+        $this->assertSame('2026-12-10 18:00:00', $return->departure_datetime->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-10 20:15:00', $return->arrival_datetime->format('Y-m-d H:i:s'));
+        $this->assertSame(2, Flight::query()->count());
+    }
+
+    public function test_return_flight_must_depart_after_outbound_arrival(): void
+    {
+        $user = $this->createFlightManager();
+        $references = $this->createFlightReferences();
+
+        $this->actingAs($user)
+            ->post(route('role.flights.store', ['roleSlug' => 'flight-manager']), [
+                'airline_id' => $references['airline']->id,
+                'aircraft_id' => $references['aircraft']->id,
+                'departure_airport_id' => $references['departure']->id,
+                'arrival_airport_id' => $references['arrival']->id,
+                'status_id' => $references['flightStatus']->id,
+                'flight_number' => 'AB123',
+                'departure_datetime' => '2026-12-10T10:30',
+                'arrival_datetime' => '2026-12-10T12:45',
+                'has_return_flight' => '1',
+                'return_flight_number' => 'AB124',
+                'return_aircraft_id' => $references['aircraft']->id,
+                'return_status_id' => $references['flightStatus']->id,
+                'return_departure_datetime' => '2026-12-10T12:30',
+                'return_arrival_datetime' => '2026-12-10T14:00',
+            ])
+            ->assertSessionHasErrors('return_departure_datetime');
+
+        $this->assertDatabaseMissing('flights', ['flight_number' => 'AB123']);
     }
 
     public function test_flight_service_rejects_an_aircraft_from_another_airline(): void
@@ -124,7 +190,7 @@ class FlightManagementTest extends TestCase
                 'aircraft_id' => $otherAircraft->id,
                 'departure_airport_id' => $references['departure']->id,
                 'arrival_airport_id' => $references['arrival']->id,
-                'status_id' => $references['status']->id,
+                'status_id' => $references['flightStatus']->id,
                 'flight_number' => 'AB999',
                 'departure_datetime' => '2026-12-10T10:30',
                 'arrival_datetime' => '2026-12-10T12:45',
@@ -170,6 +236,18 @@ class FlightManagementTest extends TestCase
             'label' => 'Active',
             'is_active' => true,
         ]);
+        $flightStatusCategory = MasterDataCategory::create([
+            'key' => 'flight-status',
+            'name' => 'Flight Status',
+            'is_active' => true,
+        ]);
+        $flightStatus = MasterDataItem::create([
+            'master_data_category_id' => $flightStatusCategory->id,
+            'key' => 'scheduled',
+            'value' => 'Scheduled',
+            'label' => 'Scheduled',
+            'is_active' => true,
+        ]);
         $airline = Airline::create([
             'status_id' => $status->id,
             'name' => 'Myanmar Airways International',
@@ -189,7 +267,7 @@ class FlightManagementTest extends TestCase
         $departure = $this->createAirport('RGN', 'Yangon International Airport', $status, $country);
         $arrival = $this->createAirport('NYT', 'Naypyidaw Airport', $status, $country);
 
-        return compact('airline', 'aircraft', 'departure', 'arrival', 'status');
+        return compact('airline', 'aircraft', 'departure', 'arrival', 'status', 'flightStatus');
     }
 
     private function createAirport(string $code, string $name, MasterDataItem $status, Country $country): Airport

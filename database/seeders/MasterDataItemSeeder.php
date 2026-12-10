@@ -148,6 +148,15 @@ class MasterDataItemSeeder extends Seeder
                 ['key' => 'prefer-not-to-say', 'value' => 'Prefer not to say', 'label' => 'Prefer not to say'],
             ],
 
+            'passenger-title' => [
+                ['key' => 'mr', 'value' => 'Mr', 'label' => 'Mr'],
+                ['key' => 'ms', 'value' => 'Ms', 'label' => 'Ms'],
+                ['key' => 'mrs', 'value' => 'Mrs', 'label' => 'Mrs'],
+                ['key' => 'miss', 'value' => 'Miss', 'label' => 'Miss'],
+                ['key' => 'master', 'value' => 'Master', 'label' => 'Master'],
+                ['key' => 'dr', 'value' => 'Dr', 'label' => 'Dr'],
+            ],
+
             // ==========================================
             // ADD-ON TYPE
             // ==========================================
@@ -155,6 +164,7 @@ class MasterDataItemSeeder extends Seeder
             'add-on-type' => [
                 ['key' => 'meal', 'value' => 'Meal', 'label' => 'Meal Selection'],
                 ['key' => 'extra-baggage', 'value' => 'Extra Baggage', 'label' => 'Extra Baggage'],
+                ['key' => 'seat-selection', 'value' => 'Seat', 'label' => 'Seat Selection'],
                 ['key' => 'priority-boarding', 'value' => 'Priority Boarding', 'label' => 'Priority Boarding'],
                 ['key' => 'travel-insurance', 'value' => 'Travel Insurance', 'label' => 'Travel Insurance'],
             ],

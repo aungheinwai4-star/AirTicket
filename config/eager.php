@@ -156,7 +156,10 @@ return [
         'seatClass' => ['label' => 'value'],
         'currency' => ['label' => 'value'],
         'eager_load' => [
-            'flight:id,airline_id,flight_number,departure_datetime',
+            'flight:id,airline_id,departure_airport_id,arrival_airport_id,flight_number,departure_datetime',
+            'flight.airline:id,name,airline_code',
+            'flight.departureAirport:id,airport_code,name',
+            'flight.arrivalAirport:id,airport_code,name',
             'seatClass:id,key,value,label',
             'currency:id,key,value,label',
         ],

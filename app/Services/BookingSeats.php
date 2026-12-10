@@ -20,7 +20,9 @@ class BookingSeats extends Common
 {
     public function __construct(
         BookingSeatInterface $bookingSeats,
-        private Bookings $bookings
+        private Bookings $bookings,
+        private BookingLegs $bookingLegs,
+        private BookingLegFares $bookingLegFares
     ) {
         parent::__construct($bookingSeats);
     }
@@ -40,6 +42,7 @@ class BookingSeats extends Common
 
         $filters = request()->validate([
             'search' => ['nullable', 'string', 'max:100'],
+            'booking_id' => ['nullable', 'integer', 'exists:bookings,id'],
             'flight_id' => ['nullable', 'integer', 'exists:flights,id'],
             'booking_passenger_id' => ['nullable', 'integer', 'exists:booking_passengers,id'],
         ]);
@@ -63,6 +66,11 @@ class BookingSeats extends Common
             });
         }
 
+        if (! empty($filters['booking_id'])) {
+            $query->whereHas('passenger', fn (Builder $passengerQuery) => $passengerQuery
+                ->where('booking_id', $filters['booking_id']));
+        }
+
         if (! empty($filters['flight_id'])) {
             $query->whereHas('flightSeat', fn (Builder $seatQuery) => $seatQuery
                 ->where('flight_id', $filters['flight_id']));
@@ -79,16 +87,28 @@ class BookingSeats extends Common
     {
         return [
             'flights' => $this->flightOptions(),
-            'passengers' => $this->passengerOptions(),
+            'passengers' => $this->passengerOptions(request()->integer('booking_id') ?: null),
         ];
     }
 
-    public function getFormData(?BookingSeat $bookingSeat = null): array
+    public function getFormData(
+        ?BookingSeat $bookingSeat = null,
+        ?int $selectedPassengerId = null,
+        ?int $bookingId = null
+    ): array
     {
+        $selectedPassengerId = $bookingSeat?->booking_passenger_id ?? $selectedPassengerId;
+        $bookingId = $bookingSeat?->passenger?->booking_id ?? $bookingId;
+        if ($bookingId === null && $selectedPassengerId !== null) {
+            $bookingId = BookingPassenger::query()->whereKey($selectedPassengerId)->value('booking_id');
+        }
+
         return [
-            'passengers' => $this->passengerOptions(),
-            'flightSeats' => $this->flightSeatOptions($bookingSeat),
-            'fares' => $this->fareOptions($bookingSeat),
+            'passengers' => $this->passengerOptions($bookingId),
+            'selectedPassengerId' => $selectedPassengerId,
+            'bookingId' => $bookingId,
+            'flightSeats' => $this->flightSeatOptions($bookingSeat, $selectedPassengerId),
+            'fares' => $this->fareOptions($bookingSeat, $selectedPassengerId),
         ];
     }
 
@@ -96,7 +116,11 @@ class BookingSeats extends Common
     {
         return DB::transaction(function () use ($data): Model {
             $references = $this->resolveReferences($data);
-            $data = $this->applyFareAmounts($data, $references['fare']);
+            $data = $this->applyFareAmounts(
+                $data,
+                $references['fare'],
+                $references['passenger']
+            );
             $bookingSeat = parent::create($data);
 
             $this->consumeSeatHold($references['flightSeat']);
@@ -124,7 +148,11 @@ class BookingSeats extends Common
 
             $oldBooking = $current->passenger->booking;
             $references = $this->resolveReferences($data, $current);
-            $data = $this->applyFareAmounts($data, $references['fare']);
+            $data = $this->applyFareAmounts(
+                $data,
+                $references['fare'],
+                $references['passenger']
+            );
             $bookingSeat = parent::update($id, $data);
 
             if ((int) $current->flight_seat_id !== (int) $references['flightSeat']->getKey()) {
@@ -233,9 +261,17 @@ class BookingSeats extends Common
             && (int) $current->flight_seat_id === (int) $flightSeat->getKey();
         $isCurrentFare = $current && (int) $current->fare_id === (int) $fare->getKey();
 
-        if ((int) $booking->flight_id !== (int) $flightSeat->flight_id) {
+        $bookingLegs = $this->bookingLegs->forBooking($booking);
+        $bookingFlightIds = $bookingLegs->pluck('flight_id')->map(
+            fn ($flightId): int => (int) $flightId
+        );
+        $belongsToBooking = $bookingFlightIds->isNotEmpty()
+            ? $bookingFlightIds->contains((int) $flightSeat->flight_id)
+            : (int) $booking->flight_id === (int) $flightSeat->flight_id;
+
+        if (! $belongsToBooking) {
             throw ValidationException::withMessages([
-                'flight_seat_id' => 'The selected seat must belong to the passenger booking flight.',
+                'flight_seat_id' => 'The selected seat must belong to a flight in the passenger booking itinerary.',
             ]);
         }
 
@@ -289,13 +325,18 @@ class BookingSeats extends Common
 
         $hold = SeatHold::query()
             ->where('flight_seat_id', $flightSeat->getKey())
+            ->with('bookingPassenger')
             ->lockForUpdate()
             ->first();
 
         if (
             $hold
             && $hold->expires_at->isFuture()
-            && (int) $hold->user_id !== (int) $booking->user_id
+            && (
+                (int) $hold->user_id !== (int) $booking->user_id
+                || $hold->booking_passenger_id !== null
+                    && (int) $hold->booking_passenger_id !== (int) $passenger->getKey()
+            )
         ) {
             throw ValidationException::withMessages([
                 'flight_seat_id' => 'The selected flight seat is currently held by another customer.',
@@ -305,7 +346,11 @@ class BookingSeats extends Common
         return compact('passenger', 'booking', 'flightSeat', 'fare', 'hold');
     }
 
-    private function applyFareAmounts(array $data, Fare $fare): array
+    private function applyFareAmounts(
+        array $data,
+        Fare $fare,
+        BookingPassenger $passenger
+    ): array
     {
         $baseFare = (string) $fare->base_fare;
         $taxAmount = (string) $fare->tax_amount;
@@ -313,6 +358,19 @@ class BookingSeats extends Common
         $seatPriceCents = $this->amountInCents($baseFare)
             + $this->amountInCents($taxAmount)
             + $this->amountInCents($serviceFee);
+        $legFare = $this->bookingLegFares->findForPassengerAndFlight(
+            (int) $passenger->booking_id,
+            (int) $passenger->getKey(),
+            (int) $fare->flight_id
+        );
+
+        if ($legFare !== null) {
+            $seatPriceCents = max(
+                0,
+                $this->amountInCents($fare->total_fare)
+                    - $this->amountInCents($legFare->total_fare)
+            );
+        }
 
         $data['currency_id'] = $fare->currency_id;
         $data['base_fare'] = $baseFare;
@@ -323,18 +381,26 @@ class BookingSeats extends Common
         return $data;
     }
 
-    private function passengerOptions()
+    private function passengerOptions(?int $bookingId = null)
     {
         return BookingPassenger::query()
-            ->with(['booking:id,user_id,flight_id,currency_id,booking_reference,pnr', 'booking.flight:id,flight_number'])
+            ->when($bookingId, fn (Builder $query) => $query->where('booking_id', $bookingId))
+            ->with([
+                'booking:id,user_id,flight_id,currency_id,booking_reference,pnr',
+                'booking.flight:id,flight_number',
+                'booking.legs:id,booking_id,flight_id',
+            ])
             ->orderBy('last_name')
             ->orderBy('first_name')
             ->get(['id', 'booking_id', 'first_name', 'last_name']);
     }
 
-    private function flightSeatOptions(?BookingSeat $bookingSeat = null)
+    private function flightSeatOptions(?BookingSeat $bookingSeat = null, ?int $passengerId = null)
     {
+        $flightIds = $this->itineraryFlightIds($passengerId);
+
         return FlightSeat::query()
+            ->when($flightIds !== null, fn (Builder $query) => $query->whereIn('flight_id', $flightIds))
             ->where(function (Builder $query) use ($bookingSeat): void {
                 $query->where(function (Builder $available): void {
                     $available->whereHas('status', fn (Builder $statusQuery) => $statusQuery
@@ -342,7 +408,9 @@ class BookingSeats extends Common
                         ->where('is_active', true)
                         ->whereHas('category', fn (Builder $categoryQuery) => $categoryQuery
                             ->where('key', 'flight-seat-status')))
-                        ->whereDoesntHave('bookingSeats');
+                        ->whereDoesntHave('bookingSeats')
+                        ->whereDoesntHave('seatHold', fn (Builder $hold) => $hold
+                            ->where('expires_at', '>', now()));
                 });
 
                 if ($bookingSeat !== null) {
@@ -359,9 +427,12 @@ class BookingSeats extends Common
             ->get(['id', 'flight_id', 'aircraft_seat_id', 'status_id']);
     }
 
-    private function fareOptions(?BookingSeat $bookingSeat = null)
+    private function fareOptions(?BookingSeat $bookingSeat = null, ?int $passengerId = null)
     {
+        $flightIds = $this->itineraryFlightIds($passengerId);
+
         return Fare::query()
+            ->when($flightIds !== null, fn (Builder $query) => $query->whereIn('flight_id', $flightIds))
             ->where('is_active', true)
             ->when($bookingSeat, fn (Builder $query) => $query
                 ->orWhere('id', $bookingSeat->fare_id))
@@ -379,6 +450,26 @@ class BookingSeats extends Common
                 'total_fare',
                 'is_active',
             ]);
+    }
+
+    private function itineraryFlightIds(?int $passengerId): ?array
+    {
+        if ($passengerId === null) {
+            return null;
+        }
+
+        $passenger = BookingPassenger::query()
+            ->with('booking.legs:id,booking_id,flight_id')
+            ->find($passengerId);
+
+        if (! $passenger?->booking) {
+            return [];
+        }
+
+        $flightIds = $this->bookingLegs->forBooking($passenger->booking)
+            ->pluck('flight_id')->map(fn ($flightId): int => (int) $flightId)->all();
+
+        return $flightIds !== [] ? $flightIds : [(int) $passenger->booking->flight_id];
     }
 
     private function flightOptions()

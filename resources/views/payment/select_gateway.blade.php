@@ -5,7 +5,7 @@
 @section('content')
 <div class="min-h-[calc(100vh-172px)] bg-[#f7f8fa] pb-12">
     <main class="mx-auto max-w-[1080px] px-4 pb-12 pt-7 sm:px-6">
-        <a href="{{ route('flights.booking-review') }}" class="inline-flex items-center gap-2 text-sm font-bold tracking-wide text-[#1265d8] hover:underline">
+        <a href="{{ route('flights.booking-review', $booking['bookingQuery'] ?? []) }}" class="inline-flex items-center gap-2 text-sm font-bold tracking-wide text-[#1265d8] hover:underline">
             <span aria-hidden="true">‹</span> BACK TO REVIEW
         </a>
 
@@ -40,8 +40,8 @@
                         <div class="mt-4 flex flex-wrap items-center justify-between gap-3 bg-[#eef2f7] px-4 py-3">
                             <span class="font-semibold text-[#0b347b]">Total to be paid</span>
                             <span class="text-right">
-                                <span class="block text-xl font-semibold text-[#0b347b]">USD {{ number_format($booking['total'], 2) }}</span>
-                                <span class="text-xs text-slate-500">Demo fare shown for reference</span>
+                                <span class="block text-xl font-semibold text-[#0b347b]">{{ $booking['currency'] }} {{ number_format($booking['total'], 2) }}</span>
+                                <span class="text-xs text-slate-500">Calculated from this booking</span>
                             </span>
                         </div>
                     </section>
@@ -99,22 +99,25 @@
                             @foreach ($booking['passengers'] as $passenger)
                                 <li class="flex items-center justify-between gap-3 py-2">
                                     <span class="text-slate-600">Passenger {{ $passenger['number'] }}</span>
-                                    <span class="text-right font-medium text-slate-800">{{ $passenger['baggage'] }}</span>
+                                    <span class="text-right font-medium text-slate-800">{{ collect($passenger['addons'])->pluck('name')->join(', ') ?: 'No add-ons' }}</span>
                                 </li>
                             @endforeach
                         </ul>
                         <dl class="mt-3 space-y-2 border-t border-slate-200 pt-3 text-sm">
                             <div class="flex justify-between gap-3">
                                 <dt class="text-slate-600">Flight fare</dt>
-                                <dd class="font-medium text-slate-800">USD {{ number_format($booking['baseFare'], 2) }}</dd>
+                                <dd class="font-medium text-slate-800">{{ $booking['currency'] }} {{ number_format($booking['baseFare'], 2) }}</dd>
                             </div>
                             <div class="flex justify-between gap-3">
-                                <dt class="text-slate-600">Additional baggage</dt>
-                                <dd class="font-medium text-slate-800">USD {{ number_format($booking['baggageTotal'], 2) }}</dd>
+                                <dt class="text-slate-600">Add-ons</dt>
+                                <dd class="font-medium text-slate-800">{{ $booking['currency'] }} {{ number_format($booking['addOnTotal'], 2) }}</dd>
                             </div>
+                            @if ($booking['seatTotal'] > 0)
+                                <div class="flex justify-between gap-3"><dt class="text-slate-600">Seats</dt><dd class="font-medium text-slate-800">{{ $booking['currency'] }} {{ number_format($booking['seatTotal'], 2) }}</dd></div>
+                            @endif
                             <div class="flex justify-between gap-3 border-t border-slate-200 pt-3 font-bold">
                                 <dt class="text-slate-900">Total</dt>
-                                <dd class="text-[#0b347b]">USD {{ number_format($booking['total'], 2) }}</dd>
+                                <dd class="text-[#0b347b]">{{ $booking['currency'] }} {{ number_format($booking['total'], 2) }}</dd>
                             </div>
                         </dl>
                     </section>
@@ -123,6 +126,7 @@
 
             <form class="mt-6" method="POST" action="{{ route('payment.demo-confirmation') }}">
                 @csrf
+                <input type="hidden" name="booking_id" value="{{ $booking['id'] }}">
                 <div class="flex flex-col gap-5 rounded border border-slate-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
                     <label class="flex cursor-pointer items-start gap-3 text-sm leading-6 text-slate-700">
                         <input type="checkbox" name="terms" value="1" required class="mt-1 rounded border-slate-300 text-blue-700 focus:ring-blue-500">

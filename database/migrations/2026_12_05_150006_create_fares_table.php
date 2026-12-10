@@ -27,9 +27,11 @@ return new class extends Migration
             $table->index('is_active');
         });
 
-        DB::statement(
-            'ALTER TABLE fares ADD CONSTRAINT fares_total_matches_components_check CHECK (total_fare = base_fare + tax_amount + service_fee)'
-        );
+        if (DB::getDriverName() !== 'sqlite') {
+            DB::statement(
+                'ALTER TABLE fares ADD CONSTRAINT fares_total_matches_components_check CHECK (total_fare = base_fare + tax_amount + service_fee)'
+            );
+        }
     }
 
     public function down(): void

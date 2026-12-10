@@ -23,14 +23,14 @@
         <select id="addon-type" name="type" class="min-h-10 rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500">
             <option value="">All types</option>
             @foreach ($types as $type)
-                <option value="{{ $type }}" @selected(($filters['type'] ?? '') === $type)>{{ $type }}</option>
+                <option value="{{ $type->id }}" @selected((string) ($filters['type'] ?? '') === (string) $type->id)>{{ $type->value }}</option>
             @endforeach
         </select>
         <label class="sr-only" for="addon-status">Filter by status</label>
         <select id="addon-status" name="status" class="min-h-10 rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500">
             <option value="">All statuses</option>
             @foreach ($statuses as $status)
-                <option value="{{ $status }}" @selected(($filters['status'] ?? '') === $status)>{{ $status }}</option>
+                <option value="{{ $status->id }}" @selected((string) ($filters['status'] ?? '') === (string) $status->id)>{{ $status->value }}</option>
             @endforeach
         </select>
         <button type="submit" class="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700">
@@ -42,12 +42,12 @@
         <div class="overflow-x-auto">
             <table class="w-full min-w-[760px] border-collapse text-left text-sm">
                 <thead class="bg-blue-50 text-xs font-bold uppercase tracking-wide text-[#31476d]">
-                    <tr><th class="px-4 py-3">#</th><th class="px-4 py-3">Add-on</th><th class="px-4 py-3">Type</th><th class="px-4 py-3">Price (USD)</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Actions</th></tr>
+                    <tr><th class="px-4 py-3">#</th><th class="px-4 py-3">Add-on</th><th class="px-4 py-3">Type</th><th class="px-4 py-3">Price</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Actions</th></tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     @forelse ($addons as $addon)
                         <tr class="text-slate-700 hover:bg-slate-50">
-                            <td class="px-4 py-3.5 text-slate-500">{{ $loop->iteration }}</td>
+                            <td class="px-4 py-3.5 text-slate-500">{{ $addons->firstItem() + $loop->index }}</td>
                             <td class="px-4 py-3.5">
                                 <span class="flex items-center gap-3">
                                     @if ($addon['image'])
@@ -59,7 +59,7 @@
                                 </span>
                             </td>
                             <td class="px-4 py-3.5">{{ $addon['type'] }}</td>
-                            <td class="px-4 py-3.5 font-medium">${{ number_format($addon['price'], 2) }}</td>
+                            <td class="px-4 py-3.5 font-medium">{{ $addon['currency'] }} {{ number_format($addon['price'], 2) }}</td>
                             <td class="px-4 py-3.5">
                                 <span @class([
                                     'inline-flex rounded-full px-2.5 py-1 text-xs font-semibold',
@@ -83,7 +83,7 @@
                 </tbody>
             </table>
         </div>
-        <footer class="border-t border-slate-100 px-4 py-3 text-xs text-slate-500">Showing {{ $addons->count() }} add-ons</footer>
+        <footer class="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-xs text-slate-500"><span>Showing {{ $addons->firstItem() ?? 0 }}–{{ $addons->lastItem() ?? 0 }} of {{ $addons->total() }} add-ons</span>{{ $addons->links() }}</footer>
     </div>
 </section>
 @endsection

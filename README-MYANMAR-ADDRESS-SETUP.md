@@ -68,10 +68,18 @@ Route::middleware('auth')->group(function () {
 
 ```bash
 php artisan migrate
+php artisan db:seed --class=SoutheastAsiaCountrySeeder
 php artisan db:seed --class=MyanmarAdministrativeDivisionSeeder
 php artisan route:list --name=addresses
 php artisan test
 ```
+
+`SoutheastAsiaCountrySeeder` imports the 11 Southeast Asian country records from
+`database/data/southeast-asia-countries.json` into `countries`. It links 337
+state/province records and 8,381 source city records (shown as District / City options)
+to their parents. Myanmar's 15 states/regions and 77 real districts are imported by
+`MyanmarAdministrativeDivisionSeeder` instead, avoiding duplicate or mislabeled rows.
+Both seeders run through `DatabaseSeeder` in local and testing environments.
 
 Do not run `migrate:fresh` on an existing database. Review and back up the database before applying migrations.
 

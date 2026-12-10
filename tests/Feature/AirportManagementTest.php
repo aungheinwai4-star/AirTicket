@@ -62,6 +62,7 @@ class AirportManagementTest extends TestCase
             ->assertSee('name="location[address_line_1]"', false)
             ->assertSee('name="location[state_id]"', false)
             ->assertSee('name="location[district_id]"', false)
+            ->assertSee('District / City')
             ->assertDontSee('required', false);
 
         $this->get(route('role.airports.edit', [
@@ -70,7 +71,8 @@ class AirportManagementTest extends TestCase
         ]))
             ->assertOk()
             ->assertSee('Edit airport')
-            ->assertSee('Yangon International Airport');
+            ->assertSee('Yangon International Airport')
+            ->assertSee('District / City');
     }
 
     public function test_airport_form_validates_and_supports_create_update_and_delete(): void

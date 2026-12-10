@@ -19,8 +19,8 @@
             <div class="mt-3 grid gap-3 sm:grid-cols-3">
                 @foreach ($cabins as $cabin)
                     <label class="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-3 text-sm text-slate-700">
-                        <input type="checkbox" name="cabins[]" value="{{ $cabin }}" @checked(in_array($cabin, old('cabins', $rules['cabins']), true)) class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
-                        {{ $cabin }}
+                        <input type="checkbox" name="cabins[]" value="{{ $cabin->id }}" @checked(in_array((string) $cabin->id, array_map('strval', old('cabins', $rules['cabins'])), true)) class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                        {{ $cabin->value }}
                     </label>
                 @endforeach
             </div>

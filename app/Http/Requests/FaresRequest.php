@@ -33,6 +33,7 @@ class FaresRequest extends FormRequest
             'service_fee' => ['sometimes', 'numeric', 'decimal:0,2', 'min:0'],
             'total_fare' => ['required', 'numeric', 'decimal:0,2', 'min:0'],
             'is_active' => ['sometimes', 'boolean'],
+            'is_promotional' => ['sometimes', 'boolean'],
         ];
     }
 }

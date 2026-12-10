@@ -20,6 +20,7 @@ class Fares extends Common
     public function create(array $data): Model
     {
         $this->validateFareReferences($data);
+        $data['is_promotional'] = (bool) ($data['is_promotional'] ?? false);
 
         return parent::create($this->calculateTotal($data));
     }
@@ -109,7 +110,7 @@ class Fares extends Common
                 $query->where('is_active', true);
 
                 if ($selectedId !== null) {
-                    $query->orWhereKey($selectedId);
+                    $query->orWhere('id', $selectedId);
                 }
             })
             ->orderBy('sort_order')

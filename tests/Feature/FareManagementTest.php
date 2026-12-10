@@ -63,15 +63,26 @@ class FareManagementTest extends TestCase
             'service_fee' => '0.25',
             'total_fare' => '0.00',
             'is_active' => '1',
+            'is_promotional' => '1',
         ])->assertRedirect(route('role.fares.index', $role));
 
         $fare = Fare::query()->where('flight_id', $references['flight']->id)->firstOrFail();
         $this->assertSame('150.25', $fare->total_fare);
+        $this->assertTrue($fare->is_promotional);
+
+        $references['seatClass']->update(['is_active' => false]);
+        $this->get(route('role.fares.edit', $role + ['id' => $fare->id]))
+            ->assertOk()
+            ->assertSee('Economy');
 
         $this->get(route('role.fares.show', $role + ['id' => $fare->id]))
             ->assertOk()
             ->assertSee('Fare Details')
-            ->assertSee('AB123');
+            ->assertSee('AB123')
+            ->assertSee('Yangon Airport')
+            ->assertSee('RGN')
+            ->assertSee('Naypyidaw Airport')
+            ->assertSee('NYT');
 
         $this->put(route('role.fares.update', $role + ['id' => $fare->id]), [
             'flight_id' => $references['flight']->id,
@@ -82,8 +93,10 @@ class FareManagementTest extends TestCase
             'service_fee' => '0.50',
             'total_fare' => '1.00',
             'is_active' => '1',
+            'is_promotional' => '0',
         ])->assertRedirect(route('role.fares.index', $role));
         $this->assertSame('250.00', $fare->fresh()->total_fare);
+        $this->assertFalse($fare->fresh()->is_promotional);
 
         $this->get(route('role.fares.index', $role + ['flight_id' => $references['flight']->id]))
             ->assertOk()

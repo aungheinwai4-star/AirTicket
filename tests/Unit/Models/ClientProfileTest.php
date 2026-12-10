@@ -13,7 +13,7 @@ class ClientProfileTest extends TestCase
 {
     use RefreshDatabase;
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_can_create_client_profile()
     {
         $profile = ClientProfile::factory()->create();
@@ -23,7 +23,7 @@ class ClientProfileTest extends TestCase
         ]);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_belongs_to_user()
     {
         $user = User::factory()->create();
@@ -35,7 +35,7 @@ class ClientProfileTest extends TestCase
         $this->assertEquals($user->id, $profile->user->id);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_belongs_to_organization()
     {
         $org = Organization::factory()->create();
@@ -47,7 +47,7 @@ class ClientProfileTest extends TestCase
         $this->assertEquals($org->id, $profile->organization->id);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_has_many_media()
     {
         $profile = ClientProfile::factory()->create();

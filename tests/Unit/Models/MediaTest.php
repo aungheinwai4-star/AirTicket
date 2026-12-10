@@ -11,7 +11,7 @@ class MediaTest extends TestCase
 {
     use RefreshDatabase;
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function test_it_can_create_media()
     {
         $user = User::factory()->create();
@@ -25,7 +25,7 @@ class MediaTest extends TestCase
     }
 
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_can_belong_to_a_mediable()
     {
         $user = User::factory()->create();

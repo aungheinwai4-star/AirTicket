@@ -31,10 +31,8 @@
             $airportLabels = $airports->mapWithKeys(fn ($airport) => [
                 $airport->airport_code => $airport->display_name,
             ])->all();
-            $defaultFrom = in_array('RGN', $airportCodes, true) ? 'RGN' : ($airportCodes[0] ?? '');
-            $defaultTo = in_array('NPT', $airportCodes, true) && $defaultFrom !== 'NPT'
-                ? 'NPT'
-                : (collect($airportCodes)->first(fn ($code) => $code !== $defaultFrom) ?? '');
+            $defaultFrom = $airportCodes[0] ?? '';
+            $defaultTo = collect($airportCodes)->first(fn ($code) => $code !== $defaultFrom) ?? '';
             $selectedDestination = $selectedDestination ?? null;
             $fromCode = $selectedDestination ? $defaultFrom : old('from', $defaultFrom);
             $toCode = $selectedDestination ?? old('to', $defaultTo);
@@ -51,7 +49,7 @@
             adults: 1,
             children: 0,
             infants: 0,
-            cabin: 'Economy',
+            cabin: @js($seatClasses->first()?->key ?? ''),
             from: @js($fromCode),
             to: @js($toCode),
             departDate: @js($departDate),
@@ -154,7 +152,7 @@
                             <span x-text="totalPassengers() + (totalPassengers() === 1 ? ' Passenger, ' : ' Passengers, ') + cabin"></span>
                             <svg class="h-4 w-4 shrink-0 text-slate-400 transition-transform" :class="passengerOpen ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
                         </button>
-                        <div id="passenger-picker" x-cloak x-show="passengerOpen" x-transition.origin.top.right role="dialog" aria-label="Passengers and cabin" class="absolute right-0 top-full z-30 mt-3 w-[min(90vw,540px)] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl shadow-slate-900/15">
+                        <div id="passenger-picker" x-cloak x-show="passengerOpen" x-transition.origin.top.left role="dialog" aria-label="Passengers and cabin" class="absolute left-0 top-full z-30 mt-3 w-full max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl shadow-slate-900/15">
                             <div class="px-6 pb-3 pt-5">
                                 <h2 class="text-xl font-bold tracking-tight text-[#0b315f]">Passengers</h2>
                                 <div class="mt-2 divide-y divide-slate-100">
@@ -212,10 +210,10 @@
                                 <h3 class="text-xl font-bold tracking-tight text-[#0b315f]">Cabin type</h3>
                             </div>
                             <div class="border-b border-slate-200">
-                                <template x-for="option in ['Economy', 'Business', 'First Class']" :key="option">
-                                    <button type="button" @click="cabin = option" :aria-pressed="cabin === option" :class="cabin === option ? 'bg-slate-200/80' : 'bg-white hover:bg-slate-50'" class="flex w-full items-center justify-between border-t border-slate-100 px-6 py-3.5 text-left text-base font-medium text-slate-900 transition">
-                                        <span x-text="option"></span>
-                                        <svg x-cloak x-show="cabin === option" class="h-5 w-5 text-[#0b315f]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
+                                <template x-for="option in @js($seatClasses->map(fn ($seatClass) => ['key' => $seatClass->key, 'label' => $seatClass->label])->values())" :key="option.key">
+                                    <button type="button" @click="cabin = option.key" :aria-pressed="cabin === option.key" :class="cabin === option.key ? 'bg-slate-200/80' : 'bg-white hover:bg-slate-50'" class="flex w-full items-center justify-between border-t border-slate-100 px-6 py-3.5 text-left text-base font-medium text-slate-900 transition">
+                                        <span x-text="option.label"></span>
+                                        <svg x-cloak x-show="cabin === option.key" class="h-5 w-5 text-[#0b315f]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
                                     </button>
                                 </template>
                             </div>
@@ -277,24 +275,29 @@
     <section id="flights" class="mx-auto max-w-[1232px] scroll-mt-[76px] px-4 pb-16 sm:px-6 lg:px-0">
         <p class="text-xs font-bold uppercase tracking-[0.16em] text-sky-600">Curated Routes</p>
         <h2 class="mt-2 text-3xl font-extrabold tracking-tight text-[#102f58] sm:text-[2.4rem]">
-            Popular Flights from {{ $airportLabels[$defaultFrom] ?? 'our airports' }}
+        Popular Destinations from {{ $airportLabels[$defaultFrom] ?? 'our airports' }}
         </h2>
         @php
-            $destinations = [
-                ['name' => 'Singapore', 'code' => 'SIN', 'fare' => '298', 'image' => 'photo-1525625293386-3f8f99389edd'],
-                ['name' => 'Denpasar Bali', 'code' => 'DPS', 'fare' => '438', 'image' => 'photo-1537996194471-e657df975ab4'],
-                ['name' => 'Kuala Lumpur', 'code' => 'KUL', 'fare' => '392', 'image' => 'photo-1596422846543-75c6fc197f07'],
-                ['name' => 'Penang', 'code' => 'PEN', 'fare' => '403', 'image' => 'photo-1512453979798-5ea266f8880c'],
-                ['name' => 'Jakarta', 'code' => 'CGK', 'fare' => '458', 'image' => 'photo-1538970272646-f61fabb3a8a2'],
-                ['name' => 'Bangkok', 'code' => 'BKK', 'fare' => '677', 'image' => 'photo-1508009603885-50cf7c579365'],
-                ['name' => 'Manila', 'code' => 'MNL', 'fare' => '683', 'image' => 'photo-1518509562904-e7ef99cdcc86'],
-                ['name' => 'Phuket', 'code' => 'HKT', 'fare' => '693', 'image' => 'photo-1530789253388-582c481c54b0'],
+            $destinationImages = [
+                'photo-1525625293386-3f8f99389edd',
+                'photo-1537996194471-e657df975ab4',
+                'photo-1596422846543-75c6fc197f07',
+                'photo-1512453979798-5ea266f8880c',
+                'photo-1538970272646-f61fabb3a8a2',
+                'photo-1508009603885-50cf7c579365',
+                'photo-1518509562904-e7ef99cdcc86',
+                'photo-1530789253388-582c481c54b0',
             ];
-            $destinations = array_values(array_filter(
-                $destinations,
-                fn ($destination) => $destination['code'] !== $defaultFrom
-                    && in_array($destination['code'], $airportCodes, true)
-            ));
+            $destinations = $airports
+                ->reject(fn ($airport) => $airport->airport_code === $defaultFrom)
+                ->take(8)
+                ->values()
+                ->map(fn ($airport, $index) => [
+                    'name' => $airport->display_name,
+                    'code' => $airport->airport_code,
+                    'image' => $destinationImages[$index % count($destinationImages)],
+                ])
+                ->all();
         @endphp
         @if (count($destinations))
             <div class="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
@@ -314,8 +317,8 @@
                     <div class="absolute inset-0 -z-10 bg-gradient-to-t from-slate-950/90 via-slate-950/15 to-transparent"></div>
                     <div class="mt-auto p-6 text-white">
                         <h3 class="text-2xl font-extrabold">{{ $destinationName }}</h3>
-                        <p class="mt-1 font-medium">Economy</p>
-                        <p class="mt-2 text-xl font-extrabold">From USD {{ $destination['fare'] }}</p>
+                        <p class="mt-1 font-medium">{{ $seatClasses->first()?->label ?? 'Cabin options' }}</p>
+                        <p class="mt-2 text-sm font-semibold">Search available fares</p>
                     </div>
                 </a>
                 @endforeach

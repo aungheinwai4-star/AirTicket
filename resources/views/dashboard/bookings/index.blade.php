@@ -13,6 +13,12 @@
     @if (session('status'))
         <div role="status" class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">{{ session('status') }}</div>
     @endif
+    @if (session('success'))
+        <div role="status" class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">{{ session('success') }}</div>
+    @endif
+    @if ($errors->any())
+        <div role="alert" class="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{{ $errors->first() }}</div>
+    @endif
 
     <header class="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -21,6 +27,11 @@
             </h1>
             <p class="mt-1 text-sm text-slate-500">Find a booking, review its details, and manage its status.</p>
         </div>
+        @can('create', \App\Models\Booking::class)
+            <a href="{{ route('role.bookings.create') }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700">
+                <x-icon name="plus" class="h-4 w-4" /> Create booking
+            </a>
+        @endcan
         @if (!$advanced)
             <a href="{{ route('role.bookings.search') }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50">
                 <x-icon name="search" class="h-4 w-4" /> Search &amp; Filter
@@ -56,8 +67,9 @@
         <label class="text-xs font-semibold text-slate-600">Status
             <select name="status" class="mt-1 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal text-slate-700 focus:border-blue-500 focus:ring-blue-500">
                 <option value="">All Statuses</option>
-                @foreach (['Confirmed', 'Pending', 'Cancelled', 'Refunded'] as $status)
-                    <option value="{{ $status }}" @selected(($filters['status'] ?? '') === $status)>{{ $status }}</option>
+                @foreach ($statuses as $status)
+                    @php($statusLabel = $status->label ?: $status->value)
+                    <option value="{{ $statusLabel }}" @selected(($filters['status'] ?? '') === $statusLabel)>{{ $statusLabel }}</option>
                 @endforeach
             </select>
         </label>
@@ -105,9 +117,20 @@
                             </td>
                             <td class="whitespace-nowrap px-4 py-3.5">{{ \Illuminate\Support\Carbon::parse($booking['date'])->format('M d, Y') }}</td>
                             <td class="px-4 py-3.5 text-right">
+                                <div class="inline-flex items-center gap-2">
                                 <a href="{{ route('role.bookings.show', ['booking' => $booking['reference']]) }}" class="inline-flex h-8 w-8 items-center justify-center rounded-md bg-blue-50 text-blue-700 hover:bg-blue-100" aria-label="View booking {{ $booking['reference'] }}" title="View booking">
                                     <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
                                 </a>
+                                @can('manage flights')
+                                    <a href="{{ route('role.bookings.edit', ['id' => $booking['id']]) }}" class="inline-flex h-8 items-center rounded-md border border-slate-200 px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Edit</a>
+                                @endcan
+                                @can('manage flights')
+                                    <form method="POST" action="{{ route('role.bookings.destroy', ['id' => $booking['id']]) }}" onsubmit="return confirm('Delete this booking? Bookings with passengers or payments cannot be deleted.');">
+                                        @csrf @method('DELETE')
+                                        <button type="submit" class="inline-flex h-8 items-center rounded-md border border-rose-200 px-2 text-xs font-semibold text-rose-700 hover:bg-rose-50">Delete</button>
+                                    </form>
+                                @endcan
+                                </div>
                             </td>
                         </tr>
                     @empty
@@ -117,8 +140,8 @@
             </table>
         </div>
         <footer class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-4 py-3 text-xs text-slate-500">
-            <span>Showing {{ $bookings->count() }} of {{ $bookings->count() }} demo bookings</span>
-            <span class="rounded-full bg-amber-50 px-2.5 py-1 font-medium text-amber-800">Demo booking data</span>
+            <span>Showing {{ $bookings->count() }} of {{ $bookings->total() }} bookings</span>
+            {{ $bookings->links() }}
         </footer>
     </div>
 </section>

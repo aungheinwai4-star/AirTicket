@@ -5,19 +5,20 @@
 @section('content')
 @php
     $departureDate = \Illuminate\Support\Carbon::parse($flightSearch['depart_date']);
-    $passengerQuery = array_merge($flightSearch, ['flight' => $flight['id']]);
-    $passengerFormValues = array_fill(0, count($passengers), [
-        'title' => '',
-        'firstName' => '',
-        'lastName' => '',
-    ]);
+    $outboundFare = $selectedFlights['outbound']->fares->first();
+    $passengerFormValues = collect($passengers)->map(fn ($type, $index) => [
+        'title' => old("passengers.{$index}.title", ''),
+        'firstName' => old("passengers.{$index}.first_name", ''),
+        'lastName' => old("passengers.{$index}.last_name", ''),
+        'hasNoGivenName' => (bool) old("passengers.{$index}.has_no_given_name", false),
+    ])->values()->all();
 @endphp
 
 <section
     x-data="{
         showPassengerConfirmation: false,
         passengerDetails: @js($passengerFormValues),
-        emailAddress: '',
+        emailAddress: @js(old('contact.email', '')),
         displayPassengerName(passenger, index) {
             const name = [passenger.title, passenger.firstName, passenger.lastName].filter(Boolean).join(' ');
             return name || 'Passenger ' + (index + 1);
@@ -26,7 +27,26 @@
     @keydown.escape.window="showPassengerConfirmation = false"
     class="min-h-[calc(100vh-172px)] bg-[#f5f8fc] pb-12"
 >
+    <form method="POST" action="{{ route('flights.passenger-details.store') }}">
+        @csrf
+        @foreach ($flightSearch as $key => $value)
+            <input type="hidden" name="{{ $key }}" value="{{ $value }}">
+        @endforeach
+        <input type="hidden" name="outbound_flight_id" value="{{ $selectedFlights['outbound']->id }}">
+        @if (isset($selectedFlights['return']))
+            <input type="hidden" name="return_flight_id" value="{{ $selectedFlights['return']->id }}">
+        @endif
     <div class="mx-auto max-w-[1082px] px-4 pb-12 pt-8 sm:px-6 lg:px-0">
+        @if ($errors->any())
+            <div role="alert" class="mb-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+                <p class="font-semibold">Please review the passenger details:</p>
+                <ul class="mt-1 list-inside list-disc">
+                    @foreach ($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
         <a href="{{ route('home', $flightSearch) }}#results" class="inline-flex items-center gap-2 text-sm font-medium text-[#1265d8] hover:underline">
             <span aria-hidden="true">‹</span> Back to flights
         </a>
@@ -35,6 +55,14 @@
             <div>
                 <h1 class="text-3xl font-semibold tracking-tight text-[#0b315f] sm:text-4xl">Passenger details</h1>
                 <p class="mt-2 text-sm text-slate-500">Enter each passenger's details exactly as shown on their travel documents.</p>
+                <p class="mt-2 text-sm font-medium text-slate-700">
+                    {{ $selectedFlights['outbound']->flight_number }}
+                    @if (isset($selectedFlights['return']))
+                        · Return {{ $selectedFlights['return']->flight_number }}
+                    @endif
+                    · {{ $outboundFare?->currency?->value ?? 'Fare unavailable' }}
+                    {{ $outboundFare ? number_format((float) $outboundFare->total_fare, 2) : '' }} per passenger, per leg
+                </p>
             </div>
             <span class="rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5 text-[11px] font-bold tracking-wider text-[#1265d8]">STEP 2 OF 5</span>
         </header>
@@ -50,7 +78,7 @@
                     </div>
 
                     <div class="space-y-7 p-5 sm:p-6">
-                        <section x-data="{ noGivenName: false }">
+                        <section x-data="{ noGivenName: @js((bool) old("passengers.{$index}.has_no_given_name", false)) }">
                             <h3 class="text-sm font-bold text-slate-800">Personal details</h3>
                             <p class="mt-2 text-sm text-[#1265d8]">Tips on entering your name</p>
                             <div class="mt-5 grid gap-4 sm:grid-cols-3">
@@ -58,12 +86,9 @@
                                     Title
                                     <select name="passengers[{{ $index }}][title]" x-model="passengerDetails[{{ $index }}].title" class="mt-1.5 block h-12 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 focus:border-blue-400 focus:ring-blue-400">
                                         <option value="">Title</option>
-                                        <option>Mr</option>
-                                        <option>Ms</option>
-                                        <option>Mrs</option>
-                                        <option>Miss</option>
-                                        <option>Master</option>
-                                        <option>Dr</option>
+                                        @foreach ($titleOptions as $title)
+                                            <option value="{{ $title->key }}">{{ $title->label }}</option>
+                                        @endforeach
                                     </select>
                                 </label>
                                 <label class="block text-xs font-medium text-slate-600">
@@ -76,19 +101,23 @@
                                 </label>
                             </div>
                             <label class="mt-3 inline-flex items-center gap-2 text-sm text-slate-600">
-                                <input type="checkbox" @change="noGivenName = $event.target.checked" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                                <input type="checkbox" name="passengers[{{ $index }}][has_no_given_name]" value="1" x-model="passengerDetails[{{ $index }}].hasNoGivenName" @change="noGivenName = $event.target.checked" @checked(old("passengers.{$index}.has_no_given_name", false)) class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                                 I do not have a first/given name in my passport
                             </label>
                             <div class="mt-5 grid gap-4 sm:grid-cols-3">
                                 <label class="block text-xs font-medium text-slate-600">
                                     Date of birth
-                                    <input name="passengers[{{ $index }}][date_of_birth]" type="date" required class="mt-1.5 block h-12 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 focus:border-blue-400 focus:ring-blue-400">
+                                    <input name="passengers[{{ $index }}][date_of_birth]" type="date" value="{{ old("passengers.{$index}.date_of_birth") }}" required class="mt-1.5 block h-12 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 focus:border-blue-400 focus:ring-blue-400">
                                 </label>
                                 <fieldset class="text-xs font-medium text-slate-600">
                                     <legend>Gender</legend>
                                     <div class="mt-4 flex items-center gap-5">
-                                        <label class="inline-flex items-center gap-2 text-sm font-normal text-slate-700"><input type="radio" name="passengers[{{ $index }}][gender]" value="male" required class="border-slate-300 text-blue-600 focus:ring-blue-500"> Male</label>
-                                        <label class="inline-flex items-center gap-2 text-sm font-normal text-slate-700"><input type="radio" name="passengers[{{ $index }}][gender]" value="female" class="border-slate-300 text-blue-600 focus:ring-blue-500"> Female</label>
+                                        @foreach ($genderOptions as $genderIndex => $gender)
+                                            <label class="inline-flex items-center gap-2 text-sm font-normal text-slate-700">
+                                                <input type="radio" name="passengers[{{ $index }}][gender]" value="{{ $gender->key }}" @checked(old("passengers.{$index}.gender") === $gender->key) @required($genderIndex === 0) class="border-slate-300 text-blue-600 focus:ring-blue-500">
+                                                {{ $gender->label }}
+                                            </label>
+                                        @endforeach
                                     </div>
                                 </fieldset>
                             </div>
@@ -100,24 +129,22 @@
                                     Nationality
                                     <select name="passengers[{{ $index }}][nationality]" class="mt-1.5 block h-12 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 focus:border-blue-400 focus:ring-blue-400">
                                         <option value="">Nationality</option>
-                                        <option value="MM">Myanmar</option>
-                                        <option value="TH">Thailand</option>
-                                        <option value="SG">Singapore</option>
-                                        <option value="MY">Malaysia</option>
-                                        <option value="OTHER">Other</option>
+                                        @foreach ($countries as $country)
+                                            <option value="{{ $country->iso2 }}" @selected(old("passengers.{$index}.nationality") === $country->iso2)>{{ $country->name }}</option>
+                                        @endforeach
                                     </select>
                                 </label>
                                 <label class="block text-xs font-medium text-slate-600">
                                     Passport number
-                                    <input name="passengers[{{ $index }}][passport_number]" type="text" autocomplete="off" class="mt-1.5 block h-12 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 focus:border-blue-400 focus:ring-blue-400">
+                                    <input name="passengers[{{ $index }}][passport_number]" type="text" value="{{ old("passengers.{$index}.passport_number") }}" autocomplete="off" class="mt-1.5 block h-12 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 focus:border-blue-400 focus:ring-blue-400">
                                 </label>
                                 <label class="block text-xs font-medium text-slate-600">
                                     Place of issue
-                                    <input name="passengers[{{ $index }}][passport_issue_place]" type="text" class="mt-1.5 block h-12 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 focus:border-blue-400 focus:ring-blue-400">
+                                    <input name="passengers[{{ $index }}][passport_issue_place]" type="text" value="{{ old("passengers.{$index}.passport_issue_place") }}" class="mt-1.5 block h-12 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 focus:border-blue-400 focus:ring-blue-400">
                                 </label>
                                 <label class="block text-xs font-medium text-slate-600">
                                     Passport expiry date
-                                    <input name="passengers[{{ $index }}][passport_expiry]" type="date" class="mt-1.5 block h-12 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 focus:border-blue-400 focus:ring-blue-400">
+                                    <input name="passengers[{{ $index }}][passport_expiry]" type="date" value="{{ old("passengers.{$index}.passport_expiry") }}" class="mt-1.5 block h-12 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 focus:border-blue-400 focus:ring-blue-400">
                                 </label>
                             </div>
                         </section>
@@ -130,52 +157,46 @@
                 <h2 class="text-base font-bold text-slate-900">Contact details <span class="text-slate-400" title="We use these details for booking updates.">ⓘ</span></h2>
                 <label class="mt-5 block max-w-sm text-xs font-medium text-slate-600">
                     Email address
-                    <input type="email" name="contact[email]" autocomplete="email" x-model.trim="emailAddress" class="mt-1.5 block h-12 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-400 focus:ring-blue-400" placeholder="Email address">
+                    <input type="email" name="contact[email]" value="{{ old('contact.email') }}" autocomplete="email" x-model.trim="emailAddress" class="mt-1.5 block h-12 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-400 focus:ring-blue-400" placeholder="Email address">
                 </label>
                 <div class="mt-5">
                     <p class="text-sm font-semibold text-slate-800">Communication preferences:</p>
                     <label class="mt-3 inline-flex items-center gap-2 text-sm text-slate-600">
-                        <input type="checkbox" name="contact[marketing]" value="1" checked class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                        <input type="checkbox" name="contact[marketing]" value="1" @checked(old('contact.marketing', true)) class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                         I want to receive the latest news and offers from AIRNOVA and partners.
                     </label>
                     <p class="mt-4 text-sm text-slate-600">Please review our <span class="font-medium text-[#1265d8]">Privacy Policy</span> to understand how we handle your data.</p>
                 </div>
 
-                <section x-data="{ noMobile: false }" class="mt-7">
+                <section x-data="{ noMobile: @js((bool) old('contact.no_mobile', false)) }" class="mt-7">
                     <h3 class="text-base font-bold text-slate-900">Phone number</h3>
                     <label class="mt-3 inline-flex items-center gap-2 text-sm text-slate-600">
-                        <input type="checkbox" @change="noMobile = $event.target.checked" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                        <input type="checkbox" name="contact[no_mobile]" value="1" @checked(old('contact.no_mobile', false)) @change="noMobile = $event.target.checked" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                         I don't have a mobile number
                     </label>
                     <div class="mt-4 grid gap-4 sm:grid-cols-2">
                         <label class="block text-xs font-medium text-slate-600">
-                            Country / Region
-                            <select name="contact[country]" :disabled="noMobile" class="mt-1.5 block h-12 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 focus:border-blue-400 focus:ring-blue-400 disabled:opacity-50">
-                                <option value="+95">Myanmar +95</option>
-                                <option value="+66">Thailand +66</option>
-                                <option value="+65">Singapore +65</option>
-                                <option value="+60">Malaysia +60</option>
-                            </select>
+                            Phone country code
+                            <input name="contact[phone_country_code]" type="text" value="{{ old('contact.phone_country_code') }}" autocomplete="tel-country-code" placeholder="Country calling code" :disabled="noMobile" class="mt-1.5 block h-12 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 focus:border-blue-400 focus:ring-blue-400 disabled:opacity-50">
                         </label>
                         <label class="block text-xs font-medium text-slate-600">
                             Mobile number
-                            <input name="contact[phone]" type="tel" autocomplete="tel" placeholder="+95" :disabled="noMobile" class="mt-1.5 block h-12 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-400 focus:ring-blue-400 disabled:opacity-50">
+                            <input name="contact[phone]" type="tel" value="{{ old('contact.phone') }}" autocomplete="tel" placeholder="Mobile number" :disabled="noMobile" class="mt-1.5 block h-12 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-400 focus:ring-blue-400 disabled:opacity-50">
                         </label>
                     </div>
                     <fieldset class="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-700">
                         <legend class="sr-only">Flight update delivery method</legend>
                         <span>Send me flight updates via:</span>
-                        <label class="inline-flex items-center gap-2"><input type="radio" name="contact[updates]" value="sms" checked class="border-slate-300 text-blue-600 focus:ring-blue-500"> Text Messages</label>
-                        <label class="inline-flex items-center gap-2"><input type="radio" name="contact[updates]" value="whatsapp" class="border-slate-300 text-blue-600 focus:ring-blue-500"> WhatsApp <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span></label>
+                        <label class="inline-flex items-center gap-2"><input type="radio" name="contact[updates]" value="sms" @checked(old('contact.updates', 'sms') === 'sms') class="border-slate-300 text-blue-600 focus:ring-blue-500"> Text Messages</label>
+                        <label class="inline-flex items-center gap-2"><input type="radio" name="contact[updates]" value="whatsapp" @checked(old('contact.updates') === 'whatsapp') class="border-slate-300 text-blue-600 focus:ring-blue-500"> WhatsApp <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span></label>
                     </fieldset>
                 </section>
             </section>
 
             <div class="text-right">
-                <p class="mb-3 text-xs text-slate-500">Demo only: passenger details are not saved.</p>
-                <a href="{{ route('flights.seats', $passengerQuery) }}" @click.prevent="showPassengerConfirmation = true" class="inline-flex min-h-12 items-center justify-center rounded-lg bg-[#1265d8] px-7 text-xs font-extrabold tracking-widest text-white shadow-lg shadow-blue-900/10 transition hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2">
+                <button type="button" @click="showPassengerConfirmation = true" class="inline-flex min-h-12 items-center justify-center rounded-lg bg-[#1265d8] px-7 text-xs font-extrabold tracking-widest text-white shadow-lg shadow-blue-900/10 transition hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2">
                     NEXT: SEAT SELECTION
-                </a>
+                </button>
             </div>
         </div>
     </div>
@@ -213,8 +234,9 @@
 
             <div class="mt-5 flex justify-end gap-1">
                 <button type="button" @click="showPassengerConfirmation = false" class="min-h-10 min-w-[84px] bg-[#737d80] px-5 text-[10px] font-bold tracking-widest text-white transition hover:bg-slate-600">EDIT</button>
-                <a href="{{ route('flights.seats', $passengerQuery) }}" class="inline-flex min-h-10 min-w-[88px] items-center justify-center bg-[#0b347b] px-5 text-[10px] font-bold tracking-widest text-white transition hover:bg-blue-900">NEXT</a>
+                <button type="submit" class="inline-flex min-h-10 min-w-[88px] items-center justify-center bg-[#0b347b] px-5 text-[10px] font-bold tracking-widest text-white transition hover:bg-blue-900">NEXT</button>
             </div>
+            </form>
         </section>
     </div>
 </section>

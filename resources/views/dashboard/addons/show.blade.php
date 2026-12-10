@@ -34,11 +34,11 @@
         <dl class="grid gap-x-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:grid-cols-2">
             <div class="border-b border-slate-100 py-3"><dt class="text-xs text-slate-500">Add-on Name</dt><dd class="mt-1 font-semibold text-slate-800">{{ $addon['name'] }}</dd></div>
             <div class="border-b border-slate-100 py-3"><dt class="text-xs text-slate-500">Type</dt><dd class="mt-1 font-semibold text-slate-800">{{ $addon['type'] }}</dd></div>
-            <div class="border-b border-slate-100 py-3"><dt class="text-xs text-slate-500">Price</dt><dd class="mt-1 font-semibold text-slate-800">${{ number_format($addon['price'], 2) }}</dd></div>
+            <div class="border-b border-slate-100 py-3"><dt class="text-xs text-slate-500">Price</dt><dd class="mt-1 font-semibold text-slate-800">{{ $addon['currency'] }} {{ number_format($addon['price'], 2) }}</dd></div>
             <div class="border-b border-slate-100 py-3"><dt class="text-xs text-slate-500">Status</dt><dd class="mt-1 font-semibold {{ $addon['status'] === 'Active' ? 'text-emerald-700' : 'text-rose-700' }}">{{ $addon['status'] }}</dd></div>
             <div class="border-b border-slate-100 py-3 sm:col-span-2"><dt class="text-xs text-slate-500">Description</dt><dd class="mt-1 text-sm text-slate-700">{{ $addon['description'] ?: 'No description provided.' }}</dd></div>
             <div class="border-b border-slate-100 py-3 sm:col-span-2"><dt class="text-xs text-slate-500">Applicable Airlines</dt><dd class="mt-1 text-sm text-slate-700">{{ implode(', ', $addon['airlines']) }}</dd></div>
-            <div class="py-3"><dt class="text-xs text-slate-500">Cabin Availability</dt><dd class="mt-1 text-sm text-slate-700">{{ implode(', ', $rules['cabins']) }}</dd></div>
+            <div class="py-3"><dt class="text-xs text-slate-500">Cabin Availability</dt><dd class="mt-1 text-sm text-slate-700">{{ implode(', ', $rules['cabin_labels']) }}</dd></div>
             <div class="py-3"><dt class="text-xs text-slate-500">Promotional Fares</dt><dd class="mt-1 text-sm text-slate-700">{{ $rules['promo_fares'] ? 'Allowed' : 'Not available' }}</dd></div>
         </dl>
     </div>

@@ -12,7 +12,7 @@ class OrganizationTest extends TestCase
 {
     use RefreshDatabase;
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_can_create_organization()
     {
         $org = Organization::factory()->create([
@@ -25,7 +25,7 @@ class OrganizationTest extends TestCase
         ]);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_has_many_client_profiles()
     {
         $org = Organization::factory()->create();
@@ -37,7 +37,7 @@ class OrganizationTest extends TestCase
         $this->assertCount(3, $org->clientProfiles);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_has_many_users_through_client_profiles()
     {
         $org = Organization::factory()->create();

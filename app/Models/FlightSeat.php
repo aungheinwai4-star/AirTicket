@@ -8,6 +8,12 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class FlightSeat extends BaseModel
 {
+    protected static function booted(): void
+    {
+        parent::booted();
+        static::observe(\App\Observers\SeatInventoryHistoryObserver::class);
+    }
+
     protected $fillable = [
         'flight_id',
         'aircraft_seat_id',

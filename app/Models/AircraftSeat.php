@@ -7,6 +7,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class AircraftSeat extends BaseModel
 {
+    protected static function booted(): void
+    {
+        parent::booted();
+        static::observe(\App\Observers\SeatInventoryHistoryObserver::class);
+    }
+
     protected $fillable = [
         'aircraft_id',
         'seat_class_id',

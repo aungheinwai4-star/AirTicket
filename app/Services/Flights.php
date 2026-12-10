@@ -9,11 +9,14 @@ use App\Models\Airline;
 use App\Models\Flight;
 use App\Models\MasterDataItem;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class Flights extends Common
 {
-    public function __construct(FlightInterface $flights)
+    public function __construct(private FlightInterface $flights)
     {
         parent::__construct($flights);
     }
@@ -34,11 +37,133 @@ class Flights extends Common
         return $this->addDuration(parent::findById($id));
     }
 
+    public function searchCustomerFlights(
+        string $from,
+        string $to,
+        string $date,
+        string $seatClassKey,
+        int $requiredSeats,
+        ?string $airlineCode,
+        string $sort
+    ): Collection {
+        $flights = $this->flights->searchCustomerFlights([
+            'from' => $from,
+            'to' => $to,
+            'departure_window' => [
+                Carbon::parse($date)->startOfDay(),
+                Carbon::parse($date)->endOfDay(),
+            ],
+            'seat_class_key' => $seatClassKey,
+            'required_seats' => $requiredSeats,
+            'airline_code' => $airlineCode,
+            'sort' => $sort,
+        ]);
+
+        return $flights->each(function (Flight $flight) use ($requiredSeats): void {
+            $this->addDuration($flight);
+            $flight->setAttribute(
+                'is_bookable',
+                (int) $flight->getAttribute('available_seats_count') >= $requiredSeats
+                    && $flight->fares->isNotEmpty()
+            );
+        })->values();
+    }
+
+    public function selectedCustomerFlights(array $criteria, bool $requireBookable = true): array
+    {
+        $seatedPassengers = (int) $criteria['adults'] + (int) $criteria['children'];
+        $airlineCode = ($criteria['airline'] ?? 'all') === 'all'
+            ? null
+            : $criteria['airline'];
+
+        $outboundFlight = $this->searchCustomerFlights(
+            $criteria['from'],
+            $criteria['to'],
+            $criteria['depart_date'],
+            $criteria['cabin'],
+            $seatedPassengers,
+            $airlineCode,
+            $criteria['sort'] ?? 'price'
+        )->firstWhere('id', (int) $criteria['outbound_flight_id']);
+
+        if (! $outboundFlight || ($requireBookable && ! $outboundFlight->is_bookable)) {
+            throw ValidationException::withMessages([
+                'outbound_flight_id' => 'The selected departure flight is no longer available for booking.',
+            ]);
+        }
+
+        $selected = ['outbound' => $outboundFlight];
+
+        if (($criteria['trip_type'] ?? 'one_way') === 'round_trip' && ! empty($criteria['return_flight_id'])) {
+            $returnFlight = $this->searchCustomerFlights(
+                $criteria['to'],
+                $criteria['from'],
+                $criteria['return_date'],
+                $criteria['cabin'],
+                $seatedPassengers,
+                $airlineCode,
+                $criteria['sort'] ?? 'price'
+            )->firstWhere('id', (int) $criteria['return_flight_id']);
+
+            if (! $returnFlight || ($requireBookable && ! $returnFlight->is_bookable)) {
+                throw ValidationException::withMessages([
+                    'return_flight_id' => 'The selected return flight is no longer available for booking.',
+                ]);
+            }
+
+            $outboundFare = $outboundFlight->fares->first();
+            $returnFare = $returnFlight->fares->first();
+
+            if ((int) $outboundFare->currency_id !== (int) $returnFare->currency_id) {
+                throw ValidationException::withMessages([
+                    'return_flight_id' => 'Outbound and return fares must use the same currency.',
+                ]);
+            }
+
+            $selected['return'] = $returnFlight;
+        }
+
+        return $selected;
+    }
+
     public function create(array $data): Model
     {
-        $this->validateFlightReferences($data);
+        $hasReturnFlight = (bool) ($data['has_return_flight'] ?? false);
+        unset($data['has_return_flight']);
 
-        return parent::create($data);
+        if (! $hasReturnFlight) {
+            $this->validateFlightReferences($data);
+
+            return parent::create($data);
+        }
+
+        $returnFlight = [
+            'airline_id' => $data['airline_id'],
+            'aircraft_id' => $data['return_aircraft_id'],
+            'departure_airport_id' => $data['arrival_airport_id'],
+            'arrival_airport_id' => $data['departure_airport_id'],
+            'status_id' => $data['return_status_id'],
+            'flight_number' => $data['return_flight_number'],
+            'departure_datetime' => $data['return_departure_datetime'],
+            'arrival_datetime' => $data['return_arrival_datetime'],
+        ];
+        unset(
+            $data['return_flight_number'],
+            $data['return_aircraft_id'],
+            $data['return_status_id'],
+            $data['return_departure_datetime'],
+            $data['return_arrival_datetime']
+        );
+
+        $this->validateFlightReferences($data);
+        $this->validateFlightReferences($returnFlight, 'return_');
+
+        return DB::transaction(function () use ($data, $returnFlight): Model {
+            $outboundFlight = parent::create($data);
+            parent::create($returnFlight);
+
+            return $outboundFlight;
+        });
     }
 
     public function update(int $id, array $data): Model
@@ -91,7 +216,7 @@ class Flights extends Common
             ->get(['id', 'airport_code', 'name']);
 
         $statuses = MasterDataItem::query()
-            ->whereHas('category', fn ($query) => $query->where('key', 'status'))
+            ->whereHas('category', fn ($query) => $query->where('key', 'flight-status'))
             ->where(function ($query) use ($flight) {
                 $query->where('is_active', true);
 
@@ -121,7 +246,7 @@ class Flights extends Common
         return $flight;
     }
 
-    private function validateFlightReferences(array $data): void
+    private function validateFlightReferences(array $data, string $fieldPrefix = ''): void
     {
         $matchesAirline = Aircraft::query()
             ->whereKey($data['aircraft_id'])
@@ -130,18 +255,18 @@ class Flights extends Common
 
         if (! $matchesAirline) {
             throw ValidationException::withMessages([
-                'aircraft_id' => 'The selected aircraft must belong to the selected airline.',
+                $fieldPrefix.'aircraft_id' => 'The selected aircraft must belong to the selected airline.',
             ]);
         }
 
         $isFlightStatus = MasterDataItem::query()
             ->whereKey($data['status_id'])
-            ->whereHas('category', fn ($query) => $query->where('key', 'status'))
+            ->whereHas('category', fn ($query) => $query->where('key', 'flight-status'))
             ->exists();
 
         if (! $isFlightStatus) {
             throw ValidationException::withMessages([
-                'status_id' => 'The selected item must be a flight status.',
+                $fieldPrefix.'status_id' => 'The selected item must be a flight status.',
             ]);
         }
     }

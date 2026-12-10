@@ -57,6 +57,21 @@ class AddOn extends BaseModel
         return $this->hasMany(BookingAddOn::class);
     }
 
+    public function priceRules(): HasMany
+    {
+        return $this->hasMany(AddOnPriceRule::class);
+    }
+
+    public function availabilityRule(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(AddOnRule::class);
+    }
+
+    public function histories(): HasMany
+    {
+        return $this->hasMany(AddOnHistory::class);
+    }
+
     public function media(): MorphMany
     {
         return $this->morphMany(Media::class, 'mediable');

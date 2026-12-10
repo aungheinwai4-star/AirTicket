@@ -32,7 +32,7 @@
         <form
             method="POST"
             action="{{ route('role.seats.map.save', ['layout' => $layout['id']]) }}"
-            x-data="{ currentSeatType: @js($initialSeatType), seatMap: @js($layout['seat_map']), seatCount(type) { return Object.values(this.seatMap).filter(value => value === type).length; } }"
+            x-data="{ currentSeatType: @js($initialSeatType), seatMap: @js($layout['seat_map']), seatTypeColors: @js($seatTypeColors), seatCount(type) { return Object.values(this.seatMap).filter(value => value === type).length; }, seatColor(type) { return this.seatTypeColors[type] || this.seatTypeColors['Unavailable']; } }"
             class="space-y-2"
         >
             @csrf
@@ -52,12 +52,7 @@
                 </div>
                 @foreach ($layout['cabins'] as $cabin)
                     <div class="seat-map-stat-card flex min-h-12 min-w-0 items-center gap-2 rounded-xl border px-3">
-                        <span @class([
-                            'h-3.5 w-3.5 shrink-0 rounded-full ring-4 ring-white shadow-sm',
-                            'bg-blue-500' => $cabin === 'Economy',
-                            'bg-violet-600' => $cabin === 'Business',
-                            'bg-amber-400' => $cabin === 'First Class',
-                        ])></span>
+                        <span class="h-3.5 w-3.5 shrink-0 rounded-full ring-4 ring-white shadow-sm" style="background: {{ ($seatTypeColors[$cabin] ?? $seatTypeColors['Unavailable'])['background'] }}"></span>
                         <span class="min-w-0 truncate text-sm font-bold text-slate-700">{{ $cabin }}: <span x-text="seatCount(@js($cabin))">{{ $seatCounts[$cabin] ?? 0 }}</span></span>
                     </div>
                 @endforeach
@@ -86,11 +81,14 @@
                                             <span class="seat-map-aisle" aria-hidden="true"></span>
                                         @endif
                                         <div class="relative">
+                                            @php($seatColor = $seatTypeColors[$layout['seat_map'][$seat]] ?? $seatTypeColors['Unavailable'])
                                             <button
                                                 type="button"
                                                 @click="seatMap['{{ $seat }}'] = currentSeatType"
                                                 data-seat-type="{{ $layout['seat_map'][$seat] }}"
                                                 :data-seat-type="seatMap['{{ $seat }}']"
+                                                style="background: {{ $seatColor['background'] }}; color: {{ $seatColor['color'] }}"
+                                                :style="{ background: seatColor(seatMap['{{ $seat }}']).background, color: seatColor(seatMap['{{ $seat }}']).color }"
                                                 :aria-label="'Seat {{ $seat }}: ' + seatMap['{{ $seat }}']"
                                                 :title="'Seat {{ $seat }} · ' + seatMap['{{ $seat }}']"
                                                 class="seat-map-seat flex items-center justify-center rounded-md shadow-sm transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
@@ -120,15 +118,9 @@
                                     @if ($type === 'Exit Row')
                                         <span class="flex h-5 w-5 items-center justify-center rounded-sm bg-red-500 text-[10px] font-bold text-white">×</span>
                                     @else
-                                        <span @class([
-                                            'h-5 w-5 rounded',
-                                            'bg-blue-500' => $type === 'Economy',
-                                            'bg-violet-600' => $type === 'Business',
-                                            'bg-amber-400' => $type === 'First Class',
-                                            'bg-slate-300' => $type === 'Unavailable',
-                                        ])></span>
+                                        <span class="h-5 w-5 rounded" style="background: {{ ($seatTypeColors[$type] ?? $seatTypeColors['Unavailable'])['background'] }}"></span>
                                     @endif
-                                    {{ $type === 'Economy' ? 'Economy Seat' : ($type === 'Business' ? 'Business Seat' : ($type === 'First Class' ? 'First Class Seat' : $type)) }}
+                                    {{ in_array($type, ['Unavailable', 'Exit Row'], true) ? $type : $type.' Seat' }}
                                 </button>
                             </li>
                         @endforeach

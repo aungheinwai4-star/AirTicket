@@ -68,7 +68,7 @@ class ServiceHelperTraitTest extends TestCase
         $this->dummy->service = $this->mockService;
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function fetch_resource_returns_model()
     {
         $result = $this->dummy->callFetchResource(5);
@@ -77,7 +77,7 @@ class ServiceHelperTraitTest extends TestCase
         $this->assertEquals(5, $this->mockService->foundId);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function create_resource_calls_service_create()
     {
         $data = ['name' => 'Test'];
@@ -88,7 +88,7 @@ class ServiceHelperTraitTest extends TestCase
         $this->assertEquals($data, $result);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function update_resource_calls_service_update()
     {
         $model = (object)['id' => 7];
@@ -100,7 +100,7 @@ class ServiceHelperTraitTest extends TestCase
         $this->assertEquals(['id' => 7, 'data' => $data], $result);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function destroy_resource_calls_service_delete()
     {
         $this->dummy->callDestroyResource(9);
@@ -108,7 +108,7 @@ class ServiceHelperTraitTest extends TestCase
         $this->assertEquals(9, $this->mockService->deleted);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function resolve_request_class_returns_class_name()
     {
         $result = $this->dummy->callResolveRequestClass();
@@ -116,7 +116,7 @@ class ServiceHelperTraitTest extends TestCase
         $this->assertEquals(CategoriesRequest::class, $result);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function resolve_request_class_returns_null_if_missing()
     {
         $this->dummy->bladeFolder = 'NonExistent';
@@ -124,7 +124,7 @@ class ServiceHelperTraitTest extends TestCase
         $this->assertNull($this->dummy->callResolveRequestClass());
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function get_validated_data_throws_exception_if_request_class_missing()
     {
         $this->dummy->bladeFolder = 'NonExistent';
@@ -134,7 +134,7 @@ class ServiceHelperTraitTest extends TestCase
         $this->dummy->callGetValidatedData(new Request());
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function get_resource_returns_correct_route_segment()
     {
         Route::get('/test', fn () => 'ok')->name('admin.categories.index');

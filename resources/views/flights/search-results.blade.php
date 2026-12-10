@@ -7,122 +7,192 @@
     if ($flightSearch['infants'] > 0) {
         $passengerSummary .= ' • '.$flightSearch['infants'].' '.\Illuminate\Support\Str::plural('Infant', $flightSearch['infants']);
     }
+    $requiredSeats = (int) $flightSearch['adults'] + (int) $flightSearch['children'];
     $resultQuery = $flightSearch;
+    $seatClass = $seatClasses->firstWhere('key', $flightSearch['cabin']);
+    $dateWindowStart = \Illuminate\Support\Carbon::parse($flightSearch['date_window_start'] ?? $flightSearch['depart_date']);
+    $dateSearchUrl = function ($date, $windowStart = null) use ($departureDate, $dateWindowStart, $flightSearch, $resultQuery): string {
+        $query = array_merge($resultQuery, ['depart_date' => $date->toDateString()]);
+        $query['date_window_start'] = ($windowStart ?? $dateWindowStart)->toDateString();
+
+        if ($flightSearch['trip_type'] === 'round_trip') {
+            $dayOffset = (int) $departureDate->diffInDays($date, false);
+            $query['return_date'] = \Illuminate\Support\Carbon::parse($flightSearch['return_date'])
+                ->addDays($dayOffset)
+                ->toDateString();
+        }
+
+        return route('home', $query).'#results';
+    };
+    $previousDate = $departureDate->copy()->subDay();
+    $nextDate = $departureDate->copy()->addDay();
+    $previousWindowStart = $previousDate->lessThan($dateWindowStart)
+        ? $dateWindowStart->copy()->subDay()
+        : $dateWindowStart;
+    $nextWindowStart = $nextDate->greaterThan($dateWindowStart->copy()->addDays(4))
+        ? $dateWindowStart->copy()->addDay()
+        : $dateWindowStart;
+    $canNavigateToPreviousDate = $previousDate->greaterThanOrEqualTo(today());
 @endphp
 
 <section id="results" class="min-h-[calc(100vh-172px)] bg-[#f5f9fc] px-4 pb-8 pt-6 sm:px-6 lg:px-0">
     <div class="mx-auto max-w-[1082px]">
-        <div class="flex flex-col gap-4 rounded-2xl border border-sky-100 bg-white px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-            <div>
-                <h1 class="text-lg font-bold text-slate-900 sm:text-xl">
-                    {{ $airportLabels[$flightSearch['from']] ?? $flightSearch['from'] }} ({{ $flightSearch['from'] }})
-                    <span class="px-1 text-slate-500" aria-label="to">→</span>
-                    {{ $airportLabels[$flightSearch['to']] ?? $flightSearch['to'] }} ({{ $flightSearch['to'] }})
+        <div class="grid gap-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-center">
+            <div class="min-w-0">
+                <p class="text-xs font-bold uppercase tracking-[0.16em] text-[#1265d8]">Flight itinerary</p>
+                <h1 class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xl font-bold leading-tight text-slate-900 sm:text-2xl">
+                    <span class="min-w-0">{{ $airportLabels[$flightSearch['from']] ?? $flightSearch['from'] }} <span class="text-sm font-semibold text-slate-500">({{ $flightSearch['from'] }})</span></span>
+                    <svg class="h-5 w-5 shrink-0 text-[#1265d8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6" />
+                    </svg>
+                    <span class="min-w-0">{{ $airportLabels[$flightSearch['to']] ?? $flightSearch['to'] }} <span class="text-sm font-semibold text-slate-500">({{ $flightSearch['to'] }})</span></span>
                 </h1>
-                <p class="mt-1 text-xs text-slate-500 sm:text-sm">
-                    {{ $departureDate->format('M j, Y') }} • {{ $passengerSummary }} • {{ $flightSearch['trip_type'] === 'round_trip' ? 'Round Trip' : 'One Way Trip' }} • {{ $flightSearch['cabin'] }}
-                </p>
+                <div class="mt-4 flex flex-wrap gap-2">
+                    <span class="rounded-full bg-slate-50 px-3 py-1.5 text-sm text-slate-600">{{ $departureDate->format('M j, Y') }}</span>
+                    <span class="rounded-full bg-slate-50 px-3 py-1.5 text-sm text-slate-600">{{ $passengerSummary }}</span>
+                    <span class="rounded-full bg-slate-50 px-3 py-1.5 text-sm text-slate-600">{{ $flightSearch['trip_type'] === 'round_trip' ? 'Round Trip' : 'One Way Trip' }}</span>
+                    <span class="rounded-full bg-slate-50 px-3 py-1.5 text-sm text-slate-600">{{ $seatClass?->label ?? $seatClass?->value }}</span>
+                </div>
             </div>
-            <div class="flex flex-wrap items-center gap-x-4 gap-y-2 sm:justify-end">
-                <label for="airline-filter" class="text-sm font-medium text-slate-700">Filter</label>
-                <form method="GET" action="{{ route('home') }}" class="flex flex-wrap items-center gap-3">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-end">
+                <form method="GET" action="{{ route('home') }}" class="grid flex-1 grid-cols-2 gap-3 sm:max-w-[350px]">
                     @foreach ($flightSearch as $key => $value)
                         @if (!in_array($key, ['airline', 'sort'], true))
                             <input type="hidden" name="{{ $key }}" value="{{ $value }}">
                         @endif
                     @endforeach
-                    <select id="airline-filter" name="airline" aria-label="Filter by airline" class="border-0 bg-transparent py-1 pl-1 pr-7 text-xs text-slate-600 focus:ring-0" @change="$el.form.submit()">
-                        <option value="all" @selected($flightSearch['airline'] === 'all')>All Airlines</option>
-                        <option value="UB" @selected($flightSearch['airline'] === 'UB')>Myanmar National Airlines</option>
-                        <option value="K7" @selected($flightSearch['airline'] === 'K7')>Air KBZ</option>
-                    </select>
-                    <span class="h-5 border-l border-slate-200"></span>
-                    <label for="flight-sort" class="text-sm font-medium text-[#1265d8]">Sort</label>
-                    <select id="flight-sort" name="sort" aria-label="Sort flights" class="border-0 bg-transparent py-1 pl-1 pr-7 text-xs text-[#1265d8] focus:ring-0" @change="$el.form.submit()">
-                        <option value="price" @selected($flightSearch['sort'] === 'price')>Lowest Price</option>
-                        <option value="departure" @selected($flightSearch['sort'] === 'departure')>Earliest Departure</option>
-                    </select>
-                    <a href="{{ route('home') }}#flight-search" class="inline-flex h-10 items-center gap-2 rounded-lg bg-[#1265d8] px-4 text-sm font-bold text-white transition hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2">
-                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>
-                        Edit Search
-                    </a>
+                    <div class="min-w-0">
+                        <label for="airline-filter" class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">Airline</label>
+                        <select id="airline-filter" name="airline" aria-label="Filter by airline" class="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm outline-none transition focus:border-[#1265d8] focus:ring-4 focus:ring-blue-100" @change="$el.form.submit()">
+                            <option value="all" @selected($flightSearch['airline'] === 'all')>All Airlines</option>
+                            @foreach ($availableAirlines as $airline)
+                                <option value="{{ $airline->airline_code }}" @selected($flightSearch['airline'] === $airline->airline_code)>{{ $airline->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="min-w-0">
+                        <label for="flight-sort" class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">Sort by</label>
+                        <select id="flight-sort" name="sort" aria-label="Sort flights" class="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm outline-none transition focus:border-[#1265d8] focus:ring-4 focus:ring-blue-100" @change="$el.form.submit()">
+                            <option value="price" @selected($flightSearch['sort'] === 'price')>Lowest Price</option>
+                            <option value="departure" @selected($flightSearch['sort'] === 'departure')>Earliest Departure</option>
+                        </select>
+                    </div>
                 </form>
+                <a href="{{ route('home') }}#flight-search" class="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#1265d8] px-5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-200">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" />
+                    </svg>
+                    Edit Search
+                </a>
             </div>
         </div>
 
-        <div class="mt-6 flex items-center justify-center gap-2 sm:gap-3">
-            <span class="px-1 text-xl text-sky-500" aria-hidden="true">‹</span>
-            @foreach (range(0, 4) as $offset)
-                @php $date = $departureDate->copy()->addDays($offset); @endphp
+        <div class="mt-6 flex items-center gap-2 sm:gap-3">
+            @if ($canNavigateToPreviousDate)
                 <a
-                    href="{{ route('home', array_merge($resultQuery, ['depart_date' => $date->toDateString()])) }}#results"
-                    @class([
-                        'flex min-h-[68px] min-w-[61px] items-center justify-center whitespace-nowrap rounded-lg border px-2 text-center transition sm:min-h-[68px] sm:min-w-[85px]',
-                        'border-sky-400 bg-sky-100 text-slate-900' => $offset === 0,
-                        'border-slate-200 bg-white text-slate-700 hover:border-sky-300' => $offset !== 0,
-                    ])
-                    @if ($offset === 0) aria-current="date" @endif
-                >
-                    <span class="text-[10px] font-bold sm:text-xs">{{ $date->format('d M, D') }}</span>
-                </a>
-            @endforeach
-            <span class="px-1 text-xl text-sky-500" aria-hidden="true">›</span>
-        </div>
-
-        <div class="mt-4 text-center">
-            <p class="inline-flex items-center gap-1 text-xs text-sky-700">
-                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m12 3 2.4 1.5 2.8-.2 1.1 2.6 2.4 1.5-.8 2.7.8 2.7-2.4 1.5-1.1 2.6-2.8-.2L12 21l-2.4-1.5-2.8.2-1.1-2.6-2.4-1.5.8-2.7-.8-2.7 2.4-1.5 1.1-2.6 2.8.2z"/><path d="m9 12 2 2 4-4"/></svg>
-                <a href="#fare-notice" class="underline underline-offset-2">AIRNOVA Transparency Promise</a>
-            </p>
-            <h2 class="mt-3 text-lg font-bold text-slate-700 sm:text-xl">Select Departure Flight</h2>
-        </div>
-
-        <p id="fare-notice" class="mt-4 rounded-lg border border-sky-100 bg-sky-100/70 px-4 py-3 text-center text-xs leading-5 text-sky-700 sm:text-sm">
-            Prices are sample demo fares, shown for all selected adults. No live airline inventory or payments are connected.
-        </p>
-
-        <p class="mt-3 text-xs text-slate-500">Showing {{ count($demoFlights) }} demo {{ \Illuminate\Support\Str::plural('flight', count($demoFlights)) }}</p>
-        <div class="mt-2 space-y-3">
-            @forelse ($demoFlights as $flight)
-                <article class="grid items-center gap-3 rounded-2xl border border-transparent bg-white px-4 py-4 shadow-[0_8px_24px_rgba(27,72,125,0.06)] transition hover:border-sky-200 sm:grid-cols-[minmax(190px,1.3fr)_minmax(64px,.45fr)_minmax(110px,.65fr)_minmax(64px,.45fr)_minmax(112px,.85fr)_auto] sm:gap-4 sm:px-6">
-                    <div class="flex min-w-0 items-center gap-3">
-                        <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-sky-50 text-sm font-extrabold text-[#0757b9]">{{ $flight['code'] }}</span>
-                        <div class="min-w-0">
-                            <h3 class="truncate text-sm font-bold text-slate-900">{{ $flight['airline'] }}</h3>
-                            <p class="mt-0.5 text-xs text-slate-500">Flight {{ $flight['flight_number'] }} • {{ $flight['seats'] }} demo seats left</p>
-                        </div>
-                    </div>
-                    <div class="text-center">
-                        <p class="text-xl font-extrabold leading-none text-slate-900">{{ $flight['departure'] }}</p>
-                        <p class="mt-1 text-xs font-semibold text-slate-500">{{ $flightSearch['from'] }}</p>
-                    </div>
-                    <div class="flex items-center justify-center gap-1.5 text-center">
-                        <div class="min-w-0 flex-1">
-                            <p class="text-[10px] text-slate-400">{{ $flight['duration'] }} • Non-stop</p>
-                            <div class="mt-2 flex items-center">
-                                <span class="h-2 w-2 shrink-0 rounded-full bg-sky-400"></span>
-                                <span class="h-px flex-1 bg-sky-300"></span>
-                                <svg class="h-3.5 w-3.5 shrink-0 text-[#1265d8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m3 12 8-2 8-7 2 2-6 8 2 8-2 1-5-7-5-1z"/></svg>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="text-center">
-                        <p class="text-xl font-extrabold leading-none text-slate-900">{{ $flight['arrival'] }}</p>
-                        <p class="mt-1 text-xs font-semibold text-slate-500">{{ $flightSearch['to'] }}</p>
-                    </div>
-                    <div class="flex items-center justify-between gap-3 sm:block sm:text-right">
-                        <p class="text-[11px] text-slate-400">Sample fare • 20 kg checked baggage</p>
-                        <p class="text-2xl font-extrabold leading-none text-[#1265d8]">${{ $flight['price'] }}</p>
-                    </div>
-                    <a href="{{ route('flights.passenger-details', array_merge($flightSearch, ['flight' => $flight['id']])) }}" class="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#1265d8] px-5 text-sm font-bold text-white shadow-lg shadow-blue-900/10 transition hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2">
-                        Select Flight
+                    href="{{ $dateSearchUrl($previousDate, $previousWindowStart) }}"
+                    aria-label="Previous day"
+                    class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-xl font-bold text-slate-700 transition hover:border-sky-300 hover:text-[#1265d8]"
+                >&lt;</a>
+            @else
+                <span
+                    aria-label="No earlier dates available"
+                    aria-disabled="true"
+                    class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-100 bg-slate-50 text-xl font-bold text-slate-300"
+                >&lt;</span>
+            @endif
+            <div class="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto sm:justify-center sm:gap-3">
+                @foreach (range(0, 4) as $offset)
+                    @php
+                        $date = $dateWindowStart->copy()->addDays($offset);
+                        $isSelectedDate = $date->isSameDay($departureDate);
+                    @endphp
+                    <a
+                        href="{{ $dateSearchUrl($date, $dateWindowStart) }}"
+                        @class([
+                            'flex min-h-[68px] min-w-[61px] items-center justify-center whitespace-nowrap rounded-lg border px-2 text-center transition sm:min-h-[68px] sm:min-w-[85px]',
+                            'border-2 border-[#1265d8] bg-sky-100 text-slate-900 shadow-sm ring-2 ring-sky-100' => $isSelectedDate,
+                            'border-slate-200 bg-white text-slate-700 hover:border-sky-300' => ! $isSelectedDate,
+                        ])
+                        @if ($isSelectedDate) aria-current="date" @endif
+                    >
+                        <span class="text-[10px] font-bold sm:text-xs">{{ $date->format('d M, D') }}</span>
                     </a>
-                </article>
-            @empty
-                <div class="rounded-2xl border border-slate-200 bg-white px-6 py-10 text-center text-sm text-slate-600">
-                    No demo flights match this airline filter. Choose another airline to see available sample fares.
-                </div>
-            @endforelse
+                @endforeach
+            </div>
+            <a
+                href="{{ $dateSearchUrl($nextDate, $nextWindowStart) }}"
+                aria-label="Next day"
+                class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-xl font-bold text-slate-700 transition hover:border-sky-300 hover:text-[#1265d8]"
+            >&gt;</a>
+        </div>
+
+        <div
+            x-data="{
+                outboundFlightId: '',
+                returnFlightId: '',
+                outboundCurrencyId: '',
+                returnCurrencyId: ''
+            }"
+            class="mt-5"
+        >
+            <p class="rounded-lg border border-sky-100 bg-sky-100/70 px-4 py-3 text-center text-xs leading-5 text-sky-700 sm:text-sm">
+                Flights matching your route and date are loaded from flight records. Those without a matching fare or enough available seats are shown as unavailable.
+            </p>
+            <form
+                x-ref="flightSelectionForm"
+                method="GET"
+                action="{{ route('flights.passenger-details') }}"
+            >
+                @foreach ($flightSearch as $key => $value)
+                    <input type="hidden" name="{{ $key }}" value="{{ $value }}">
+                @endforeach
+                <input type="hidden" name="outbound_flight_id" x-model="outboundFlightId">
+                @if ($flightSearch['trip_type'] === 'round_trip')
+                    <input type="hidden" name="return_flight_id" x-model="returnFlightId">
+                @endif
+
+                <section class="mt-6">
+                    <div class="mb-3 flex items-end justify-between gap-3">
+                        <div>
+                            <h2 class="text-lg font-bold text-slate-800 sm:text-xl">Select Departure Flight</h2>
+                            <p class="mt-1 text-xs text-slate-500">{{ $departureDate->format('M j, Y') }} · {{ $airportLabels[$flightSearch['from']] ?? $flightSearch['from'] }} to {{ $airportLabels[$flightSearch['to']] ?? $flightSearch['to'] }}</p>
+                        </div>
+                        <span class="text-xs text-slate-500">{{ $outboundFlights->count() }} {{ \Illuminate\Support\Str::plural('flight', $outboundFlights->count()) }}</span>
+                    </div>
+                    <div class="space-y-3">
+                        @forelse ($outboundFlights as $flight)
+                            @include('flights._flight-result-card', ['flight' => $flight, 'direction' => 'outbound', 'requiredSeats' => $requiredSeats])
+                        @empty
+                            <div class="rounded-2xl border border-slate-200 bg-white px-6 py-10 text-center text-sm text-slate-600">
+                                No scheduled flights match this route and departure date.
+                            </div>
+                        @endforelse
+                    </div>
+                </section>
+
+                @if ($flightSearch['trip_type'] === 'round_trip')
+                    <section class="mt-7">
+                        <div class="mb-3 flex items-end justify-between gap-3">
+                            <div>
+                                <h2 class="text-lg font-bold text-slate-800 sm:text-xl">Select Return Flight</h2>
+                                <p class="mt-1 text-xs text-slate-500">{{ \Illuminate\Support\Carbon::parse($flightSearch['return_date'])->format('M j, Y') }} · {{ $airportLabels[$flightSearch['to']] ?? $flightSearch['to'] }} to {{ $airportLabels[$flightSearch['from']] ?? $flightSearch['from'] }}</p>
+                            </div>
+                            <span class="text-xs text-slate-500">{{ $returnFlights->count() }} {{ \Illuminate\Support\Str::plural('flight', $returnFlights->count()) }}</span>
+                        </div>
+                        <div class="space-y-3">
+                            @forelse ($returnFlights as $flight)
+                                @include('flights._flight-result-card', ['flight' => $flight, 'direction' => 'return', 'requiredSeats' => $requiredSeats])
+                            @empty
+                                <div class="rounded-2xl border border-slate-200 bg-white px-6 py-10 text-center text-sm text-slate-600">
+                                    No scheduled return flights match this route and date.
+                                </div>
+                            @endforelse
+                        </div>
+                    </section>
+                @endif
+
+            </form>
         </div>
     </div>
 </section>

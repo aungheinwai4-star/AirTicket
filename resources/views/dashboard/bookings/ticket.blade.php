@@ -34,7 +34,7 @@
     </section>
     <footer class="mt-6 flex items-center justify-between border-t border-slate-200 pt-4">
         <span class="text-sm font-semibold text-slate-600">Total Amount</span>
-        <span class="text-xl font-extrabold text-[#122b56]">${{ number_format($booking['amount'], 2) }}</span>
+        <span class="text-xl font-extrabold text-[#122b56]">{{ $booking['currency'] }} {{ number_format($booking['amount'], 2) }}</span>
     </footer>
     <p class="mt-5 text-center text-xs text-slate-500">Demo booking details · Contact the airline to confirm live itinerary information.</p>
 </article>

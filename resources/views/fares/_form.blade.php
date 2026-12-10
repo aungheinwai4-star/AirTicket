@@ -95,4 +95,13 @@
         </select>
         <x-input-error :messages="$errors->get('is_active')" />
     </div>
+
+    <div class="space-y-1.5">
+        <label for="is_promotional" class="field-label">Fare type</label>
+        <select id="is_promotional" name="is_promotional" class="input-control">
+            <option value="0" @selected((string) old('is_promotional', $fare?->is_promotional ?? 0) === '0')>Standard fare</option>
+            <option value="1" @selected((string) old('is_promotional', $fare?->is_promotional ?? 0) === '1')>Promotional fare</option>
+        </select>
+        <x-input-error :messages="$errors->get('is_promotional')" />
+    </div>
 </div>

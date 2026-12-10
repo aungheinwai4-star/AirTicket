@@ -72,6 +72,11 @@ class Flight extends BaseModel
         return $this->hasMany(Booking::class);
     }
 
+    public function bookingLegs(): HasMany
+    {
+        return $this->hasMany(BookingLeg::class);
+    }
+
     public function media(): MorphMany
     {
         return $this->morphMany(Media::class, 'mediable');

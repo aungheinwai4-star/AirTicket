@@ -36,12 +36,14 @@ return new class extends Migration
             $table->index('departure_datetime');
         });
 
-        DB::statement(
-            'ALTER TABLE flights ADD CONSTRAINT flights_airports_differ_check CHECK (departure_airport_id <> arrival_airport_id)'
-        );
-        DB::statement(
-            'ALTER TABLE flights ADD CONSTRAINT flights_arrival_after_departure_check CHECK (arrival_datetime > departure_datetime)'
-        );
+        if (DB::getDriverName() !== 'sqlite') {
+            DB::statement(
+                'ALTER TABLE flights ADD CONSTRAINT flights_airports_differ_check CHECK (departure_airport_id <> arrival_airport_id)'
+            );
+            DB::statement(
+                'ALTER TABLE flights ADD CONSTRAINT flights_arrival_after_departure_check CHECK (arrival_datetime > departure_datetime)'
+            );
+        }
     }
 
     public function down(): void

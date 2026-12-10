@@ -156,12 +156,12 @@
                 </tr>
             </table>
 
-            <h2 class="section-title">Passengers and baggage</h2>
+            <h2 class="section-title">Passengers and add-ons</h2>
             <table class="details">
                 @foreach ($booking['passengers'] as $passenger)
                     <tr>
                         <td>Passenger {{ $passenger['number'] }} · {{ $passenger['type'] }}</td>
-                        <td>{{ $passenger['baggage'] }}</td>
+                        <td>{{ collect($passenger['addons'])->pluck('name')->join(', ') ?: 'No add-ons' }}</td>
                     </tr>
                 @endforeach
             </table>
@@ -170,15 +170,18 @@
             <table class="details">
                 <tr>
                     <td>Flight fare</td>
-                    <td>USD {{ number_format($booking['baseFare'], 2) }}</td>
+                    <td>{{ $booking['currency'] }} {{ number_format($booking['baseFare'], 2) }}</td>
                 </tr>
                 <tr>
-                    <td>Additional baggage</td>
-                    <td>USD {{ number_format($booking['baggageTotal'], 2) }}</td>
+                    <td>Add-ons</td>
+                    <td>{{ $booking['currency'] }} {{ number_format($booking['addOnTotal'], 2) }}</td>
                 </tr>
+                @if ($booking['seatTotal'] > 0)
+                    <tr><td>Seats</td><td>{{ $booking['currency'] }} {{ number_format($booking['seatTotal'], 2) }}</td></tr>
+                @endif
                 <tr class="total">
                     <td>Booking total</td>
-                    <td>USD {{ number_format($booking['total'], 2) }}</td>
+                    <td>{{ $booking['currency'] }} {{ number_format($booking['total'], 2) }}</td>
                 </tr>
             </table>
 

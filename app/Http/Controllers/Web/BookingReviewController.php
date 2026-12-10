@@ -3,22 +3,23 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Services\CustomerAddOnSelection;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class BookingReviewController extends Controller
 {
-    public function __invoke(Request $request): View
+    public function __invoke(Request $request, CustomerAddOnSelection $customerAddOns): View
     {
-        $booking = $request->session()->get('flight_checkout');
-        abort_unless(\is_array($booking), 404);
+        $data = $request->validate(['booking_id' => ['required', 'integer', 'min:1']]);
+        $user = $request->user();
+        abort_unless($user instanceof User, 403);
+        $booking = $customerAddOns->checkoutDataForCustomer($user, (int) $data['booking_id']);
 
         return view('flights.booking-review', [
             'booking' => $booking,
-            'bookingQuery' => array_merge(
-                $booking['flightSearch'],
-                ['flight' => $booking['flight']['id']]
-            ),
+            'bookingQuery' => $booking['bookingQuery'],
         ]);
     }
 }

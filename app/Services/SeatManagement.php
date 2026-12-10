@@ -1,0 +1,409 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Aircraft;
+use App\Models\AircraftSeat;
+use App\Models\Flight;
+use App\Models\FlightSeat;
+use App\Models\SeatLayout;
+use App\Models\SeatLayoutMap;
+use App\Models\SeatManagementHistory;
+use App\Models\SeatRule;
+use App\Models\MasterDataItem;
+use App\Repositories\SeatManagementRepository;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+class SeatManagement
+{
+    private const TYPES = ['Unavailable', 'Exit Row'];
+    private const CONDITIONS = ['Window Seats', 'Aisle Seats', 'Exit Row Seats'];
+
+    public function __construct(private SeatManagementRepository $repository) {}
+
+    public function layoutRules(): array
+    {
+        return [
+            'aircraft_id' => ['required', 'integer', 'exists:aircraft,id'],
+            'layout_name' => ['required', 'string', 'max:120'],
+            'total_seats' => ['required', 'integer', 'between:1,600'],
+            'cabins' => ['required', 'array', 'min:1'],
+            'cabins.*' => ['required', 'integer', Rule::in($this->repository->cabinOptions()->modelKeys())],
+            'status' => ['required', Rule::in(['Active', 'Inactive'])],
+        ];
+    }
+
+    public function ruleRules(): array
+    {
+        return [
+            'name' => ['required', 'string', 'max:120', Rule::unique('seat_rules', 'name')->ignore(request()->route('rule'))],
+            'seat_class_id' => ['required', 'integer', Rule::in($this->repository->cabinOptions()->modelKeys())],
+            'action' => ['required', Rule::in(['Allow', 'Restrict'])],
+            'description' => ['required', 'string', 'max:500'],
+            'conditions' => ['required', 'array', 'min:1'],
+            'conditions.*' => ['required', Rule::in(self::CONDITIONS)],
+        ];
+    }
+
+    public function dashboardData(): array
+    {
+        $layouts = $this->repository->layouts()->get();
+        $popular = $layouts->groupBy(fn ($layout) => $layout->aircraft?->model ?? 'Unknown aircraft')
+            ->map(fn ($items, $name) => ['name' => $name, 'layouts' => $items->count(), 'seats' => $items->sum('total_seats')])
+            ->sortByDesc('seats')->take(4)->values();
+
+        return [
+            'totalAircraft' => $this->repository->aircraftOptions()->count(),
+            'totalLayouts' => $layouts->count(),
+            'activeLayouts' => $layouts->where('status', 'Active')->count(),
+            'inactiveLayouts' => $layouts->where('status', 'Inactive')->count(),
+            'popularAircraft' => $popular,
+        ];
+    }
+
+    public function indexData(array $filters): array
+    {
+        $filters = Validator::make($filters, [
+            'search' => ['nullable', 'string', 'max:100'],
+            'airline' => ['nullable', 'integer', 'exists:airlines,id'],
+            'aircraft_type' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', Rule::in(['Active', 'Inactive'])],
+        ])->validate();
+        $query = $this->repository->layouts();
+        if (!empty($filters['search'])) {
+            $search = trim($filters['search']);
+            $query->where(fn ($q) => $q->where('layout_name', 'like', "%{$search}%")
+                ->orWhereHas('aircraft', fn ($a) => $a->where('model', 'like', "%{$search}%")
+                    ->orWhere('aircraft_code', 'like', "%{$search}%")
+                    ->orWhereHas('airline', fn ($l) => $l->where('name', 'like', "%{$search}%"))));
+        }
+        if (!empty($filters['airline'])) $query->whereHas('aircraft', fn ($q) => $q->where('airline_id', $filters['airline']));
+        if (!empty($filters['aircraft_type'])) $query->whereHas('aircraft', fn ($q) => $q->where('model', $filters['aircraft_type']));
+        if (!empty($filters['status'])) $query->where('status', $filters['status']);
+
+        return [
+            'layouts' => $query->orderBy('layout_name')->get()->map(fn ($layout) => $this->serializeLayout($layout)),
+            'filters' => $filters,
+            'airlines' => $this->repository->aircraftOptions()->pluck('airline')->filter()->unique('id')->values(),
+            'aircraftTypes' => $this->repository->aircraftOptions()->pluck('model')->unique()->values(),
+            'statuses' => ['Active', 'Inactive'],
+        ];
+    }
+
+    public function layoutFormData(?int $id = null): array
+    {
+        return [
+            'layout' => $id === null ? null : $this->layoutData($id),
+            'aircraft' => $this->repository->aircraftOptions(),
+            'cabins' => $this->repository->cabinOptions(),
+        ];
+    }
+
+    public function createLayout(array $data): SeatLayout
+    {
+        return DB::transaction(function () use ($data) {
+            $aircraft = Aircraft::query()->with('airline')->findOrFail($data['aircraft_id']);
+            $layout = SeatLayout::query()->create($this->normalizeLayout($data));
+            $layout->seatMap()->create(['seat_map' => $this->buildSeatMap($layout->total_seats, $this->cabinLabels($layout->cabins))]);
+            $this->record('Added seat layout', $aircraft->model, $layout->layout_name, $layout);
+            return $layout;
+        });
+    }
+
+    public function updateLayout(int $id, array $data): SeatLayout
+    {
+        return DB::transaction(function () use ($id, $data) {
+            $layout = SeatLayout::query()->with(['aircraft.airline', 'seatMap'])->findOrFail($id);
+            $oldName = $layout->layout_name;
+            $oldAircraft = $layout->aircraft?->model;
+            $layout->fill($this->normalizeLayout($data));
+            $changedMap = $layout->isDirty(['total_seats', 'cabins']);
+            $layout->save();
+            if ($changedMap) $layout->seatMap()->updateOrCreate([], ['seat_map' => $this->buildSeatMap($layout->total_seats, $this->cabinLabels($layout->cabins))]);
+            $layout->load('aircraft');
+            $this->record('Updated seat layout', $layout->aircraft?->model ?? $oldAircraft, $oldName.' → '.$layout->layout_name, $layout);
+            return $layout;
+        });
+    }
+
+    public function layoutData(int $id): array
+    {
+        return $this->serializeLayout($this->repository->layouts()->findOrFail($id));
+    }
+
+    public function mapData(int $id): array
+    {
+        $layout = $this->repository->layouts()->findOrFail($id);
+        $data = $this->serializeLayout($layout);
+        $map = $data['seat_map'];
+        return [
+            'layout' => $data,
+            'seatRows' => array_chunk(array_keys($map), 6),
+            'seatColumns' => ['A', 'B', 'C', 'D', 'E', 'F'],
+            'seatTypes' => array_values(array_unique(array_merge($data['cabins'], self::TYPES))),
+            'seatTypeColors' => $this->seatTypeColors($data['cabin_ids']),
+            'emergencyExitRows' => $data['total_seats'] > 24 ? [12, 13] : [],
+            'initialSeatType' => in_array('Economy', $data['cabins'], true) ? 'Economy' : ($data['cabins'][0] ?? 'Unavailable'),
+        ];
+    }
+
+    public function saveMap(int $id, array $submitted): void
+    {
+        $layout = $this->repository->layouts()->findOrFail($id);
+        $data = $this->serializeLayout($layout);
+        $allowed = array_values(array_unique(array_merge($data['cabins'], self::TYPES)));
+        $validated = Validator::make(['seat_map' => $submitted], [
+            'seat_map' => ['required', 'array'], 'seat_map.*' => ['required', Rule::in($allowed)],
+        ])->validate()['seat_map'];
+        $expected = array_keys($data['seat_map']); $actual = array_keys($validated); sort($expected); sort($actual);
+        if ($expected !== $actual) throw ValidationException::withMessages(['seat_map' => 'The submitted seat map does not match this layout.']);
+        DB::transaction(function () use ($layout, $validated, $data) {
+            $layout->seatMap()->updateOrCreate([], ['seat_map' => $validated]);
+            $this->syncMapToInventory($layout, $validated);
+            $this->record('Updated seat map', $layout->aircraft?->model, $layout->layout_name, $layout);
+        });
+    }
+
+    /** Sync saved map seats to existing inventory without deleting aircraft or flight seat records. */
+    private function syncMapToInventory(SeatLayout $layout, array $seatMap): void
+    {
+        $classes = MasterDataItem::query()->whereHas('category', fn ($q) => $q->where('key', 'seat-class'))
+            ->get(['id', 'key', 'value', 'label']);
+        $classesByLabel = $classes->flatMap(fn ($item) => collect([$item->key, $item->value, $item->label])
+            ->filter()->mapWithKeys(fn ($label) => [mb_strtolower(trim($label)) => $item->id]));
+        $exitRowType = MasterDataItem::query()->where('key', 'exit-row')
+            ->whereHas('category', fn ($q) => $q->where('key', 'seat-type'))->value('id');
+        $availableStatus = MasterDataItem::query()->where('key', 'available')
+            ->whereHas('category', fn ($q) => $q->where('key', 'flight-seat-status'))->value('id');
+        $blockedStatus = MasterDataItem::query()->where('key', 'blocked')
+            ->whereHas('category', fn ($q) => $q->where('key', 'flight-seat-status'))->value('id');
+        if (! $availableStatus || ! $blockedStatus) {
+            throw ValidationException::withMessages(['seat_map' => 'Flight seat statuses are missing from master data.']);
+        }
+
+        $flights = Flight::query()->where('aircraft_id', $layout->aircraft_id)
+            ->where('departure_datetime', '>', now())
+            ->whereHas('status', fn ($q) => $q->where('key', 'scheduled'))
+            ->get(['id']);
+        foreach ($seatMap as $seatNumber => $seatLabel) {
+            if ($seatLabel === 'Unavailable') continue;
+            preg_match('/^(\d+)([A-Z]+)$/', (string) $seatNumber, $parts);
+            $row = (int) ($parts[1] ?? 0);
+            $column = $parts[2] ?? '';
+            $aircraftSeat = AircraftSeat::query()->firstOrNew([
+                'aircraft_id' => $layout->aircraft_id, 'seat_number' => $seatNumber,
+            ]);
+            $classId = $classesByLabel[mb_strtolower(trim($seatLabel))] ?? $aircraftSeat->seat_class_id ?? $layout->cabins[0] ?? null;
+            if (! $classId) throw ValidationException::withMessages(['seat_map' => "Seat {$seatNumber} has no cabin class."]);
+            if ($aircraftSeat->exists && (int) $aircraftSeat->seat_class_id !== (int) $classId) {
+                $hasProtectedInventory = $aircraftSeat->flightSeats()
+                    ->where(fn ($q) => $q->whereHas('bookingSeats')
+                        ->orWhereHas('seatHold', fn ($hold) => $hold->where('expires_at', '>', now())))
+                    ->exists();
+                if ($hasProtectedInventory) {
+                    throw ValidationException::withMessages(['seat_map' => "Seat {$seatNumber} has bookings or an active hold and its cabin cannot be changed."]);
+                }
+            }
+            $aircraftSeat->fill([
+                'seat_class_id' => $classId, 'row_number' => $row, 'seat_column' => $column,
+                'seat_type_id' => $seatLabel === 'Exit Row' ? ($exitRowType ?? $aircraftSeat->seat_type_id) : $aircraftSeat->seat_type_id,
+                'is_active' => true,
+            ])->save();
+
+            foreach ($flights as $flight) {
+                $flightSeat = FlightSeat::query()->firstOrNew([
+                    'flight_id' => $flight->id, 'aircraft_seat_id' => $aircraftSeat->id,
+                ]);
+                if (! $flightSeat->exists) $flightSeat->status_id = $availableStatus;
+                $flightSeat->save();
+            }
+        }
+
+        foreach ($seatMap as $seatNumber => $seatLabel) {
+            if ($seatLabel !== 'Unavailable') continue;
+            $aircraftSeat = AircraftSeat::query()->where('aircraft_id', $layout->aircraft_id)
+                ->where('seat_number', $seatNumber)->first();
+            if (! $aircraftSeat) continue;
+            foreach ($aircraftSeat->flightSeats()->withCount('bookingSeats')->get() as $flightSeat) {
+                if ($flightSeat->booking_seats_count > 0 || $flightSeat->seatHold()->where('expires_at', '>', now())->exists()) {
+                    throw ValidationException::withMessages(['seat_map' => "Seat {$seatNumber} is booked or held and cannot be made unavailable."]);
+                }
+                $flightSeat->update(['status_id' => $blockedStatus]);
+            }
+        }
+    }
+
+    public function deleteLayout(int $id): void
+    {
+        DB::transaction(function () use ($id) {
+            $layout = $this->repository->layouts()->findOrFail($id);
+            $this->record('Deleted seat layout', $layout->aircraft?->model, $layout->layout_name, $layout);
+            $layout->delete();
+        });
+    }
+
+    public function rules(): array
+    {
+        return $this->repository->rules()->get()->map(fn ($rule) => $this->serializeRule($rule))->all();
+    }
+
+    public function ruleFormData(?int $id = null): array
+    {
+        return [
+            'rule' => $id === null ? null : $this->serializeRule($this->repository->rules()->findOrFail($id)),
+            'cabins' => $this->repository->cabinOptions(),
+            'ruleTypes' => ['Allow', 'Restrict'], 'conditions' => self::CONDITIONS,
+        ];
+    }
+
+    public function createRule(array $data): SeatRule
+    {
+        return DB::transaction(function () use ($data) {
+            $rule = SeatRule::query()->create($this->normalizeRule($data));
+            $this->record('Added seat rule', 'All aircraft', $rule->name);
+            return $rule;
+        });
+    }
+
+    public function updateRule(int $id, array $data): SeatRule
+    {
+        return DB::transaction(function () use ($id, $data) {
+            $rule = SeatRule::query()->findOrFail($id); $oldName = $rule->name;
+            $rule->update($this->normalizeRule($data));
+            $this->record('Updated seat rule', 'All aircraft', $oldName.' → '.$rule->name);
+            return $rule;
+        });
+    }
+
+    public function deleteRule(int $id): void
+    {
+        DB::transaction(function () use ($id) {
+            $rule = SeatRule::query()->findOrFail($id);
+            $this->record('Deleted seat rule', 'All aircraft', $rule->name);
+            $rule->delete();
+        });
+    }
+
+    public function history(): array
+    {
+        return SeatManagementHistory::query()->with('user')->latest('created_at')->limit(100)->get()->map(fn ($entry) => [
+            'date' => $entry->created_at->toDateTimeString(),
+            'user' => $entry->user?->first_name ? trim($entry->user->first_name.' '.$entry->user->last_name) : ($entry->user?->name ?? 'Deleted user'),
+            'action' => $entry->action, 'aircraft' => $entry->aircraft ?? 'All aircraft', 'details' => $entry->details,
+        ])->all();
+    }
+
+    public function statusRows(): array
+    {
+        return $this->repository->layouts()->orderBy('layout_name')->get()->map(fn ($layout) => $this->serializeLayout($layout))->all();
+    }
+
+    public function updateStatuses(array $statuses): void
+    {
+        DB::transaction(function () use ($statuses) {
+            foreach ($statuses as $id => $status) {
+                $layout = $this->repository->layouts()->findOrFail((int) $id);
+                if ($layout->status === $status) continue;
+                $previous = $layout->status; $layout->update(['status' => $status]);
+                $this->record('Changed layout status to '.$status, $layout->aircraft?->model, $layout->layout_name.' ('.$previous.' → '.$status.')', $layout);
+            }
+        });
+    }
+
+    private function normalizeLayout(array $data): array
+    {
+        return [
+            'aircraft_id' => (int) $data['aircraft_id'], 'layout_name' => trim($data['layout_name']),
+            'total_seats' => (int) $data['total_seats'], 'cabins' => array_values(array_unique(array_map('intval', $data['cabins']))),
+            'status' => $data['status'],
+        ];
+    }
+
+    private function normalizeRule(array $data): array
+    {
+        return ['name' => trim($data['name']), 'seat_class_id' => (int) $data['seat_class_id'], 'action' => $data['action'],
+            'description' => trim($data['description']), 'conditions' => array_values(array_unique($data['conditions']))];
+    }
+
+    private function serializeLayout(SeatLayout $layout): array
+    {
+        $layout->loadMissing(['aircraft.airline', 'seatMap']);
+        $cabins = $this->cabinLabels($layout->cabins ?? []);
+        return [
+            'id' => $layout->id, 'aircraft_id' => $layout->aircraft_id, 'airline' => $layout->aircraft?->airline?->name ?? '—',
+            'aircraft_type' => $layout->aircraft?->model ?? '—', 'aircraft_code' => $layout->aircraft?->aircraft_code ?? '—',
+            'layout_name' => $layout->layout_name, 'total_seats' => $layout->total_seats, 'cabins' => $cabins,
+            'cabin_ids' => $layout->cabins ?? [], 'status' => $layout->status,
+            'seat_map' => $layout->seatMap?->seat_map ?? $this->buildSeatMap($layout->total_seats, $cabins),
+            'created_at' => $layout->created_at,
+        ];
+    }
+
+    private function serializeRule(SeatRule $rule): array
+    {
+        $rule->loadMissing('seatClass');
+        return ['id' => $rule->id, 'name' => $rule->name, 'applicable_class' => $rule->seatClass?->label ?: $rule->seatClass?->value,
+            'seat_class_id' => $rule->seat_class_id, 'buy_type' => $rule->action, 'action' => $rule->action,
+            'description' => $rule->description, 'conditions' => $rule->conditions ?? []];
+    }
+
+    private function cabinLabels(array $ids): array
+    {
+        return MasterDataItem::query()->whereIn('id', $ids)->orderBy('sort_order')->get(['id', 'value', 'label'])
+            ->map(fn ($item) => $item->label ?: $item->value)->all();
+    }
+
+    private function seatTypeColors(array $cabinIds): array
+    {
+        $palette = [
+            'economy' => ['background' => 'linear-gradient(145deg, #60a5fa, #2563eb)', 'color' => '#ffffff'],
+            'premium-economy' => ['background' => 'linear-gradient(145deg, #67e8f9, #0891b2)', 'color' => '#083344'],
+            'business' => ['background' => 'linear-gradient(145deg, #a78bfa, #6d28d9)', 'color' => '#ffffff'],
+            'first' => ['background' => 'linear-gradient(145deg, #fcd34d, #f59e0b)', 'color' => '#451a03'],
+        ];
+        $colors = [];
+        $cabins = MasterDataItem::query()
+            ->whereIn('id', $cabinIds)
+            ->whereHas('category', fn ($query) => $query->where('key', 'seat-class'))
+            ->get(['id', 'key', 'value', 'label']);
+
+        foreach ($cabins as $cabin) {
+            $color = $palette[$cabin->key] ?? ['background' => 'linear-gradient(145deg, #94a3b8, #475569)', 'color' => '#ffffff'];
+            foreach (array_unique([$cabin->label, $cabin->value]) as $name) {
+                if (is_string($name) && $name !== '') {
+                    $colors[$name] = $color;
+                }
+            }
+        }
+
+        $colors['Unavailable'] = ['background' => 'linear-gradient(145deg, #e2e8f0, #94a3b8)', 'color' => '#334155'];
+        $colors['Exit Row'] = ['background' => 'linear-gradient(145deg, #fb7185, #dc2626)', 'color' => '#ffffff'];
+
+        return $colors;
+    }
+
+    private function buildSeatMap(int $total, array $cabins): array
+    {
+        $map = []; $columns = ['A', 'B', 'C', 'D', 'E', 'F'];
+        for ($i = 0; $i < $total; $i++) {
+            $row = intdiv($i, 6) + 1; $column = $columns[$i % 6];
+            $type = in_array('Economy', $cabins, true) ? 'Economy' : ($cabins[0] ?? 'Unavailable');
+            if ($row === 1 && in_array('First Class', $cabins, true)) $type = 'First Class';
+            elseif ($row <= 5 && in_array('Business', $cabins, true)) $type = 'Business';
+            $map[$row.$column] = $type;
+        }
+        return $map;
+    }
+
+    private function record(string $action, ?string $aircraft, string $details, ?SeatLayout $layout = null): void
+    {
+        $user = auth()->user();
+        SeatManagementHistory::query()->create([
+            'user_id' => $user?->id, 'seat_layout_id' => $layout?->id, 'action' => $action,
+            'aircraft' => $aircraft, 'details' => $details,
+        ]);
+    }
+}

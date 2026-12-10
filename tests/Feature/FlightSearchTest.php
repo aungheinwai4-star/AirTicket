@@ -3,18 +3,45 @@
 namespace Tests\Feature;
 
 use App\Models\Address;
+use App\Models\AddOn;
+use App\Models\AddOnPriceRule;
+use App\Models\AddOnRule;
+use App\Models\Aircraft;
+use App\Models\AircraftSeat;
 use App\Models\Airport;
+use App\Models\Airline;
+use App\Models\Booking;
+use App\Models\BookingLeg;
+use App\Models\BookingLegFare;
+use App\Models\BookingPassenger;
+use App\Models\BookingSeat;
 use App\Models\Country;
 use App\Models\District;
+use App\Models\Fare;
+use App\Models\Flight;
+use App\Models\FlightSeat;
 use App\Models\MasterDataCategory;
 use App\Models\MasterDataItem;
+use App\Models\SeatHold;
 use App\Models\State;
+use App\Models\User;
+use App\Services\BookingSeats;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class FlightSearchTest extends TestCase
 {
     use RefreshDatabase;
+
+    private MasterDataItem $activeStatus;
+    private MasterDataItem $scheduledFlightStatus;
+    private MasterDataItem $availableSeatStatus;
+    private MasterDataItem $economyClass;
+    private MasterDataItem $usdCurrency;
+    private MasterDataItem $maleGender;
+    private MasterDataItem $femaleGender;
 
     protected function setUp(): void
     {
@@ -25,20 +52,33 @@ class FlightSearchTest extends TestCase
             'name' => 'Status',
             'is_active' => true,
         ]);
-        $activeStatus = MasterDataItem::create([
-            'master_data_category_id' => $category->id,
+        $this->activeStatus = MasterDataItem::create([
+            'master_data_category_id' => $category->getKey(),
             'key' => 'active',
             'value' => 'Active',
             'label' => 'Active',
             'is_active' => true,
         ]);
+        $this->scheduledFlightStatus = $this->createMasterDataItem('flight-status', 'scheduled', 'Scheduled');
+        $this->availableSeatStatus = $this->createMasterDataItem('flight-seat-status', 'available', 'Available');
+        $this->economyClass = $this->createMasterDataItem('seat-class', 'economy', 'Economy');
+        $this->usdCurrency = $this->createMasterDataItem('currency', 'USD', 'USD');
+        $this->maleGender = $this->createMasterDataItem('gender', 'male', 'Male');
+        $this->femaleGender = $this->createMasterDataItem('gender', 'female', 'Female');
+        $this->createMasterDataItem('booking-status', 'pending', 'Pending');
+        foreach ([
+            'mr' => 'Mr',
+            'ms' => 'Ms',
+        ] as $key => $value) {
+            $this->createMasterDataItem('passenger-title', $key, $value);
+        }
         $country = Country::create([
             'iso2' => 'MM',
             'iso3' => 'MMR',
             'name' => 'Myanmar',
         ]);
         $state = State::create([
-            'country_id' => $country->id,
+            'country_id' => $country->getKey(),
             'source_id' => 'flight-search-region',
             'name' => 'Yangon Region',
         ]);
@@ -56,7 +96,7 @@ class FlightSearchTest extends TestCase
             'MNL' => 'Manila',
             'HKT' => 'Phuket',
         ] as $code => $name) {
-            $this->createAirport($activeStatus, $country, $code, $name, $state);
+            $this->createAirport($this->activeStatus, $country, $code, $name, $state);
         }
     }
 
@@ -65,7 +105,7 @@ class FlightSearchTest extends TestCase
         $this->get(route('home'))
             ->assertOk()
             ->assertSee('id="flights"', false)
-            ->assertSee('Popular Flights from Yangon')
+            ->assertSee('Popular Destinations from')
             ->assertSee('>Home</a>', false)
             ->assertSee('>Search Flights</a>', false)
             ->assertSee('>About Us</a>', false)
@@ -81,26 +121,178 @@ class FlightSearchTest extends TestCase
             ->assertSee('<option value="SIN" selected>', false);
     }
 
-    public function test_searching_for_flights_displays_demo_results_for_the_selected_route(): void
+    public function test_searching_for_flights_displays_database_results_and_fares_for_the_selected_route(): void
     {
+        $departureDate = now()->addDay()->toDateString();
+        $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB101', $departureDate);
+        $this->createBookableFlight('RGN', 'NPT', 'K7', 'K7230', $departureDate);
+
         $this->get(route('home', [
             'from' => 'RGN',
             'to' => 'NPT',
-            'depart_date' => now()->addDay()->toDateString(),
+            'depart_date' => $departureDate,
             'trip_type' => 'one_way',
             'adults' => 1,
             'children' => 0,
             'infants' => 0,
-            'cabin' => 'Economy',
+            'cabin' => 'economy',
         ]))
             ->assertOk()
-            ->assertSee('Yangon (RGN)')
-            ->assertSee('Nay Pyi Taw (NPT)')
+            ->assertSee('Yangon')
+            ->assertSee('(RGN)')
+            ->assertSee('Nay Pyi Taw')
+            ->assertSee('(NPT)')
             ->assertSee('Select Departure Flight')
-            ->assertSee(now()->addDay()->format('d M, D'))
+            ->assertSee(Carbon::parse($departureDate)->format('d M, D'))
             ->assertSee('Myanmar National Airlines')
             ->assertSee('Air KBZ')
-            ->assertSee('No live airline inventory or payments are connected.');
+            ->assertSee('Flight UB101')
+            ->assertSee('USD 115.00')
+            ->assertDontSee('demo fares');
+    }
+
+    public function test_date_navigation_loads_flight_results_for_the_previous_and_next_day(): void
+    {
+        $departureDate = now()->addDays(2);
+        $previousDate = $departureDate->copy()->subDay();
+        $nextDate = $departureDate->copy()->addDay();
+        $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-PREV', $previousDate->toDateString());
+        $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-NEXT', $nextDate->toDateString());
+        $search = [
+            'from' => 'RGN',
+            'to' => 'NPT',
+            'depart_date' => $departureDate->toDateString(),
+            'trip_type' => 'one_way',
+            'adults' => 1,
+            'children' => 0,
+            'infants' => 0,
+            'cabin' => 'economy',
+        ];
+
+        $this->get(route('home', $search))
+            ->assertOk()
+            ->assertSee('aria-label="Previous day"', false)
+            ->assertSee('aria-label="Next day"', false)
+            ->assertSee('depart_date='.$previousDate->toDateString(), false)
+            ->assertSee('depart_date='.$nextDate->toDateString(), false)
+            ->assertSee('date_window_start='.$departureDate->toDateString(), false);
+
+        $this->get(route('home', array_merge($search, [
+            'depart_date' => $previousDate->toDateString(),
+            'date_window_start' => $previousDate->toDateString(),
+        ])))
+            ->assertOk()
+            ->assertSee('Flight UB-PREV');
+
+        $nextDateResponse = $this->get(route('home', array_merge($search, [
+            'depart_date' => $nextDate->toDateString(),
+            'date_window_start' => $departureDate->toDateString(),
+        ])));
+
+        $nextDateResponse
+            ->assertOk()
+            ->assertSee('aria-current="date"', false)
+            ->assertSee('border-2 border-[#1265d8] bg-sky-100 text-slate-900', false)
+            ->assertSee('Flight UB-NEXT');
+
+        $this->assertMatchesRegularExpression(
+            '/<a\s+href="[^"]*depart_date='.$nextDate->toDateString().'[^"]*"\s+class="[^"]*border-2[^"]*"\s+aria-current="date"\s*>.*?'
+                .preg_quote(Carbon::parse($nextDate)->format('d M, D'), '/')
+                .'.*?<\/a>/s',
+            $nextDateResponse->getContent()
+        );
+    }
+
+    public function test_round_trip_date_navigation_keeps_the_return_date_aligned(): void
+    {
+        $departureDate = now()->addDays(2);
+        $returnDate = $departureDate->copy()->addDays(4);
+
+        $this->get(route('home', [
+            'from' => 'RGN',
+            'to' => 'NPT',
+            'depart_date' => $departureDate->toDateString(),
+            'return_date' => $returnDate->toDateString(),
+            'trip_type' => 'round_trip',
+            'adults' => 1,
+            'children' => 0,
+            'infants' => 0,
+            'cabin' => 'economy',
+        ]))
+            ->assertOk()
+            ->assertSee(
+                'depart_date='.$departureDate->copy()->addDay()->toDateString()
+                    .'&amp;return_date='.$returnDate->copy()->addDay()->toDateString(),
+                false
+            );
+    }
+
+    public function test_search_shows_scheduled_flights_without_complete_booking_data_as_unavailable(): void
+    {
+        $departureDate = now()->addDay()->toDateString();
+        $missingFareFlight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB102', $departureDate);
+        $missingFareFlight->fares()->delete();
+        $this->createBookableFlight('RGN', 'NPT', 'K7', 'K7231', $departureDate, 0);
+
+        $this->get(route('home', [
+            'from' => 'RGN',
+            'to' => 'NPT',
+            'depart_date' => $departureDate,
+            'trip_type' => 'one_way',
+            'adults' => 1,
+            'children' => 0,
+            'infants' => 0,
+            'cabin' => 'economy',
+        ]))
+            ->assertOk()
+            ->assertSee('Flight UB102')
+            ->assertSee('Flight K7231')
+            ->assertSee('Price unavailable')
+            ->assertSee('No active fare is configured for this cabin.')
+            ->assertSee('Not enough available seats for the selected passengers.')
+            ->assertSee('aria-disabled="true"', false)
+            ->assertSee('Select Flight');
+
+        try {
+            app(\App\Services\Flights::class)->selectedCustomerFlights([
+                'from' => 'RGN',
+                'to' => 'NPT',
+                'depart_date' => $departureDate,
+                'trip_type' => 'one_way',
+                'adults' => 1,
+                'children' => 0,
+                'cabin' => 'economy',
+                'outbound_flight_id' => $missingFareFlight->getKey(),
+            ]);
+
+            $this->fail('A flight without an active fare must not be selectable.');
+        } catch (ValidationException $exception) {
+            $this->assertSame(
+                'The selected departure flight is no longer available for booking.',
+                $exception->errors()['outbound_flight_id'][0]
+            );
+        }
+    }
+
+    public function test_existing_flights_with_legacy_active_status_remain_searchable(): void
+    {
+        $departureDate = now()->addDay()->toDateString();
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB103', $departureDate);
+        $flight->update(['status_id' => $this->activeStatus->getKey()]);
+
+        $this->get(route('home', [
+            'from' => 'RGN',
+            'to' => 'NPT',
+            'depart_date' => $departureDate,
+            'trip_type' => 'one_way',
+            'adults' => 1,
+            'children' => 0,
+            'infants' => 0,
+            'cabin' => 'economy',
+        ]))
+            ->assertOk()
+            ->assertSee('Flight UB103')
+            ->assertSee('USD 115.00');
     }
 
     public function test_search_accepts_a_swapped_route_between_supported_airports(): void
@@ -113,11 +305,13 @@ class FlightSearchTest extends TestCase
             'adults' => 1,
             'children' => 0,
             'infants' => 0,
-            'cabin' => 'Economy',
+            'cabin' => 'economy',
         ]))
             ->assertOk()
-            ->assertSee('Singapore (SIN)')
-            ->assertSee('Yangon (RGN)')
+            ->assertSee('Singapore')
+            ->assertSee('(SIN)')
+            ->assertSee('Yangon')
+            ->assertSee('(RGN)')
             ->assertSee('Select Departure Flight');
     }
 
@@ -131,10 +325,11 @@ class FlightSearchTest extends TestCase
             'adults' => 1,
             'children' => 0,
             'infants' => 0,
-            'cabin' => 'Economy',
+            'cabin' => 'economy',
         ]))
             ->assertOk()
-            ->assertSee('Denpasar Bali (DPS)');
+            ->assertSee('Denpasar Bali')
+            ->assertSee('(DPS)');
     }
 
     public function test_frontend_airport_choices_show_database_airport_names_and_codes(): void
@@ -146,7 +341,8 @@ class FlightSearchTest extends TestCase
         $this->get(route('home'))
             ->assertOk()
             ->assertSee('<option value="QXY"', false)
-            ->assertSee('Custom Regional Airport (QXY)');
+            ->assertSee('Custom Regional Airport')
+            ->assertSee('(QXY)');
 
         $this->get(route('home', [
             'from' => 'QXY',
@@ -156,10 +352,11 @@ class FlightSearchTest extends TestCase
             'adults' => 1,
             'children' => 0,
             'infants' => 0,
-            'cabin' => 'Economy',
+            'cabin' => 'economy',
         ]))
             ->assertOk()
-            ->assertSee('Custom Regional Airport (QXY)');
+            ->assertSee('Custom Regional Airport')
+            ->assertSee('(QXY)');
     }
 
     public function test_search_rejects_a_route_with_matching_departure_and_destination(): void
@@ -172,11 +369,10 @@ class FlightSearchTest extends TestCase
             'adults' => 1,
             'children' => 0,
             'infants' => 0,
-            'cabin' => 'Economy',
+            'cabin' => 'economy',
         ]))
-            ->assertOk()
-            ->assertSee('Please check your flight details:')
-            ->assertDontSee('Select Departure Flight');
+            ->assertRedirect(route('home'))
+            ->assertSessionHasErrors('to');
     }
 
     public function test_round_trip_search_requires_a_return_date(): void
@@ -189,17 +385,25 @@ class FlightSearchTest extends TestCase
             'adults' => 1,
             'children' => 0,
             'infants' => 0,
-            'cabin' => 'Economy',
+            'cabin' => 'economy',
         ]))
-            ->assertOk()
-            ->assertSee('Please check your flight details:')
-            ->assertDontSee('Select Departure Flight');
+            ->assertRedirect(route('home'))
+            ->assertSessionHasErrors('return_date');
     }
 
     public function test_selecting_a_flight_opens_the_passenger_details_step(): void
     {
-        $this->get(route('flights.passenger-details', [
-            'flight' => 'UB101',
+        $user = User::factory()->create();
+        $flight = $this->createBookableFlight(
+            'RGN',
+            'NPT',
+            'UB',
+            'UB101',
+            now()->addDay()->toDateString()
+        );
+
+        $this->actingAs($user)->get(route('flights.passenger-details', [
+            'outbound_flight_id' => $flight->getKey(),
             'from' => 'RGN',
             'to' => 'NPT',
             'depart_date' => now()->addDay()->toDateString(),
@@ -207,14 +411,14 @@ class FlightSearchTest extends TestCase
             'adults' => 1,
             'children' => 0,
             'infants' => 0,
-            'cabin' => 'Economy',
+            'cabin' => 'economy',
         ]))
             ->assertOk()
             ->assertSee('Passenger details')
             ->assertSee('Passenger 1')
             ->assertSee('ADD-ONS')
             ->assertSee('Payment')
-            ->assertDontSee('Confirmation')
+            ->assertSee('Confirmation')
             ->assertSee('Passport details')
             ->assertDontSee('Frequent flyer details')
             ->assertDontSee('Log in to enjoy AIRNOVA benefits')
@@ -231,199 +435,531 @@ class FlightSearchTest extends TestCase
             ->assertSee('NEXT: SEAT SELECTION');
     }
 
-    public function test_seat_selection_shows_the_cabin_map_for_the_selected_flight(): void
+    public function test_customer_submission_persists_round_trip_passengers_and_leg_fares(): void
     {
-        $this->get(route('flights.seats', [
-            'flight' => 'UB101',
+        $departDate = now()->addDay()->toDateString();
+        $returnDate = now()->addDays(3)->toDateString();
+        $outbound = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB101', $departDate, 2);
+        $return = $this->createBookableFlight('NPT', 'RGN', 'UB', 'UB102', $returnDate, 2);
+        $user = User::factory()->create();
+
+        $criteria = [
             'from' => 'RGN',
             'to' => 'NPT',
-            'depart_date' => now()->addDay()->toDateString(),
-            'trip_type' => 'one_way',
+            'depart_date' => $departDate,
+            'return_date' => $returnDate,
+            'trip_type' => 'round_trip',
             'adults' => 1,
-            'children' => 0,
+            'children' => 1,
             'infants' => 0,
-            'cabin' => 'Economy',
-        ]))
+            'cabin' => 'economy',
+            'outbound_flight_id' => $outbound->getKey(),
+            'return_flight_id' => $return->getKey(),
+        ];
+
+        $response = $this->actingAs($user)
+            ->post(route('flights.passenger-details.store'), array_merge($criteria, [
+                'passengers' => [
+                    [
+                        'title' => 'mr',
+                        'first_name' => 'Alex',
+                        'last_name' => 'Passenger',
+                        'date_of_birth' => Carbon::parse($departDate)->subYears(30)->toDateString(),
+                        'gender' => 'male',
+                        'nationality' => 'MM',
+                        'passport_number' => 'P123456',
+                        'passport_issue_place' => 'Yangon',
+                        'passport_expiry' => now()->addYears(5)->toDateString(),
+                    ],
+                    [
+                        'title' => 'ms',
+                        'first_name' => 'Casey',
+                        'last_name' => 'Passenger',
+                        'date_of_birth' => Carbon::parse($departDate)->subYears(5)->toDateString(),
+                        'gender' => 'female',
+                        'nationality' => 'MM',
+                    ],
+                ],
+                'contact' => [
+                    'email' => 'contact@example.test',
+                    'phone_country_code' => '+95',
+                    'phone' => '123456789',
+                    'updates' => 'sms',
+                    'marketing' => '1',
+                ],
+            ]));
+
+        $booking = Booking::query()->with(['legs', 'passengers'])->firstOrFail();
+        $redirectSearch = array_diff_key($criteria, [
+            'outbound_flight_id' => true,
+            'return_flight_id' => true,
+        ]);
+        $response->assertRedirect(route('flights.seats', array_merge($redirectSearch, [
+            'booking_id' => $booking->getKey(),
+            'flight' => 'UB101',
+        ])))->assertSessionHas('status');
+
+        $this->assertSame((int) $user->getKey(), (int) $booking->user_id);
+        $this->assertSame('460.00', $booking->total_amount);
+        $this->assertSame('contact@example.test', $booking->getAttribute('contact_email'));
+        $this->assertCount(2, $booking->legs);
+        $this->assertCount(2, $booking->passengers);
+        $this->assertDatabaseCount('booking_leg_fares', 4);
+        $this->assertDatabaseHas('booking_passengers', [
+            'booking_id' => $booking->getKey(),
+            'passenger_type' => 'adult',
+            'first_name' => 'Alex',
+            'passport_issue_place' => 'Yangon',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('flights.seats', ['booking_id' => $booking->getKey()]))
+            ->assertOk()
+            ->assertSee('Outbound · UB101')
+            ->assertSee('Return · UB102')
+            ->assertSee('1A');
+    }
+
+    public function test_customer_add_on_flow_uses_database_rules_saves_per_passenger_and_reaches_payment_total(): void
+    {
+        $departureDate = now()->addDays(2)->toDateString();
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB101', $departureDate);
+        $user = User::factory()->create();
+        $bookingData = $this->createCustomerBooking($flight, $user);
+        $addonType = $this->createMasterDataItem('add-on-type', 'meal', 'Meal');
+        $addon = AddOn::create([
+            'airline_id' => $flight->airline_id,
+            'add_on_type_id' => $addonType->getKey(),
+            'currency_id' => $this->usdCurrency->getKey(),
+            'status_id' => $this->activeStatus->getKey(),
+            'name' => 'Customer Test Meal',
+            'code' => 'CUSTOMER-TEST-MEAL',
+            'description' => 'Meal selected from the database.',
+            'price' => '20.00',
+            'is_active' => true,
+        ]);
+        $availabilityRule = AddOnRule::create(['add_on_id' => $addon->getKey(), 'promo_fares' => false]);
+        $availabilityRule->cabins()->attach($this->economyClass->getKey());
+        AddOnPriceRule::create([
+            'add_on_id' => $addon->getKey(),
+            'airline_id' => $flight->airline_id,
+            'price' => '12.50',
+            'effective_from' => now()->subDay()->toDateString(),
+            'effective_to' => $departureDate,
+            'status_id' => $this->activeStatus->getKey(),
+        ]);
+        $bookingId = (int) $bookingData['booking']->getKey();
+        $passengerId = (int) $bookingData['passenger']->getKey();
+
+        $this->actingAs($user)
+            ->get(route('flights.add-ons', ['booking_id' => $bookingId]))
+            ->assertOk()
+            ->assertSee('Customer Test Meal')
+            ->assertSee('12.50')
+            ->assertDontSee('37.50')
+            ->assertSee('selections['.$passengerId.']['.$addon->getKey().']', false);
+
+        $this->post(route('flights.add-ons.store'), [
+            'booking_id' => $bookingId,
+            'selections' => [$passengerId => [$addon->getKey() => 1]],
+        ])->assertRedirect(route('flights.booking-review', ['booking_id' => $bookingId]));
+
+        $this->assertDatabaseHas('booking_add_ons', [
+            'booking_passenger_id' => $passengerId,
+            'add_on_id' => $addon->getKey(),
+            'quantity' => 1,
+            'unit_price' => '12.50',
+            'total_price' => '12.50',
+        ]);
+        $this->assertSame('127.50', $bookingData['booking']->fresh()->total_amount);
+
+        $this->get(route('flights.booking-review', ['booking_id' => $bookingId]))
+            ->assertOk()->assertSee('Customer Test Meal')->assertSee('12.50')->assertSee('127.50');
+        $this->get(route('payment.select', ['booking_id' => $bookingId]))
+            ->assertOk()->assertSee('Customer Test Meal')->assertSee('12.50')->assertSee('127.50');
+        $this->post(route('payment.demo-confirmation'), ['terms' => '1', 'booking_id' => $bookingId])
+            ->assertRedirect(route('payment.confirmation', ['booking_id' => $bookingId]));
+        $this->get(route('payment.confirmation', ['booking_id' => $bookingId]))
+            ->assertOk()->assertSee('Customer Test Meal')->assertSee('127.50');
+    }
+
+    public function test_seat_selection_shows_database_seats_only_to_the_booking_owner(): void
+    {
+        $flight = $this->createBookableFlight(
+            'RGN',
+            'NPT',
+            'UB',
+            'UB101',
+            now()->addDay()->toDateString()
+        );
+        $user = User::factory()->create();
+        $bookingData = $this->createCustomerBooking($flight, $user);
+
+        $this->actingAs($user)
+            ->get(route('flights.seats', ['booking_id' => $bookingData['booking']->getKey()]))
             ->assertOk()
             ->assertSee('Select your seats')
             ->assertSee('Seat map')
-            ->assertSee('Seat 41A')
-            ->assertSee('Forward zone')
-            ->assertSee('NEXT: ADD-ONS')
-            ->assertSee(route('flights.add-ons'), false);
+            ->assertSee('1A')
+            ->assertSee('Economy')
+            ->assertSee('SAVE SEATS &amp; CONTINUE', false);
+
+        $anotherUser = User::factory()->create();
+        $this->actingAs($anotherUser)
+            ->get(route('flights.seats', ['booking_id' => $bookingData['booking']->getKey()]))
+            ->assertForbidden();
     }
 
-    public function test_add_ons_step_displays_baggage_options_and_booking_summary(): void
+    public function test_customer_seat_hold_persists_the_fare_upgrade_and_skip_releases_it(): void
     {
-        $this->get(route('flights.add-ons', [
-            'flight' => 'UB101',
-            'from' => 'RGN',
-            'to' => 'NPT',
-            'depart_date' => now()->addDay()->toDateString(),
-            'trip_type' => 'one_way',
-            'adults' => 1,
-            'children' => 0,
-            'infants' => 0,
-            'cabin' => 'Economy',
-        ]))
+        $flight = $this->createBookableFlight(
+            'RGN',
+            'NPT',
+            'UB',
+            'UB101',
+            now()->addDay()->toDateString()
+        );
+        $businessClass = $this->createMasterDataItem('seat-class', 'business', 'Business');
+        $businessSeat = AircraftSeat::create([
+            'aircraft_id' => $flight->aircraft_id,
+            'seat_class_id' => $businessClass->getKey(),
+            'seat_number' => '1C',
+            'row_number' => 1,
+            'seat_column' => 'C',
+            'is_active' => true,
+        ]);
+        $businessFlightSeat = FlightSeat::create([
+            'flight_id' => $flight->getKey(),
+            'aircraft_seat_id' => $businessSeat->getKey(),
+            'status_id' => $this->availableSeatStatus->getKey(),
+        ]);
+        $businessFare = Fare::create([
+            'flight_id' => $flight->getKey(),
+            'seat_class_id' => $businessClass->getKey(),
+            'currency_id' => $this->usdCurrency->getKey(),
+            'base_fare' => '140.00',
+            'tax_amount' => '15.00',
+            'service_fee' => '5.00',
+            'total_fare' => '160.00',
+            'is_active' => true,
+        ]);
+        $user = User::factory()->create();
+        $bookingData = $this->createCustomerBooking($flight, $user);
+        SeatHold::create([
+            'flight_seat_id' => $businessFlightSeat->getKey(),
+            'user_id' => User::factory()->create()->getKey(),
+            'expires_at' => now()->subMinute(),
+        ]);
+        $bookingId = $bookingData['booking']->getKey();
+        $passengerId = $bookingData['passenger']->getKey();
+        $legId = $bookingData['leg']->getKey();
+
+        $response = $this->actingAs($user)->post(route('flights.seats.store'), [
+            'booking_id' => $bookingId,
+            'selections' => [
+                $legId => [
+                    $passengerId => $businessFlightSeat->getKey(),
+                ],
+            ],
+        ]);
+
+        $response->assertRedirect(route('flights.add-ons', ['booking_id' => $bookingId]))
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('seat_holds', [
+            'flight_seat_id' => $businessFlightSeat->getKey(),
+            'user_id' => $user->getKey(),
+            'booking_passenger_id' => $passengerId,
+            'fare_id' => $businessFare->getKey(),
+            'currency_id' => $this->usdCurrency->getKey(),
+            'seat_price' => '45.00',
+        ]);
+        $this->assertSame('160.00', $bookingData['booking']->fresh()->total_amount);
+        $hold = SeatHold::query()
+            ->where('flight_seat_id', $businessFlightSeat->getKey())
+            ->firstOrFail();
+        $this->assertTrue($hold->expires_at->between(now()->addMinutes(14), now()->addMinutes(15)));
+
+        $this->post(route('flights.seats.store'), [
+            'booking_id' => $bookingId,
+            'skip_seats' => '1',
+        ])
+            ->assertRedirect(route('flights.add-ons', ['booking_id' => $bookingId]))
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseMissing('seat_holds', [
+            'flight_seat_id' => $businessFlightSeat->getKey(),
+        ]);
+        $this->assertSame('115.00', $bookingData['booking']->fresh()->total_amount);
+    }
+
+    public function test_customer_booking_seat_records_charge_only_the_fare_upgrade(): void
+    {
+        $flight = $this->createBookableFlight(
+            'RGN',
+            'NPT',
+            'UB',
+            'UB101',
+            now()->addDay()->toDateString()
+        );
+        $businessClass = $this->createMasterDataItem('seat-class', 'business', 'Business');
+        $businessSeat = AircraftSeat::create([
+            'aircraft_id' => $flight->aircraft_id,
+            'seat_class_id' => $businessClass->getKey(),
+            'seat_number' => '1C',
+            'row_number' => 1,
+            'seat_column' => 'C',
+            'is_active' => true,
+        ]);
+        $flightSeat = FlightSeat::create([
+            'flight_id' => $flight->getKey(),
+            'aircraft_seat_id' => $businessSeat->getKey(),
+            'status_id' => $this->availableSeatStatus->getKey(),
+        ]);
+        $fare = Fare::create([
+            'flight_id' => $flight->getKey(),
+            'seat_class_id' => $businessClass->getKey(),
+            'currency_id' => $this->usdCurrency->getKey(),
+            'base_fare' => '140.00',
+            'tax_amount' => '15.00',
+            'service_fee' => '5.00',
+            'total_fare' => '160.00',
+            'is_active' => true,
+        ]);
+        $this->createMasterDataItem('flight-seat-status', 'booked', 'Booked');
+        $user = User::factory()->create();
+        $bookingData = $this->createCustomerBooking($flight, $user);
+
+        /** @var BookingSeat $bookingSeat */
+        $bookingSeat = app(BookingSeats::class)->create([
+            'booking_passenger_id' => $bookingData['passenger']->getKey(),
+            'flight_seat_id' => $flightSeat->getKey(),
+            'fare_id' => $fare->getKey(),
+            'currency_id' => $this->usdCurrency->getKey(),
+            'base_fare' => '0.00',
+            'tax_amount' => '0.00',
+            'service_fee' => '0.00',
+            'seat_price' => '0.00',
+        ]);
+
+        $this->assertSame('45.00', $bookingSeat->fresh()->seat_price);
+        $this->assertSame('160.00', $bookingData['booking']->fresh()->total_amount);
+    }
+
+    public function test_customer_add_ons_page_requires_an_owned_booking_and_shows_database_add_ons(): void
+    {
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-ADDON', now()->addDays(2)->toDateString());
+        $user = User::factory()->create();
+        $bookingData = $this->createCustomerBooking($flight, $user);
+        $addon = $this->createCustomerAddOn($flight, 'Owned booking add-on');
+        $bookingId = (int) $bookingData['booking']->getKey();
+
+        $this->get(route('flights.add-ons', ['booking_id' => $bookingId]))
+            ->assertRedirect(route('login'));
+
+        $this->actingAs($user)
+            ->get(route('flights.add-ons', ['booking_id' => $bookingId]))
             ->assertOk()
             ->assertSee('Add-ons')
-            ->assertSee('Additional Baggage')
-            ->assertSee('View Travel Benefits')
-            ->assertSee('USD 37.50')
-            ->assertSee('VIEW OPTIONS')
-            ->assertSee('Cancel')
-            ->assertSee('Confirm')
-            ->assertSee('SKIP THIS STEP')
-            ->assertSee('Next: Booking Review')
-            ->assertDontSee('Your add-ons are ready')
-            ->assertSee('baggage[0]', false)
-            ->assertSee('No extra baggage');
+            ->assertSee('Owned booking add-on')
+            ->assertSee('20.00')
+            ->assertSee('selections['.$bookingData['passenger']->getKey().']['.$addon->getKey().']', false)
+            ->assertDontSee('15 kg')
+            ->assertDontSee('20 kg');
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('flights.add-ons', ['booking_id' => $bookingId]))
+            ->assertNotFound();
     }
 
-    public function test_baggage_is_selected_per_passenger_and_shown_in_the_payment_summary(): void
+    public function test_customer_add_on_selections_are_saved_per_passenger_and_included_in_payment(): void
     {
-        $bookingQuery = [
-            'flight' => 'UB101',
-            'from' => 'RGN',
-            'to' => 'NPT',
-            'depart_date' => now()->addDay()->toDateString(),
-            'trip_type' => 'one_way',
-            'adults' => 2,
-            'children' => 0,
-            'infants' => 0,
-            'cabin' => 'Economy',
-        ];
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-ADDON-PAX', now()->addDays(2)->toDateString());
+        $user = User::factory()->create();
+        $bookingData = $this->createCustomerBooking($flight, $user);
+        $booking = $bookingData['booking'];
+        $secondPassenger = BookingPassenger::create([
+            'booking_id' => $booking->getKey(), 'gender_id' => $this->femaleGender->getKey(),
+            'first_name' => 'Second', 'last_name' => 'Passenger', 'date_of_birth' => '1992-01-01',
+        ]);
+        $legFare = $bookingData['leg']->fares()->firstOrFail();
+        BookingLegFare::create([
+            'booking_leg_id' => $bookingData['leg']->getKey(), 'booking_passenger_id' => $secondPassenger->getKey(),
+            'fare_id' => $legFare->fare_id, 'currency_id' => $legFare->currency_id,
+            'base_fare' => $legFare->base_fare, 'tax_amount' => $legFare->tax_amount,
+            'service_fee' => $legFare->service_fee, 'total_fare' => $legFare->total_fare,
+        ]);
+        app(\App\Services\Bookings::class)->refreshTotalAmount($booking);
+        $addon = $this->createCustomerAddOn($flight, 'Passenger specific add-on');
+        $bookingId = (int) $booking->getKey();
 
-        $this->post(route('flights.add-ons.store', $bookingQuery), [
-            'baggage' => ['15kg', '20kg'],
-        ])
-            ->assertRedirect(route('flights.booking-review'))
-            ->assertSessionHas('flight_checkout.baggageSelections', ['15kg', '20kg'])
-            ->assertSessionHas('flight_checkout.baggageTotal', 87.5)
-            ->assertSessionHas('flight_checkout.total', 231.5);
+        $this->actingAs($user)->post(route('flights.add-ons.store'), [
+            'booking_id' => $bookingId,
+            'selections' => [
+                $bookingData['passenger']->getKey() => [$addon->getKey() => 1],
+                $secondPassenger->getKey() => [$addon->getKey() => 2],
+            ],
+        ])->assertRedirect(route('flights.booking-review', ['booking_id' => $bookingId]));
 
-        $this->get(route('flights.booking-review'))
-            ->assertOk()
-            ->assertSee('Review your booking')
-            ->assertSee('Booking Review')
-            ->assertSee('Itinerary')
-            ->assertSee('Passengers and flight-related add-ons')
-            ->assertSee('Cost breakdown by passenger')
-            ->assertSee('15 kg')
-            ->assertSee('20 kg')
-            ->assertSee('USD 231.50')
-            ->assertSee('CONTINUE TO PAYMENT');
+        $this->assertDatabaseHas('booking_add_ons', [
+            'booking_passenger_id' => $bookingData['passenger']->getKey(), 'add_on_id' => $addon->getKey(),
+            'quantity' => 1, 'unit_price' => '20.00', 'total_price' => '20.00',
+        ]);
+        $this->assertDatabaseHas('booking_add_ons', [
+            'booking_passenger_id' => $secondPassenger->getKey(), 'add_on_id' => $addon->getKey(),
+            'quantity' => 2, 'unit_price' => '20.00', 'total_price' => '40.00',
+        ]);
+        $this->assertSame('290.00', $booking->fresh()->total_amount);
 
-        $this->get(route('payment.select'))
-            ->assertOk()
-            ->assertSee('Booking summary')
-            ->assertSee('Confirmation')
-            ->assertSee('Credit / Debit card details')
-            ->assertSee('Billing address')
-            ->assertSee('Demo preview only')
-            ->assertSee('CONFIRM PAYMENT')
-            ->assertSee('15 kg')
-            ->assertSee('20 kg')
-            ->assertSee('USD 231.50');
-
-        $this->post(route('payment.demo-confirmation'), ['terms' => '1'])
-            ->assertRedirect(route('payment.confirmation'));
-
-        $this->get(route('payment.confirmation'))
-            ->assertOk()
-            ->assertSee('Demo booking confirmation')
-            ->assertSee('no payment was processed')
-            ->assertSee('UB101')
-            ->assertSee('Passenger 1')
-            ->assertSee('Download E-Ticket')
-            ->assertSee('USD 231.50');
-
-        $this->get(route('payment.demo-ticket'))
-            ->assertOk()
-            ->assertDownload()
-            ->assertHeader('content-type', 'application/pdf');
+        $this->get(route('flights.booking-review', ['booking_id' => $bookingId]))
+            ->assertOk()->assertSee('Passenger specific add-on')->assertSee('60.00')->assertSee('290.00');
+        $this->get(route('payment.select', ['booking_id' => $bookingId]))
+            ->assertOk()->assertSee('Passenger specific add-on')->assertSee('290.00');
     }
 
-    public function test_skipping_add_ons_clears_baggage_selection_and_keeps_base_fare(): void
+    public function test_skipping_add_ons_saves_an_empty_selection_and_keeps_the_flight_total(): void
     {
-        $this->post(route('flights.add-ons.store', [
-            'flight' => 'UB101',
-            'from' => 'RGN',
-            'to' => 'NPT',
-            'depart_date' => now()->addDay()->toDateString(),
-            'trip_type' => 'one_way',
-            'adults' => 1,
-            'children' => 0,
-            'infants' => 0,
-            'cabin' => 'Economy',
-        ]), [
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-ADDON-SKIP', now()->addDays(2)->toDateString());
+        $user = User::factory()->create();
+        $bookingData = $this->createCustomerBooking($flight, $user);
+        $addon = $this->createCustomerAddOn($flight, 'Skipped add-on');
+        $bookingId = (int) $bookingData['booking']->getKey();
+        $this->actingAs($user)->post(route('flights.add-ons.store'), [
+            'booking_id' => $bookingId,
             'skip_addons' => '1',
-            'baggage' => ['15kg'],
-        ])
-            ->assertRedirect(route('flights.booking-review'))
-            ->assertSessionHas('flight_checkout.baggageSelections', ['none'])
-            ->assertSessionHas('flight_checkout.baggageTotal', 0)
-            ->assertSessionHas('flight_checkout.total', 72);
+            'selections' => [$bookingData['passenger']->getKey() => [$addon->getKey() => 1]],
+        ])->assertRedirect(route('flights.booking-review', ['booking_id' => $bookingId]));
+
+        $this->assertDatabaseMissing('booking_add_ons', [
+            'booking_passenger_id' => $bookingData['passenger']->getKey(), 'add_on_id' => $addon->getKey(),
+        ]);
+        $this->assertSame('115.00', $bookingData['booking']->fresh()->total_amount);
     }
 
-    public function test_booking_review_requires_add_ons_to_be_completed(): void
+    public function test_booking_review_requires_an_authenticated_booking_owner_and_valid_booking_id(): void
     {
-        $this->get(route('flights.booking-review'))->assertNotFound();
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-REVIEW-OWNER', now()->addDays(2)->toDateString());
+        $user = User::factory()->create();
+        $bookingData = $this->createCustomerBooking($flight, $user);
+        $bookingId = (int) $bookingData['booking']->getKey();
+
+        $this->get(route('flights.booking-review', ['booking_id' => $bookingId]))->assertRedirect(route('login'));
+        $this->actingAs($user)->get(route('flights.booking-review', ['booking_id' => $bookingId]))->assertOk();
+        $this->get(route('flights.booking-review', ['booking_id' => 999999]))->assertNotFound();
     }
 
-    public function test_add_ons_rejects_an_unknown_baggage_option(): void
+    public function test_customer_cannot_save_an_add_on_that_is_not_in_database_for_the_booking(): void
     {
-        $this->post(route('flights.add-ons.store', [
-            'flight' => 'UB101',
-            'from' => 'RGN',
-            'to' => 'NPT',
-            'depart_date' => now()->addDay()->toDateString(),
-            'trip_type' => 'one_way',
-            'adults' => 1,
-            'children' => 0,
-            'infants' => 0,
-            'cabin' => 'Economy',
-        ]), [
-            'baggage' => ['unlisted-option'],
-        ])->assertSessionHasErrors('baggage.0');
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-ADDON-INVALID', now()->addDays(2)->toDateString());
+        $user = User::factory()->create();
+        $bookingData = $this->createCustomerBooking($flight, $user);
+        $this->actingAs($user)->post(route('flights.add-ons.store'), [
+            'booking_id' => $bookingData['booking']->getKey(),
+            'selections' => [$bookingData['passenger']->getKey() => [999999 => 1]],
+        ])->assertSessionHasErrors('addons');
+        $this->assertDatabaseCount('booking_add_ons', 0);
     }
 
-    public function test_add_ons_step_rejects_an_invalid_flight(): void
+    public function test_promotional_fare_add_on_rule_distinguishes_standard_and_promotional_bookings(): void
     {
-        $this->get(route('flights.add-ons', [
-            'flight' => 'UNKNOWN',
-            'from' => 'RGN',
-            'to' => 'NPT',
-            'depart_date' => now()->addDay()->toDateString(),
-            'trip_type' => 'one_way',
-            'adults' => 1,
-            'children' => 0,
-            'infants' => 0,
-            'cabin' => 'Economy',
-        ]))->assertNotFound();
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-PROMO-RULE', now()->addDays(2)->toDateString());
+        $addon = $this->createCustomerAddOn($flight, 'Promo-restricted add-on', false);
+        $standardUser = User::factory()->create();
+        $standardBooking = $this->createCustomerBooking($flight, $standardUser);
+        $this->actingAs($standardUser)
+            ->get(route('flights.add-ons', ['booking_id' => $standardBooking['booking']->getKey()]))
+            ->assertOk()->assertSee('Promo-restricted add-on');
+
+        $flight->fares()->update(['is_promotional' => true]);
+        $promoUser = User::factory()->create();
+        $promoBooking = $this->createCustomerBooking($flight, $promoUser);
+        $this->actingAs($promoUser)
+            ->get(route('flights.add-ons', ['booking_id' => $promoBooking['booking']->getKey()]))
+            ->assertOk()->assertDontSee('Promo-restricted add-on');
+        $this->post(route('flights.add-ons.store'), [
+            'booking_id' => $promoBooking['booking']->getKey(),
+            'selections' => [$promoBooking['passenger']->getKey() => [$addon->getKey() => 1]],
+        ])->assertSessionHasErrors('addons');
     }
 
-    public function test_first_class_seat_selection_shows_complimentary_suites(): void
+    public function test_add_on_can_be_enabled_for_promotional_fares_without_changing_standard_fare_access(): void
     {
-        $this->get(route('flights.seats', [
-            'flight' => 'UB101',
-            'from' => 'RGN',
-            'to' => 'NPT',
-            'depart_date' => date('Y-m-d'),
-            'trip_type' => 'one_way',
-            'adults' => 1,
-            'children' => 0,
-            'infants' => 0,
-            'cabin' => 'First Class',
-        ]))
-            ->assertOk()
-            ->assertSee('First Class cabin')
-            ->assertSee('Each suite is complimentary.')
-            ->assertSee('First Class suite 14A, complimentary')
-            ->assertSee('First Class suite with console on the left')
-            ->assertSee('Seat selection is optional.')
-            ->assertDontSee('Seat 41A');
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-PROMO-ALLOW', now()->addDays(2)->toDateString());
+        $addon = $this->createCustomerAddOn($flight, 'Promo-enabled add-on', true);
+        $standardUser = User::factory()->create();
+        $standardBooking = $this->createCustomerBooking($flight, $standardUser);
+        $this->actingAs($standardUser)
+            ->get(route('flights.add-ons', ['booking_id' => $standardBooking['booking']->getKey()]))
+            ->assertOk()->assertSee('Promo-enabled add-on');
+
+        $flight->fares()->update(['is_promotional' => true]);
+        $promoUser = User::factory()->create();
+        $promoBooking = $this->createCustomerBooking($flight, $promoUser);
+        $this->actingAs($promoUser)
+            ->get(route('flights.add-ons', ['booking_id' => $promoBooking['booking']->getKey()]))
+            ->assertOk()->assertSee('Promo-enabled add-on');
+    }
+
+    private function createCustomerAddOn(Flight $flight, string $name, bool $allowPromoFares = false): AddOn
+    {
+        $type = $this->createMasterDataItem('add-on-type', 'test-'.uniqid(), 'Test add-on');
+        $addon = AddOn::create([
+            'airline_id' => $flight->airline_id,
+            'add_on_type_id' => $type->getKey(),
+            'currency_id' => $this->usdCurrency->getKey(),
+            'status_id' => $this->activeStatus->getKey(),
+            'name' => $name,
+            'code' => 'TEST-'.strtoupper(uniqid()),
+            'description' => 'Database-backed test add-on.',
+            'price' => '20.00',
+            'is_active' => true,
+        ]);
+        $rule = AddOnRule::create([
+            'add_on_id' => $addon->getKey(),
+            'promo_fares' => $allowPromoFares,
+        ]);
+        $rule->cabins()->attach($this->economyClass->getKey());
+
+        return $addon;
+    }
+
+    private function createCustomerBooking(Flight $flight, User $user): array
+    {
+        $fare = Fare::query()
+            ->where('flight_id', $flight->getKey())
+            ->where('seat_class_id', $this->economyClass->getKey())
+            ->firstOrFail();
+        $booking = Booking::create([
+            'user_id' => $user->getKey(),
+            'flight_id' => $flight->getKey(),
+            'status_id' => MasterDataItem::query()->where('key', 'pending')->firstOrFail()->getKey(),
+            'currency_id' => $this->usdCurrency->getKey(),
+            'booking_reference' => 'BK-'.uniqid(),
+            'total_amount' => $fare->total_fare,
+        ]);
+        $leg = BookingLeg::create([
+            'booking_id' => $booking->getKey(),
+            'flight_id' => $flight->getKey(),
+            'direction' => 'outbound',
+            'sequence' => 1,
+        ]);
+        $passenger = BookingPassenger::create([
+            'booking_id' => $booking->getKey(),
+            'gender_id' => $this->maleGender->getKey(),
+            'first_name' => 'Seat',
+            'last_name' => 'Passenger',
+            'date_of_birth' => '1990-01-01',
+        ]);
+        BookingLegFare::create([
+            'booking_leg_id' => $leg->getKey(),
+            'booking_passenger_id' => $passenger->getKey(),
+            'fare_id' => $fare->getKey(),
+            'currency_id' => $fare->currency_id,
+            'base_fare' => $fare->base_fare,
+            'tax_amount' => $fare->tax_amount,
+            'service_fee' => $fare->service_fee,
+            'total_fare' => $fare->total_fare,
+        ]);
+
+        return compact('booking', 'leg', 'passenger');
     }
 
     private function createAirport(
@@ -435,28 +971,113 @@ class FlightSearchTest extends TestCase
     ): Airport
     {
         $district = $state ? District::create([
-            'state_id' => $state->id,
+            'state_id' => $state->getKey(),
             'source_id' => 'flight-search-'.$code,
             'name' => $name,
         ]) : null;
         $address = Address::forceCreate([
             'addressable_type' => Airport::class,
             'addressable_id' => 0,
-            'country_id' => $country->id,
-            'state_id' => $state?->id,
-            'district_id' => $district?->id,
+            'country_id' => $country->getKey(),
+            'state_id' => $state?->getKey(),
+            'district_id' => $district?->getKey(),
             'address_line_1' => 'Airport Road',
             'is_default' => false,
         ]);
         $airport = Airport::create([
-            'status_id' => $status->id,
-            'address_id' => $address->id,
+            'status_id' => $status->getKey(),
+            'address_id' => $address->getKey(),
             'airport_code' => $code,
             'name' => $name,
             'timezone' => 'Asia/Yangon',
         ]);
-        $address->forceFill(['addressable_id' => $airport->id])->save();
+        $address->forceFill(['addressable_id' => $airport->getKey()])->save();
 
         return $airport;
+    }
+
+    private function createMasterDataItem(string $categoryKey, string $key, string $value): MasterDataItem
+    {
+        $category = MasterDataCategory::query()->firstOrCreate(
+            ['key' => $categoryKey],
+            [
+                'name' => ucfirst(str_replace('-', ' ', $categoryKey)),
+                'is_active' => true,
+            ]
+        );
+
+        return MasterDataItem::create([
+            'master_data_category_id' => $category->getKey(),
+            'key' => $key,
+            'value' => $value,
+            'label' => $value,
+            'is_active' => true,
+        ]);
+    }
+
+    private function createBookableFlight(
+        string $from,
+        string $to,
+        string $airlineCode,
+        string $flightNumber,
+        string $departureDate,
+        int $availableSeats = 2
+    ): Flight {
+        $airline = Airline::query()->firstOrCreate(
+            ['airline_code' => $airlineCode],
+            [
+                'status_id' => $this->activeStatus->getKey(),
+                'name' => $airlineCode === 'UB' ? 'Myanmar National Airlines' : 'Air KBZ',
+            ]
+        );
+        $aircraft = Aircraft::create([
+            'airline_id' => $airline->getKey(),
+            'status_id' => $this->activeStatus->getKey(),
+            'aircraft_code' => str_replace(' ', '', $flightNumber).'-'.uniqid(),
+            'model' => 'Test Aircraft',
+        ]);
+        $departureAirport = Airport::query()->where('airport_code', $from)->firstOrFail();
+        $arrivalAirport = Airport::query()->where('airport_code', $to)->firstOrFail();
+        $departure = Carbon::parse($departureDate.' 08:00:00');
+        $flight = Flight::create([
+            'airline_id' => $airline->getKey(),
+            'aircraft_id' => $aircraft->getKey(),
+            'departure_airport_id' => $departureAirport->getKey(),
+            'arrival_airport_id' => $arrivalAirport->getKey(),
+            'status_id' => $this->scheduledFlightStatus->getKey(),
+            'flight_number' => $flightNumber,
+            'departure_datetime' => $departure,
+            'arrival_datetime' => $departure->copy()->addHour(),
+        ]);
+
+        for ($seatIndex = 0; $seatIndex < $availableSeats; $seatIndex++) {
+            $column = \chr(\ord('A') + $seatIndex);
+            $aircraftSeat = AircraftSeat::create([
+                'aircraft_id' => $aircraft->getKey(),
+                'seat_class_id' => $this->economyClass->getKey(),
+                'seat_number' => '1'.$column,
+                'row_number' => 1,
+                'seat_column' => $column,
+                'is_active' => true,
+            ]);
+            FlightSeat::create([
+                'flight_id' => $flight->getKey(),
+                'aircraft_seat_id' => $aircraftSeat->getKey(),
+                'status_id' => $this->availableSeatStatus->getKey(),
+            ]);
+        }
+
+        Fare::create([
+            'flight_id' => $flight->getKey(),
+            'seat_class_id' => $this->economyClass->getKey(),
+            'currency_id' => $this->usdCurrency->getKey(),
+            'base_fare' => '100.00',
+            'tax_amount' => '10.00',
+            'service_fee' => '5.00',
+            'total_fare' => '115.00',
+            'is_active' => true,
+        ]);
+
+        return $flight;
     }
 }

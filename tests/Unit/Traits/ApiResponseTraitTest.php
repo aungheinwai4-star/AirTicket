@@ -53,7 +53,7 @@ class ApiResponseTraitTest extends TestCase
         };
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_returns_json_response_for_api_request()
     {
         $this->dummy->setRequestPath('api/test');
@@ -65,7 +65,7 @@ class ApiResponseTraitTest extends TestCase
         $this->assertEquals(['data' => ['foo' => 'bar']], $response->getData(true));
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_returns_redirect_response_for_web_request()
     {
         $this->dummy->setRequestPath('web/test');
@@ -76,7 +76,7 @@ class ApiResponseTraitTest extends TestCase
         $this->assertEquals(route('home'), $response->getTargetUrl());
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function api_response_formats_model_correctly()
     {
         $user = User::factory()->create();
@@ -91,7 +91,7 @@ class ApiResponseTraitTest extends TestCase
         $this->assertEquals($user->id, $data['data']['id']);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function api_response_formats_collection_correctly()
     {
         $users = User::factory()->count(2)->create();
@@ -103,7 +103,7 @@ class ApiResponseTraitTest extends TestCase
         $this->assertCount(2, $data['data']);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function api_error_response_returns_json_with_error()
     {
         $response = $this->dummy->callApiErrorResponse('Something went wrong', 422);
@@ -113,7 +113,7 @@ class ApiResponseTraitTest extends TestCase
         $this->assertEquals(['error' => 'Something went wrong'], $response->getData(true));
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_detects_api_request_correctly()
     {
         $this->dummy->setRequestPath('api/test');

@@ -14,7 +14,10 @@ use Illuminate\Validation\ValidationException;
 
 class SeatHolds extends Common
 {
-    public function __construct(SeatHoldInterface $seatHolds)
+    public function __construct(
+        SeatHoldInterface $seatHolds,
+        private Bookings $bookings
+    )
     {
         parent::__construct($seatHolds);
     }
@@ -90,6 +93,15 @@ class SeatHolds extends Common
             $this->validateExpiry($data['expires_at']);
             $this->validateNoExistingHold($flightSeat);
 
+            $existingHold = $flightSeat->seatHold()->lockForUpdate()->first();
+
+            if ($existingHold !== null) {
+                return $this->repository->update(
+                    (int) $existingHold->getKey(),
+                    $this->withoutCustomerSelectionData($data)
+                );
+            }
+
             return parent::create($data);
         });
     }
@@ -98,12 +110,42 @@ class SeatHolds extends Common
     {
         return DB::transaction(function () use ($id, $data): Model {
             /** @var SeatHold $current */
-            $current = $this->repository->query()->lockForUpdate()->findOrFail($id);
+            $current = $this->repository->query()
+                ->with('bookingPassenger.booking')
+                ->lockForUpdate()
+                ->findOrFail($id);
+            $booking = $current->bookingPassenger?->booking;
             $flightSeat = $this->availableFlightSeat((int) $data['flight_seat_id']);
             $this->validateExpiry($data['expires_at']);
             $this->validateNoExistingHold($flightSeat, $current);
 
-            return parent::update($id, $data);
+            $existingHold = $flightSeat->seatHold()->lockForUpdate()->first();
+
+            if (
+                $existingHold !== null
+                && (int) $existingHold->getKey() !== (int) $current->getKey()
+            ) {
+                $existingHold->delete();
+            }
+
+            if (
+                $current->booking_passenger_id !== null
+                && (
+                    (int) $current->flight_seat_id !== (int) $data['flight_seat_id']
+                    || (int) $current->user_id !== (int) $data['user_id']
+                )
+            ) {
+                $data = $this->withoutCustomerSelectionData($data);
+            }
+
+            /** @var SeatHold $updatedHold */
+            $updatedHold = parent::update($id, $data);
+
+            if ($booking !== null) {
+                $this->bookings->refreshTotalAmount($booking);
+            }
+
+            return $updatedHold;
         });
     }
 
@@ -124,7 +166,21 @@ class SeatHolds extends Common
 
     public function delete(int $id): bool
     {
-        return parent::delete($id);
+        return DB::transaction(function () use ($id): bool {
+            /** @var SeatHold $seatHold */
+            $seatHold = $this->repository->query()
+                ->with('bookingPassenger.booking')
+                ->lockForUpdate()
+                ->findOrFail($id);
+            $booking = $seatHold->bookingPassenger?->booking;
+            $deleted = parent::delete($id);
+
+            if ($deleted && $booking !== null) {
+                $this->bookings->refreshTotalAmount($booking);
+            }
+
+            return $deleted;
+        });
     }
 
     private function flightOptions()
@@ -152,7 +208,8 @@ class SeatHolds extends Common
                         ->whereHas('category', fn (Builder $categoryQuery) => $categoryQuery
                             ->where('key', 'flight-seat-status')))
                         ->whereDoesntHave('bookingSeats')
-                        ->whereDoesntHave('seatHold');
+                        ->whereDoesntHave('seatHold', fn (Builder $hold) => $hold
+                            ->where('expires_at', '>', now()));
                 });
 
                 if ($seatHold !== null) {
@@ -201,6 +258,7 @@ class SeatHolds extends Common
     private function validateNoExistingHold(FlightSeat $flightSeat, ?SeatHold $current = null): void
     {
         $hasAnotherHold = $flightSeat->seatHold()
+            ->where('expires_at', '>', now())
             ->when($current, fn ($query) => $query->where('id', '!=', $current->getKey()))
             ->exists();
 
@@ -209,6 +267,19 @@ class SeatHolds extends Common
                 'flight_seat_id' => 'The selected flight seat already has a hold. Remove the existing hold before reassigning it.',
             ]);
         }
+    }
+
+    private function withoutCustomerSelectionData(array $data): array
+    {
+        return array_merge($data, [
+            'booking_passenger_id' => null,
+            'fare_id' => null,
+            'currency_id' => null,
+            'base_fare' => null,
+            'tax_amount' => null,
+            'service_fee' => null,
+            'seat_price' => null,
+        ]);
     }
 
     private function validateExpiry(string $expiresAt): void

@@ -21,7 +21,7 @@
         <select id="seat-airline" name="airline" class="min-h-10 rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500">
             <option value="">All Airlines</option>
             @foreach ($airlines as $airline)
-                <option value="{{ $airline }}" @selected(($filters['airline'] ?? '') === $airline)>{{ $airline }}</option>
+                <option value="{{ $airline->id }}" @selected((string) ($filters['airline'] ?? '') === (string) $airline->id)>{{ $airline->name }}</option>
             @endforeach
         </select>
         <label class="sr-only" for="seat-aircraft-type">Filter by aircraft</label>

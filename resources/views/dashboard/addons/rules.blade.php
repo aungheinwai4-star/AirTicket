@@ -25,7 +25,7 @@
                     </a>
                 </div>
                 <dl class="mt-4 space-y-3 border-t border-slate-100 pt-4 text-sm">
-                    <div><dt class="text-xs text-slate-500">Available for cabins</dt><dd class="mt-1 font-medium text-slate-700">{{ implode(', ', $rules['cabins']) }}</dd></div>
+                    <div><dt class="text-xs text-slate-500">Available for cabins</dt><dd class="mt-1 font-medium text-slate-700">{{ implode(', ', $rules['cabin_labels']) }}</dd></div>
                     <div class="flex items-center justify-between gap-3">
                         <dt class="text-slate-600">Available on promotional fares</dt>
                         <dd class="font-semibold {{ $rules['promo_fares'] ? 'text-emerald-700' : 'text-slate-500' }}">{{ $rules['promo_fares'] ? 'Yes' : 'No' }}</dd>

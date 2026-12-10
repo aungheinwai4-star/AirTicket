@@ -9,6 +9,7 @@ use App\Models\FlightSeat;
 use App\Models\MasterDataItem;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class FlightSeats extends Common
@@ -96,10 +97,24 @@ class FlightSeats extends Common
 
     public function update(int $id, array $data): Model
     {
-        $flightSeat = $this->repository->findById($id);
-        $this->validateReferences($data, $flightSeat);
+        return DB::transaction(function () use ($id, $data): Model {
+            /** @var FlightSeat $flightSeat */
+            $flightSeat = $this->repository->query()->lockForUpdate()->findOrFail($id);
+            $this->validateReferences($data, $flightSeat);
+            $existingHold = $flightSeat->seatHold()->lockForUpdate()->first();
+            $assignmentChanged = false;
 
-        return parent::update($id, $data);
+            foreach (['flight_id', 'aircraft_seat_id', 'status_id'] as $field) {
+                $assignmentChanged = $assignmentChanged
+                    || (int) $data[$field] !== (int) $flightSeat->{$field};
+            }
+
+            if ($existingHold && ! $existingHold->expires_at->isFuture() && $assignmentChanged) {
+                $existingHold->delete();
+            }
+
+            return parent::update($id, $data);
+        });
     }
 
     public function findById(int $id): FlightSeat
@@ -122,15 +137,24 @@ class FlightSeats extends Common
 
     public function delete(int $id): bool
     {
-        $flightSeat = $this->repository->findById($id);
+        return DB::transaction(function () use ($id): bool {
+            /** @var FlightSeat $flightSeat */
+            $flightSeat = $this->repository->query()->lockForUpdate()->findOrFail($id);
+            $existingHold = $flightSeat->seatHold()->lockForUpdate()->first();
 
-        if ($flightSeat->bookingSeats()->exists() || $flightSeat->seatHold()->exists()) {
-            throw ValidationException::withMessages([
-                'flight_seat' => 'This flight seat has booking or hold records and cannot be deleted.',
-            ]);
-        }
+            if (
+                $flightSeat->bookingSeats()->exists()
+                || $existingHold && $existingHold->expires_at->isFuture()
+            ) {
+                throw ValidationException::withMessages([
+                    'flight_seat' => 'This flight seat has booking or active hold records and cannot be deleted.',
+                ]);
+            }
 
-        return parent::delete($id);
+            $existingHold?->delete();
+
+            return parent::delete($id);
+        });
     }
 
     private function flightOptions()
@@ -161,7 +185,7 @@ class FlightSeats extends Common
                 $query->where('is_active', true);
 
                 if ($flightSeat) {
-                    $query->orWhereKey($flightSeat->aircraft_seat_id);
+                    $query->orWhere('id', $flightSeat->aircraft_seat_id);
                 }
             })
             ->with([
@@ -188,7 +212,7 @@ class FlightSeats extends Common
                 }
 
                 if ($selectedId !== null) {
-                    $query->orWhereKey($selectedId);
+                    $query->orWhere('id', $selectedId);
                 }
             })
             ->orderBy('sort_order')
@@ -250,7 +274,10 @@ class FlightSeats extends Common
             ]);
         }
 
-        if ($current && ($current->bookingSeats()->exists() || $current->seatHold()->exists())) {
+        $hasActiveHold = $current
+            && $current->seatHold()->where('expires_at', '>', now())->exists();
+
+        if ($current && ($current->bookingSeats()->exists() || $hasActiveHold)) {
             foreach (['flight_id', 'aircraft_seat_id', 'status_id'] as $field) {
                 if ((int) $data[$field] !== (int) $current->{$field}) {
                     throw ValidationException::withMessages([

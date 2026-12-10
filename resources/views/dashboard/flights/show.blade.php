@@ -62,7 +62,6 @@
             <div class="flex flex-wrap gap-2">
                 <a href="{{ route('role.flights.edit', ['flight' => $flight['id']]) }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700"><x-icon name="pencil" class="h-4 w-4" /> Edit Flight</a>
                 <a href="{{ route('role.flights.status', ['flight' => $flight['id']]) }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50">Manage Status</a>
-                <a href="{{ route('role.flights.bookings', ['flight' => $flight['id']]) }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"><x-icon name="ticket" class="h-4 w-4" /> Booking Records</a>
             </div>
         </div>
     </div>

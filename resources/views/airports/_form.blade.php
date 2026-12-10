@@ -91,14 +91,14 @@
         <x-input-error :messages="$errors->get('location.state_id')" />
     </div>
     <div class="space-y-1.5">
-        <label for="location_district_id" class="field-label">District</label>
+        <label for="location_district_id" class="field-label">District / City</label>
         <select
             id="location_district_id"
             name="location[district_id]"
             class="input-control"
             @disabled(!$selectedStateId)
         >
-            <option value="">Select district</option>
+            <option value="">Select district / city</option>
             @foreach ($districts as $district)
                 <option value="{{ $district->id }}"
                     @selected((string) old('location.district_id', $currentAddress?->district_id) === (string) $district->id)>
@@ -222,7 +222,7 @@
         country.addEventListener('change', () => {
             const request = ++stateRequest;
             ++districtRequest;
-            resetSelect(district, 'Select district');
+            resetSelect(district, 'Select district / city');
 
             if (!country.value) {
                 resetSelect(state, 'Select state / region');
@@ -248,7 +248,7 @@
             loadOptions(
                 district,
                 districtsUrl.replace('__STATE__', encodeURIComponent(state.value)),
-                'Select district',
+                'Select district / city',
                 () => request === districtRequest
             );
         });

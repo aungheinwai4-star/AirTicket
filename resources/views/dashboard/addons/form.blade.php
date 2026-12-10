@@ -33,39 +33,45 @@
             <label class="text-sm font-semibold text-slate-700">Add-on Name <span class="text-rose-600">*</span>
                 <input name="name" value="{{ old('name', $addon['name'] ?? '') }}" required maxlength="120" class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500" placeholder="e.g. Extra Baggage (23kg)">
             </label>
-            <label class="text-sm font-semibold text-slate-700">Price (USD) <span class="text-rose-600">*</span>
+            <label class="text-sm font-semibold text-slate-700">Code <span class="text-rose-600">*</span>
+                <input name="code" value="{{ old('code', $addon['code'] ?? '') }}" required maxlength="50" class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal uppercase focus:border-blue-500 focus:ring-blue-500" placeholder="e.g. EXTRA-BAGGAGE">
+            </label>
+            <label class="text-sm font-semibold text-slate-700">Price <span class="text-rose-600">*</span>
                 <input type="number" name="price" value="{{ old('price', $addon['price'] ?? '') }}" required min="0" max="999999" step="0.01" class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500" placeholder="0.00">
             </label>
             <label class="text-sm font-semibold text-slate-700">Type <span class="text-rose-600">*</span>
-                <select name="type" required class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500">
+                <select name="add_on_type_id" required class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500">
                     <option value="">Select type</option>
                     @foreach ($types as $type)
-                        <option value="{{ $type }}" @selected(old('type', $addon['type'] ?? '') === $type)>{{ $type }}</option>
+                        <option value="{{ $type->id }}" @selected((string) old('add_on_type_id', $addon['type_id'] ?? '') === (string) $type->id)>{{ $type->label ?: $type->value }}</option>
                     @endforeach
                 </select>
             </label>
             <label class="text-sm font-semibold text-slate-700">Status <span class="text-rose-600">*</span>
-                <select name="status" required class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500">
-                    @foreach (['Active', 'Inactive'] as $status)
-                        <option value="{{ $status }}" @selected(old('status', $addon['status'] ?? 'Active') === $status)>{{ $status }}</option>
+                <select name="status_id" required class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500">
+                    @foreach ($statuses as $status)
+                        <option value="{{ $status->id }}" @selected((string) old('status_id', $addon['status_id'] ?? '') === (string) $status->id)>{{ $status->label ?: $status->value }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <label class="text-sm font-semibold text-slate-700">Currency <span class="text-rose-600">*</span>
+                <select name="currency_id" required class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500">
+                    @foreach ($currencies as $currency)
+                        <option value="{{ $currency->id }}" @selected((string) old('currency_id', $addon['currency_id'] ?? '') === (string) $currency->id)>{{ $currency->value }} — {{ $currency->label }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <label class="text-sm font-semibold text-slate-700">Airline
+                <select name="airline_id" class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500">
+                    <option value="">All airlines</option>
+                    @foreach ($airlines as $airline)
+                        <option value="{{ $airline->id }}" @selected((string) old('airline_id', $addon['airline_id'] ?? '') === (string) $airline->id)>{{ $airline->name }} ({{ $airline->airline_code }})</option>
                     @endforeach
                 </select>
             </label>
             <label class="text-sm font-semibold text-slate-700 sm:col-span-2">Description
-                <textarea name="description" rows="2" maxlength="500" class="mt-1.5 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500" placeholder="Describe this service">{{ old('description', $addon['description'] ?? '') }}</textarea>
+                <textarea name="description" rows="2" maxlength="2000" class="mt-1.5 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500" placeholder="Describe this service">{{ old('description', $addon['description'] ?? '') }}</textarea>
             </label>
-            <fieldset class="sm:col-span-2">
-                <legend class="text-sm font-semibold text-slate-700">Applicable Airlines <span class="text-rose-600">*</span></legend>
-                <div class="mt-2 grid gap-2 sm:grid-cols-2">
-                    @php($selectedAirlines = old('airlines', $addon['airlines'] ?? []))
-                    @foreach ($airlines as $airline)
-                        <label class="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700">
-                            <input type="checkbox" name="airlines[]" value="{{ $airline }}" @checked(in_array($airline, $selectedAirlines, true)) class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
-                            {{ $airline }}
-                        </label>
-                    @endforeach
-                </div>
-            </fieldset>
             <div class="flex flex-wrap justify-end gap-3 sm:col-span-2">
                 <a href="{{ $editing ? route('role.addons.show', ['addon' => $addon['id']]) : route('role.addons.index') }}" class="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-200 px-5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</a>
                 <button type="submit" class="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 text-sm font-semibold text-white hover:bg-blue-700">

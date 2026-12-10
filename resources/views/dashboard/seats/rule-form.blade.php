@@ -22,14 +22,14 @@
         <label class="text-sm font-semibold text-slate-700">Applicable Class <span class="text-rose-600">*</span>
             <select name="applicable_class" required class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500">
                 @foreach ($cabins as $cabin)
-                    <option value="{{ $cabin }}" @selected(old('applicable_class', $rule['applicable_class'] ?? 'Economy') === $cabin)>{{ $cabin }}</option>
+                    <option value="{{ $cabin->id }}" @selected((string) old('seat_class_id', $rule['seat_class_id'] ?? ($cabins->first()?->id ?? '')) === (string) $cabin->id)>{{ $cabin->label ?: $cabin->value }}</option>
                 @endforeach
             </select>
         </label>
         <label class="text-sm font-semibold text-slate-700">Rule Type <span class="text-rose-600">*</span>
-            <select name="buy_type" required class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500">
+            <select name="action" required class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500">
                 @foreach ($ruleTypes as $ruleType)
-                    <option value="{{ $ruleType }}" @selected(old('buy_type', $rule['buy_type'] ?? 'Allow') === $ruleType)>{{ $ruleType }}</option>
+                    <option value="{{ $ruleType }}" @selected(old('action', $rule['action'] ?? 'Allow') === $ruleType)>{{ $ruleType }}</option>
                 @endforeach
             </select>
         </label>

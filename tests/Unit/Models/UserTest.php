@@ -14,7 +14,7 @@ class UserTest extends TestCase
 {
     use RefreshDatabase;
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_can_create_a_user_using_factory()
     {
         $user = User::factory()->create();
@@ -25,7 +25,7 @@ class UserTest extends TestCase
         ]);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_can_assign_and_check_roles()
     {
         $user = User::factory()->create();
@@ -37,7 +37,7 @@ class UserTest extends TestCase
         $this->assertFalse($user->hasRole('content-reader'));
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_returns_full_name_accessor()
     {
         $user = User::factory()->create([
@@ -49,7 +49,7 @@ class UserTest extends TestCase
         $this->assertEquals('John K Doe', $user->name);
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_can_return_profile_image_url()
     {
         Storage::fake('public');
@@ -68,7 +68,7 @@ class UserTest extends TestCase
         );
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_can_check_permissions_through_roles()
     {
         $user = User::factory()->create();
@@ -85,7 +85,7 @@ class UserTest extends TestCase
         $this->assertTrue($user->can('content.write'));
     }
 
-    /** @test */
+    #[\PHPUnit\Framework\Attributes\Test]
     public function it_has_no_roles_when_none_are_assigned()
     {
         $user = User::factory()->create();

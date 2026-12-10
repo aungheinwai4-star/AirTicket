@@ -83,10 +83,16 @@ class MasterDataCategorySeeder extends Seeder
                 'sort_order' => 12,
             ],
             [
+                'key' => 'passenger-title',
+                'name' => 'Passenger Title',
+                'description' => 'Titles that may appear on passenger travel documents.',
+                'sort_order' => 13,
+            ],
+            [
                 'key' => 'add-on-type',
                 'name' => 'Add-on Type',
                 'description' => 'Optional airline services such as meals and extra baggage.',
-                'sort_order' => 13,
+                'sort_order' => 14,
             ],
         ];
 

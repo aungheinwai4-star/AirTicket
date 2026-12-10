@@ -2,187 +2,176 @@
 
 namespace App\Http\Controllers\Web;
 
+use App\Http\Controllers\Controller;
+use App\Models\Booking;
+use App\Services\Bookings;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
 
-class BookingManagementController
+class BookingManagementController extends Controller
 {
-    private const SESSION_KEY = 'admin_demo_bookings';
-    private const HISTORY_KEY = 'admin_demo_booking_history';
-    private const STATUSES = ['Confirmed', 'Pending', 'Cancelled', 'Refunded'];
+    private const HISTORY_KEY = 'admin_booking_history';
 
-    public function index(Request $request): View
+    public function __construct(private Bookings $bookings)
     {
-        return $this->bookingList($request, false);
+        parent::__construct($this->bookings);
+    }
+
+    public function index(): View
+    {
+        return $this->bookingList(false);
     }
 
     public function search(Request $request): View
     {
-        return $this->bookingList($request, true);
+        return $this->bookingList(true);
     }
 
-    public function show(Request $request): View
+    public function createPage(): View
     {
-        return view('dashboard.bookings.show', [
-            'booking' => $this->findBooking($request, (string) $request->route('booking')),
-        ]);
+        $model = $this->bookings->getModelInstance();
+        $this->authorize('create', $model::class);
+
+        return view($this->getBladePath(), $this->bookings->getFormData());
+    }
+
+    public function editPage($id = null): View
+    {
+        $id = request()->route('id') ?? $id;
+        abort_if($id === null, 404);
+
+        $booking = $this->bookings->findById((int) $id);
+        $this->authorize('update', $booking);
+
+        return view($this->getBladePath(), array_merge(
+            ['data' => $booking],
+            $this->bookings->getFormData($booking)
+        ));
+    }
+
+    public function show($booking): View
+    {
+        $model = $this->bookings->findForAdmin((string) request()->route('booking'));
+        $this->authorize('view', $model);
+
+        return view('dashboard.bookings.show', ['booking' => $this->bookings->adminRecord($model)]);
     }
 
     public function status(Request $request): View
     {
+        $model = $this->bookings->findForAdmin((string) $request->route('booking'));
+        $this->authorize('update', $model);
+        $formData = $this->bookings->getFormData($model);
+
         return view('dashboard.bookings.status', [
-            'booking' => $this->findBooking($request, (string) $request->route('booking')),
-            'statuses' => self::STATUSES,
+            'booking' => $this->bookings->adminRecord($model),
+            'statuses' => $formData['statuses']->map(fn ($item) => $item->label ?: $item->value)->all(),
         ]);
     }
 
     public function updateStatus(Request $request): RedirectResponse
     {
         $reference = (string) $request->route('booking');
-        $booking = $this->findBooking($request, $reference);
+        $booking = $this->bookings->findForAdmin($reference);
+        $this->authorize('update', $booking);
+        $statuses = $this->bookings->getFormData($booking)['statuses']
+            ->map(fn ($item) => $item->label ?: $item->value)->all();
         $validated = $request->validate([
-            'status' => ['required', Rule::in(self::STATUSES)],
+            'status' => ['required', Rule::in($statuses)],
             'reason' => ['nullable', 'string', 'max:500'],
         ]);
-        $bookings = $this->bookings($request);
-        $previousStatus = $booking['status'];
-        $bookings[$reference]['status'] = $validated['status'];
-        $request->session()->put(self::SESSION_KEY, $bookings);
 
-        if ($previousStatus !== $validated['status']) {
+        $previousStatus = $booking->status?->label ?: $booking->status?->value ?: 'Unknown';
+        $updated = $this->bookings->updateStatusByReference($reference, $validated['status']);
+        $nextStatus = $updated->status?->label ?: $updated->status?->value ?: $validated['status'];
+
+        if ($previousStatus !== $nextStatus) {
             $history = $request->session()->get(self::HISTORY_KEY, []);
             $history[] = [
-                'reference' => $reference,
+                'reference' => $updated->pnr ?: $updated->booking_reference,
                 'action' => 'Status changed',
-                'details' => $previousStatus.' → '.$validated['status'].(($validated['reason'] ?? '') !== '' ? ': '.$validated['reason'] : ''),
+                'details' => $previousStatus.' → '.$nextStatus.(($validated['reason'] ?? '') !== '' ? ': '.$validated['reason'] : ''),
                 'date' => now()->toAtomString(),
             ];
             $request->session()->put(self::HISTORY_KEY, $history);
         }
 
-        return redirect()->route('role.bookings.show', ['booking' => $reference])
+        return redirect()->route('role.bookings.show', ['booking' => $updated->pnr ?: $updated->booking_reference])
             ->with('status', 'Booking status updated.');
     }
 
     public function history(Request $request): View
     {
-        $history = collect($request->session()->get(self::HISTORY_KEY, []))
-            ->sortByDesc('date')
-            ->values();
+        $history = collect($request->session()->get(self::HISTORY_KEY, []))->sortByDesc('date')->values();
 
         return view('dashboard.bookings.history', [
-            'bookings' => $this->bookings($request),
+            'bookings' => $this->records($this->bookings->allByRole()),
             'history' => $history,
         ]);
     }
 
     public function print(Request $request): View
     {
-        return view('dashboard.bookings.print', [
-            'booking' => $this->findBooking($request, (string) $request->route('booking')),
-        ]);
+        return view('dashboard.bookings.print', ['booking' => $this->findBooking($request)]);
     }
 
     public function download(Request $request): Response
     {
-        $booking = $this->findBooking($request, (string) $request->route('booking'));
+        $booking = $this->findBooking($request);
 
         return Pdf::loadView('dashboard.bookings.ticket', ['booking' => $booking])
             ->setPaper('a4')
             ->download('booking-'.$booking['reference'].'.pdf');
     }
 
-    private function bookingList(Request $request, bool $advanced): View
+    protected function getBladePath(?string $override = null): string
     {
-        $filters = Validator::make($request->query(), [
+        $view = parent::getBladePath($override);
+
+        return str_starts_with($view, 'role.')
+            ? substr($view, strlen('role.'))
+            : $view;
+    }
+
+    private function bookingList(bool $advanced): View
+    {
+        $this->authorize('viewAny', Booking::class);
+        $filters = Validator::make(request()->query(), [
             'search' => ['nullable', 'string', 'max:100'],
             'pnr' => ['nullable', 'string', 'max:100'],
             'passenger' => ['nullable', 'string', 'max:100'],
             'airline' => ['nullable', 'string', 'max:100'],
             'flight' => ['nullable', 'string', 'max:30'],
-            'status' => ['nullable', Rule::in(self::STATUSES)],
+            'status' => ['nullable', 'string', 'max:50'],
             'date' => ['nullable', 'date'],
         ])->validate();
 
-        $bookings = collect($this->bookings($request));
-        $search = trim((string) ($filters['search'] ?? ''));
-        if ($search !== '') {
-            $bookings = $bookings->filter(fn (array $booking): bool => str_contains(
-                mb_strtolower(implode(' ', [$booking['reference'], $booking['passenger'], $booking['airline'], $booking['flight']]), 'UTF-8'),
-                mb_strtolower($search, 'UTF-8')
-            ));
-        }
-
-        foreach (['pnr' => 'reference', 'passenger' => 'passenger', 'airline' => 'airline', 'flight' => 'flight'] as $filter => $field) {
-            $value = trim((string) ($filters[$filter] ?? ''));
-            if ($value !== '') {
-                $bookings = $bookings->filter(fn (array $booking): bool => str_contains(
-                    mb_strtolower($booking[$field], 'UTF-8'),
-                    mb_strtolower($value, 'UTF-8')
-                ));
-            }
-        }
-
-        if (($filters['status'] ?? '') !== '') {
-            $bookings = $bookings->where('status', $filters['status']);
-        }
-        if (($filters['date'] ?? '') !== '') {
-            $bookings = $bookings->where('date', $filters['date']);
-        }
-
         return view('dashboard.bookings.index', [
-            'bookings' => $bookings->values(),
+            'bookings' => $this->records($this->bookings->allByRole()),
             'filters' => $filters,
             'advanced' => $advanced,
+            'statuses' => $this->bookings->getStatusOptions(),
         ]);
     }
 
-    private function findBooking(Request $request, string $reference): array
+    private function findBooking(Request $request): array
     {
-        $booking = $this->bookings($request)[$reference] ?? null;
-        abort_if($booking === null, 404);
+        $model = $this->bookings->findForAdmin((string) $request->route('booking'));
+        $this->authorize('view', $model);
 
-        return $booking;
+        return $this->bookings->adminRecord($model);
     }
 
-    private function bookings(Request $request): array
+    private function records(LengthAwarePaginator $bookings): LengthAwarePaginator
     {
-        return $request->session()->get(self::SESSION_KEY, [
-            'SJ2026117001' => [
-                'reference' => 'SJ2026117001', 'passenger' => 'Aung Hein Wai', 'email' => 'aungheinwai@gmail.com',
-                'phone' => '+959 123 456 789', 'airline' => 'Singapore Airlines', 'flight' => 'SQ978',
-                'date' => '2026-11-17', 'status' => 'Confirmed', 'amount' => 620.00,
-                'payment' => 'Visa •••• 4242', 'route' => 'Yangon (RGN) → Singapore (SIN)', 'departure' => '10:30 AM',
-            ],
-            'SJ2026117002' => [
-                'reference' => 'SJ2026117002', 'passenger' => 'May Thazin', 'email' => 'may.thazin@example.com',
-                'phone' => '+959 421 555 018', 'airline' => 'Emirates', 'flight' => 'EK348',
-                'date' => '2026-11-17', 'status' => 'Pending', 'amount' => 840.00,
-                'payment' => 'PayPal', 'route' => 'Yangon (RGN) → Dubai (DXB)', 'departure' => '02:15 PM',
-            ],
-            'SJ2026117003' => [
-                'reference' => 'SJ2026117003', 'passenger' => 'Ko Zaw Min', 'email' => 'zawmin@example.com',
-                'phone' => '+959 777 123 456', 'airline' => 'Qatar Airways', 'flight' => 'QR721',
-                'date' => '2026-11-16', 'status' => 'Confirmed', 'amount' => 710.00,
-                'payment' => 'Mastercard •••• 8012', 'route' => 'Yangon (RGN) → Doha (DOH)', 'departure' => '08:45 PM',
-            ],
-            'SJ2026117004' => [
-                'reference' => 'SJ2026117004', 'passenger' => 'Thandar Htwe', 'email' => 'thandar@example.com',
-                'phone' => '+959 250 987 321', 'airline' => 'ANA', 'flight' => 'NH203',
-                'date' => '2026-11-16', 'status' => 'Cancelled', 'amount' => 590.00,
-                'payment' => 'Visa •••• 1138', 'route' => 'Yangon (RGN) → Tokyo (NRT)', 'departure' => '11:20 PM',
-            ],
-            'SJ2026117005' => [
-                'reference' => 'SJ2026117005', 'passenger' => 'Min Khant', 'email' => 'minkhant@example.com',
-                'phone' => '+959 421 777 902', 'airline' => 'British Airways', 'flight' => 'BA215',
-                'date' => '2026-11-15', 'status' => 'Confirmed', 'amount' => 920.00,
-                'payment' => 'Visa •••• 9876', 'route' => 'Yangon (RGN) → London (LHR)', 'departure' => '06:00 PM',
-            ],
-        ]);
+        return $bookings->setCollection(
+            $bookings->getCollection()->map(fn (Booking $booking) => $this->bookings->adminRecord($booking))
+        );
     }
 }

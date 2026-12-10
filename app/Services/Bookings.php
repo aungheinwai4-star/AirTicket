@@ -3,20 +3,27 @@
 namespace App\Services;
 
 use App\Contracts\BookingInterface;
+use App\Contracts\SeatHoldInterface;
 use App\Models\Booking;
 use App\Models\BookingAddOn;
+use App\Models\BookingLegFare;
 use App\Models\BookingSeat;
 use App\Models\Flight;
 use App\Models\MasterDataItem;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class Bookings extends Common
 {
-    public function __construct(BookingInterface $bookings)
-    {
+    public function __construct(
+        BookingInterface $bookings,
+        private BookingLegs $bookingLegs,
+        private BookingLegFares $bookingLegFares,
+        private SeatHoldInterface $seatHolds
+    ) {
         parent::__construct($bookings);
     }
 
@@ -31,6 +38,7 @@ class Bookings extends Common
         return DB::transaction(function () use ($data): Booking {
             /** @var Booking $booking */
             $booking = parent::create($data);
+            $this->bookingLegs->syncPrimaryFlight($booking);
 
             return $this->refreshTotalAmount($booking);
         });
@@ -41,6 +49,14 @@ class Bookings extends Common
         $this->validateReferences($data);
         /** @var Booking $existingBooking */
         $existingBooking = $this->repository->findById($id);
+        if (
+            (int) $existingBooking->flight_id !== (int) $data['flight_id']
+            && ($existingBooking->passengers()->exists() || $existingBooking->payments()->exists())
+        ) {
+            throw ValidationException::withMessages([
+                'flight_id' => 'The primary flight cannot be changed after passengers or payments have been added.',
+            ]);
+        }
         $isCancelled = $this->isCancelledStatus((int) $data['status_id']);
         $data['cancelled_at'] = $isCancelled
             ? ($existingBooking->cancelled_at ?? now())
@@ -49,6 +65,7 @@ class Bookings extends Common
         return DB::transaction(function () use ($id, $data): Booking {
             /** @var Booking $booking */
             $booking = parent::update($id, $data);
+            $this->bookingLegs->syncPrimaryFlight($booking);
 
             return $this->refreshTotalAmount($booking);
         });
@@ -68,16 +85,165 @@ class Bookings extends Common
         return parent::delete($id);
     }
 
+    public function allByRole(?string $role = null)
+    {
+        $query = $this->repository->query()->with([
+            'user:id,first_name,middle_name,last_name,email',
+            'flight:id,airline_id,departure_airport_id,arrival_airport_id,flight_number,departure_datetime',
+            'flight.airline:id,name,airline_code',
+            'flight.departureAirport:id,airport_code,name',
+            'flight.arrivalAirport:id,airport_code,name',
+            'status:id,key,value,label',
+            'currency:id,key,value,label',
+            'passengers:id,booking_id,first_name,last_name,email,phone',
+            'payments.paymentMethod:id,label,value',
+        ]);
+        $filters = request()->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'pnr' => ['nullable', 'string', 'max:100'],
+            'passenger' => ['nullable', 'string', 'max:100'],
+            'airline' => ['nullable', 'string', 'max:100'],
+            'flight' => ['nullable', 'string', 'max:30'],
+            'status' => ['nullable', 'string', 'max:50'],
+            'date' => ['nullable', 'date'],
+        ]);
+
+        if (! empty($filters['search'])) {
+            $search = trim($filters['search']);
+            $query->where(fn (Builder $q) => $q
+                ->where('booking_reference', 'like', "%{$search}%")
+                ->orWhere('pnr', 'like', "%{$search}%")
+                ->orWhereHas('user', fn (Builder $u) => $u
+                    ->where('first_name', 'like', "%{$search}%")
+                    ->orWhere('last_name', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%"))
+                ->orWhereHas('flight', fn (Builder $f) => $f
+                    ->where('flight_number', 'like', "%{$search}%")
+                    ->orWhereHas('airline', fn (Builder $a) => $a->where('name', 'like', "%{$search}%"))));
+        }
+
+        if (! empty($filters['pnr'])) {
+            $value = trim($filters['pnr']);
+            $query->where(fn (Builder $q) => $q
+                ->where('booking_reference', 'like', "%{$value}%")
+                ->orWhere('pnr', 'like', "%{$value}%"));
+        }
+        if (! empty($filters['passenger'])) {
+            $value = trim($filters['passenger']);
+            $query->where(fn (Builder $q) => $q->whereHas('user', fn (Builder $u) => $u
+                ->where('first_name', 'like', "%{$value}%")
+                ->orWhere('last_name', 'like', "%{$value}%"))
+                ->orWhereHas('passengers', fn (Builder $p) => $p
+                    ->where('first_name', 'like', "%{$value}%")
+                    ->orWhere('last_name', 'like', "%{$value}%")));
+        }
+        if (! empty($filters['airline'])) {
+            $value = trim($filters['airline']);
+            $query->whereHas('flight.airline', fn (Builder $q) => $q->where('name', 'like', "%{$value}%"));
+        }
+        if (! empty($filters['flight'])) {
+            $value = trim($filters['flight']);
+            $query->whereHas('flight', fn (Builder $q) => $q->where('flight_number', 'like', "%{$value}%"));
+        }
+        if (! empty($filters['status'])) {
+            $status = $filters['status'];
+            $query->whereHas('status', fn (Builder $q) => $q
+                ->where('value', $status)->orWhere('label', $status)->orWhere('key', $status));
+        }
+        if (! empty($filters['date'])) {
+            $query->whereDate('booked_at', $filters['date']);
+        }
+
+        return $query->orderByDesc('booked_at')->orderByDesc('id')->paginate(15)->withQueryString();
+    }
+
+    public function findForAdmin(string $reference): Booking
+    {
+        return $this->repository->findForAdmin($reference);
+    }
+
+    public function adminRecord(Booking $booking): array
+    {
+        $passenger = $booking->passengers->first();
+        $user = $booking->user;
+        $flight = $booking->flight;
+        $paymentMethods = $booking->payments
+            ->map(fn ($payment) => $payment->paymentMethod?->label ?: $payment->paymentMethod?->value)
+            ->filter()->unique()->implode(', ');
+        $passengers = $booking->passengers->map(fn ($passenger) => [
+            'name' => trim($passenger->first_name.' '.$passenger->last_name) ?: '—',
+            'email' => $passenger->email ?: '—',
+            'phone' => $passenger->phone ?: '—',
+            'seats' => $passenger->relationLoaded('bookingSeats')
+                ? $passenger->bookingSeats->map(fn ($bookingSeat) => [
+                'flight' => $bookingSeat->flightSeat?->flight?->flight_number ?: 'Flight',
+                'seat' => $bookingSeat->flightSeat?->aircraftSeat?->seat_number ?: '—',
+                ])->values()
+                : collect(),
+        ])->values();
+        if ($passengers->isEmpty()) {
+            $passengers = collect([[
+                'name' => $user?->name ?: '—',
+                'email' => $booking->contact_email ?: $user?->email ?: '—',
+                'phone' => trim(($booking->contact_phone_country_code ?? '').' '.($booking->contact_phone ?? '')) ?: '—',
+                'seats' => collect(),
+            ]]);
+        }
+
+        return [
+            'id' => $booking->getKey(),
+            'reference' => $booking->pnr ?: $booking->booking_reference,
+            'booking_reference' => $booking->booking_reference,
+            'passenger' => $passenger
+                ? trim($passenger->first_name.' '.$passenger->last_name)
+                : ($user?->name ?: '—'),
+            'passengers' => $passengers,
+            'email' => $booking->contact_email ?: $passenger?->email ?: $user?->email ?: '—',
+            'phone' => trim(($booking->contact_phone_country_code ?? '').' '.($booking->contact_phone ?? ''))
+                ?: ($passenger?->phone ?: '—'),
+            'airline' => $flight?->airline?->name ?: '—',
+            'flight' => $flight?->flight_number ?: '—',
+            'date' => optional($booking->booked_at)->toDateString() ?: $booking->created_at?->toDateString() ?: now()->toDateString(),
+            'flight_date' => optional($flight?->departure_datetime)->toDateString() ?: '—',
+            'status' => $booking->status?->label ?: $booking->status?->value ?: 'Unknown',
+            'status_id' => $booking->status_id,
+            'amount' => (float) $booking->total_amount,
+            'currency' => $booking->currency?->value ?: '',
+            'payment' => $paymentMethods ?: '—',
+            'route' => trim(($flight?->departureAirport?->name ?: $flight?->departureAirport?->airport_code ?: '—')
+                .' → '.($flight?->arrivalAirport?->name ?: $flight?->arrivalAirport?->airport_code ?: '—')),
+            'departure' => optional($flight?->departure_datetime)->format('h:i A') ?: '—',
+        ];
+    }
+
+    public function updateStatusByReference(string $reference, string $status): Booking
+    {
+        $booking = $this->findForAdmin($reference);
+        $statusItem = MasterDataItem::query()
+            ->whereHas('category', fn ($query) => $query->where('key', 'booking-status'))
+            ->where(fn ($query) => $query->where('key', $status)
+                ->orWhere('value', $status)->orWhere('label', $status))
+            ->firstOrFail();
+
+        $booking->status_id = $statusItem->getKey();
+        $booking->cancelled_at = $statusItem->key === 'cancelled'
+            ? ($booking->cancelled_at ?? now())
+            : null;
+        $booking->save();
+
+        return $booking->refresh();
+    }
+
     public function getFormData(?Booking $booking = null): array
     {
         $users = User::query()
             ->orderBy('email')
             ->get(['id', 'first_name', 'middle_name', 'last_name', 'email']);
         $flights = Flight::query()
-            ->with(['airline:id,name,airline_code'])
+            ->with(['airline:id,name,airline_code', 'departureAirport:id,airport_code', 'arrivalAirport:id,airport_code'])
             ->orderByDesc('departure_datetime')
             ->get(['id', 'airline_id', 'flight_number', 'departure_datetime']);
-        $statuses = $this->masterDataOptions('booking-status', $booking?->status_id);
+        $statuses = $this->getStatusOptions($booking?->status_id);
         $currencies = $this->masterDataOptions('currency', $booking?->currency_id);
 
         return compact('users', 'flights', 'statuses', 'currencies');
@@ -89,30 +255,53 @@ class Bookings extends Common
             ->whereHas('passenger', fn ($query) => $query->where('booking_id', $booking->getKey()));
         $addOns = BookingAddOn::query()
             ->whereHas('passenger', fn ($query) => $query->where('booking_id', $booking->getKey()));
+        $legFares = $this->bookingLegFares->forBooking((int) $booking->getKey());
+        $seatHolds = $this->seatHolds->forBooking((int) $booking->getKey(), true)
+            ->filter(fn ($hold): bool => $hold->seat_price !== null);
 
         if (
             (clone $seats)->where('currency_id', '!=', $booking->currency_id)->exists()
             || (clone $addOns)->where('currency_id', '!=', $booking->currency_id)->exists()
+            || $legFares->contains(fn (BookingLegFare $fare): bool =>
+                (int) $fare->currency_id !== (int) $booking->currency_id)
+            || $seatHolds->contains(fn ($hold): bool =>
+                (int) $hold->currency_id !== (int) $booking->currency_id)
         ) {
             throw ValidationException::withMessages([
-                'currency_id' => 'All seats and add-ons in a booking must use the booking currency.',
+                'currency_id' => 'All fares, seats, and add-ons in a booking must use the booking currency.',
             ]);
         }
 
-        $seatTotalCents = $this->amountInCents((clone $seats)->sum('seat_price'));
+        $seatTotalCents = $this->amountInCents((clone $seats)->sum('seat_price'))
+            + $seatHolds->sum(
+                fn ($hold): int => $this->amountInCents($hold->seat_price)
+            );
+        $fareTotalCents = $legFares->sum(
+            fn (BookingLegFare $fare): int => $this->amountInCents($fare->total_fare)
+        );
         $addOnTotalCents = $this->amountInCents((clone $addOns)->sum('total_price'));
-        $totalCents = $seatTotalCents + $addOnTotalCents;
+        $totalCents = $fareTotalCents + $seatTotalCents + $addOnTotalCents;
 
         return \sprintf('%d.%02d', intdiv($totalCents, 100), $totalCents % 100);
     }
 
-    private function refreshTotalAmount(Booking $booking): Booking
+    public function refreshTotalAmount(Booking $booking): Booking
     {
         $booking->forceFill([
             'total_amount' => $this->calculateTotalAmount($booking),
         ])->save();
 
         return $booking;
+    }
+
+    public function getIndexData(): array
+    {
+        return ['statuses' => $this->getStatusOptions()];
+    }
+
+    public function getStatusOptions(?int $selectedId = null)
+    {
+        return $this->masterDataOptions('booking-status', $selectedId);
     }
 
     private function masterDataOptions(string $categoryKey, ?int $selectedId)

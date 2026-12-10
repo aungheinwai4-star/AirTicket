@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Web;
 use App\Models\Payment;
 use App\Services\paypals;
 use App\Services\stripes;
+use App\Services\CustomerAddOnSelection;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Response;
@@ -15,57 +17,64 @@ use Barryvdh\DomPDF\Facade\Pdf;
 
 class PaymentController
 {
-    public function showPaymentForm(Request $request)
+    public function showPaymentForm(Request $request, CustomerAddOnSelection $customerAddOns): View
     {
+        $bookingId = (int) $request->query('booking_id', $request->session()->get('customer_booking_id', 0));
+        $user = $request->user();
+        $booking = $user instanceof User && $bookingId > 0
+            ? $customerAddOns->checkoutDataForCustomer($user, $bookingId)
+            : null;
+        if ($booking) $request->session()->put('customer_booking_id', $bookingId);
+
         return view('payment.select_gateway', [
-            'booking' => $request->session()->get('flight_checkout'),
+            'booking' => $booking,
         ]);
     }
 
-    public function confirmDemoBooking(Request $request): RedirectResponse
+    public function confirmDemoBooking(Request $request, CustomerAddOnSelection $customerAddOns): RedirectResponse
     {
-        $request->validate([
+        $data = $request->validate([
             'terms' => ['accepted'],
+            'booking_id' => ['required', 'integer', 'min:1'],
         ]);
-
-        $booking = $request->session()->get('flight_checkout');
-        if (!\is_array($booking)) {
-            return redirect()->route('payment.select')->withErrors([
-                'message' => 'No booking was found to confirm.',
-            ]);
-        }
+        $user = $request->user();
+        abort_unless($user instanceof User, 403);
+        $booking = $customerAddOns->checkoutDataForCustomer($user, (int) $data['booking_id']);
 
         $confirmation = $request->session()->get('flight_checkout_confirmation');
         if (
             !\is_array($confirmation)
-            || ($confirmation['bookingKey'] ?? null) !== ($booking['bookingKey'] ?? null)
+            || (int) ($confirmation['bookingKey'] ?? 0) !== $booking['id']
             || ($confirmation['total'] ?? null) !== ($booking['total'] ?? null)
         ) {
             $confirmation = [
-                'bookingKey' => $booking['bookingKey'] ?? null,
+                'bookingKey' => $booking['id'],
                 'total' => $booking['total'] ?? null,
                 'reference' => 'AN'.Str::upper(Str::random(8)),
                 'confirmedAt' => now()->toAtomString(),
             ];
             $request->session()->put('flight_checkout_confirmation', $confirmation);
         }
+        $request->session()->put('customer_booking_id', $booking['id']);
 
-        return redirect()->route('payment.confirmation');
+        return redirect()->route('payment.confirmation', ['booking_id' => $booking['id']]);
     }
 
-    public function showDemoConfirmation(Request $request): View|RedirectResponse
+    public function showDemoConfirmation(Request $request, CustomerAddOnSelection $customerAddOns): View|RedirectResponse
     {
-        $booking = $request->session()->get('flight_checkout');
         $confirmation = $request->session()->get('flight_checkout_confirmation');
+        $bookingId = (int) $request->query('booking_id', $confirmation['bookingKey'] ?? 0);
+        $user = $request->user();
 
         if (
-            !\is_array($booking)
+            ! $user instanceof User || $bookingId < 1
             || !\is_array($confirmation)
-            || ($confirmation['bookingKey'] ?? null) !== ($booking['bookingKey'] ?? null)
-            || ($confirmation['total'] ?? null) !== ($booking['total'] ?? null)
+            || (int) ($confirmation['bookingKey'] ?? 0) !== $bookingId
         ) {
             return redirect()->route('payment.select');
         }
+        $booking = $customerAddOns->checkoutDataForCustomer($user, $bookingId);
+        if ((float) ($confirmation['total'] ?? -1) !== $booking['total']) return redirect()->route('payment.select', ['booking_id' => $bookingId]);
 
         return view('payment.confirmation', [
             'booking' => $booking,
@@ -73,19 +82,21 @@ class PaymentController
         ]);
     }
 
-    public function downloadDemoETicket(Request $request): Response|RedirectResponse
+    public function downloadDemoETicket(Request $request, CustomerAddOnSelection $customerAddOns): Response|RedirectResponse
     {
-        $booking = $request->session()->get('flight_checkout');
         $confirmation = $request->session()->get('flight_checkout_confirmation');
+        $bookingId = (int) $request->query('booking_id', $confirmation['bookingKey'] ?? 0);
+        $user = $request->user();
 
         if (
-            !\is_array($booking)
+            ! $user instanceof User || $bookingId < 1
             || !\is_array($confirmation)
-            || ($confirmation['bookingKey'] ?? null) !== ($booking['bookingKey'] ?? null)
-            || ($confirmation['total'] ?? null) !== ($booking['total'] ?? null)
+            || (int) ($confirmation['bookingKey'] ?? 0) !== $bookingId
         ) {
             return redirect()->route('payment.select');
         }
+        $booking = $customerAddOns->checkoutDataForCustomer($user, $bookingId);
+        if ((float) ($confirmation['total'] ?? -1) !== $booking['total']) return redirect()->route('payment.select', ['booking_id' => $bookingId]);
 
         return Pdf::loadView('payment.eticket', [
             'booking' => $booking,
@@ -93,8 +104,13 @@ class PaymentController
         ])->setPaper('a4')->download('demo-e-ticket-'.$confirmation['reference'].'.pdf');
     }
 
-    public function processPayment(Request $request)
+    public function processPayment(Request $request, CustomerAddOnSelection $customerAddOns)
     {
+        $user = $request->user();
+        abort_unless($user instanceof User, 403);
+        $bookingId = (int) $request->input('booking_id', $request->session()->get('customer_booking_id', 0));
+        if ($bookingId < 1) return redirect()->route('payment.select')->withErrors(['message' => 'No booking was found to pay for.']);
+        $booking = $customerAddOns->checkoutDataForCustomer($user, $bookingId);
         $gateway = $request->input('gateway');
         $paymentDetails = [];
 
@@ -102,7 +118,7 @@ class PaymentController
             $paymentService = new paypals();
 
             // Charge via PayPal (example)
-            $amount = 100.00; // You can calculate this dynamically
+            $amount = $booking['total'];
             $paymentDetails = $paymentService->charge($amount, $paymentDetails);
 
             if (isset($paymentDetails['error'])) {
@@ -121,7 +137,7 @@ class PaymentController
                 'payment_method_id' => $request->input('payment_method_id'), // Replace with actual payment method ID
                 'return_url' => 'http://localhost:8000/payment-success'
             ];
-            $amount = 100.00; // You can calculate this dynamically
+            $amount = $booking['total'];
             // Charge via Stripe (example)
             $paymentDetails = $paymentService->charge($amount, $paymentDetails);
             if (isset($paymentDetails['error'])) {

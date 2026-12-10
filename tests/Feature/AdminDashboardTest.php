@@ -9,6 +9,7 @@ use App\Support\AdminDashboardAccess;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 class AdminDashboardTest extends TestCase
@@ -50,6 +51,33 @@ class AdminDashboardTest extends TestCase
             ->assertSee($user->email)
             ->assertDontSee('BK-1001')
             ->assertDontSee('AirAsia');
+    }
+
+    public function test_legacy_record_crud_remains_removed_in_the_admin_dashboard(): void
+    {
+        $permission = Permission::create(['name' => 'manage flights', 'guard_name' => 'web']);
+        $role = Role::create(['name' => 'booking-administrator', 'guard_name' => 'web']);
+        $role->givePermissionTo($permission);
+        $user = User::factory()->create(['email_verified_at' => now()]);
+        $user->assignRole($role);
+
+        $this->assertFalse(Route::has('role.booking-records.index'));
+        $this->assertFalse(Route::has('role.booking-passengers.index'));
+        $this->assertTrue(Route::has('role.booking-seats.index'));
+        $this->assertFalse(Route::has('role.payment-records.index'));
+        $this->assertFalse(Route::has('role.ticket-records.index'));
+
+        $this->actingAs($user)
+            ->get(route('role.dashboard', ['roleSlug' => 'booking-administrator']))
+            ->assertOk()
+            ->assertSee('Booking Management')
+            ->assertSee('Payment Management')
+            ->assertSee('E-Ticket Management')
+            ->assertDontSee('Booking Records')
+            ->assertDontSee('Booking Passengers')
+            ->assertDontSee('Booking Seats')
+            ->assertDontSee('Payment Records')
+            ->assertDontSee('Ticket Records');
     }
 
     public function test_dashboard_only_shows_statistics_allowed_by_the_users_permissions(): void

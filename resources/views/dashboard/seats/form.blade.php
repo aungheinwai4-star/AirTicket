@@ -19,17 +19,11 @@
         @csrf
         @if ($editing) @method('PUT') @endif
         <div class="grid gap-4 sm:grid-cols-2">
-            <label class="text-sm font-semibold text-slate-700">Airline <span class="text-rose-600">*</span>
-                <select name="airline" required class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500">
-                    @foreach ($airlines as $airline)
-                        <option value="{{ $airline }}" @selected(old('airline', $layout['airline'] ?? '') === $airline)>{{ $airline }}</option>
-                    @endforeach
-                </select>
-            </label>
-            <label class="text-sm font-semibold text-slate-700">Aircraft Type <span class="text-rose-600">*</span>
-                <select name="aircraft_type" required class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500">
-                    @foreach ($aircraftTypes as $type)
-                        <option value="{{ $type }}" @selected(old('aircraft_type', $layout['aircraft_type'] ?? '') === $type)>{{ $type }}</option>
+            <label class="text-sm font-semibold text-slate-700">Aircraft <span class="text-rose-600">*</span>
+                <select name="aircraft_id" required class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500">
+                    <option value="">Select aircraft</option>
+                    @foreach ($aircraft as $aircraftOption)
+                        <option value="{{ $aircraftOption->id }}" @selected((string) old('aircraft_id', $layout['aircraft_id'] ?? '') === (string) $aircraftOption->id)>{{ $aircraftOption->aircraft_code }} — {{ $aircraftOption->model }} ({{ $aircraftOption->airline?->name }})</option>
                     @endforeach
                 </select>
             </label>
@@ -49,11 +43,11 @@
             <fieldset class="sm:col-span-2">
                 <legend class="text-sm font-semibold text-slate-700">Cabin Classes <span class="text-rose-600">*</span></legend>
                 <div class="mt-2 flex flex-wrap gap-4">
-                    @php($selectedCabins = old('cabins', $layout['cabins'] ?? ['Economy']))
+                    @php($selectedCabins = array_map('strval', old('cabins', $layout['cabin_ids'] ?? ($cabins->isNotEmpty() ? [$cabins->first()->id] : []))))
                     @foreach ($cabins as $cabin)
                         <label class="flex items-center gap-2 text-sm text-slate-700">
-                            <input type="checkbox" name="cabins[]" value="{{ $cabin }}" @checked(in_array($cabin, $selectedCabins, true)) class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
-                            {{ $cabin }}
+                            <input type="checkbox" name="cabins[]" value="{{ $cabin->id }}" @checked(in_array((string) $cabin->id, $selectedCabins, true)) class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                            {{ $cabin->label ?: $cabin->value }}
                         </label>
                     @endforeach
                 </div>

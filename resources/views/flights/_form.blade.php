@@ -46,7 +46,7 @@
     </div>
 
     <div class="space-y-1.5">
-        <label for="status_id" class="field-label">Status</label>
+        <label for="status_id" class="field-label">Flight status</label>
         <select id="status_id" name="status_id" class="input-control">
             <option value="">Select status</option>
             @foreach ($statuses as $status)
@@ -111,3 +111,88 @@
         <x-input-error :messages="$errors->get('arrival_datetime')" />
     </div>
 </div>
+
+@unless ($flight)
+    <section
+        x-data="{ hasReturnFlight: @js((bool) old('has_return_flight', false)) }"
+        class="space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-5"
+    >
+        <label class="flex cursor-pointer items-start gap-3">
+            <input
+                type="checkbox"
+                name="has_return_flight"
+                id="has_return_flight"
+                value="1"
+                x-model="hasReturnFlight"
+                @checked(old('has_return_flight', false))
+                aria-controls="return-flight-fields"
+                class="mt-1 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+            >
+            <span>
+                <span class="block text-sm font-semibold text-slate-900">Add return flight</span>
+                <span class="mt-1 block text-sm text-slate-600">Create the reverse route as a second flight in the same submission.</span>
+            </span>
+        </label>
+
+        <div id="return-flight-fields" x-cloak x-show="hasReturnFlight" class="space-y-4 border-t border-slate-200 pt-4">
+            <div class="rounded-lg border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+                The return route will automatically reverse the departure and arrival airports above.
+            </div>
+
+            <div class="grid gap-5 sm:grid-cols-2">
+                <x-crud.field
+                    name="return_flight_number"
+                    label="Return flight number"
+                    :value="old('return_flight_number')"
+                    placeholder="AB124"
+                    maxlength="20"
+                    x-bind:required="hasReturnFlight"
+                />
+
+                <div class="space-y-1.5">
+                    <label for="return_aircraft_id" class="field-label">Return aircraft</label>
+                    <select id="return_aircraft_id" name="return_aircraft_id" class="input-control" x-bind:required="hasReturnFlight">
+                        <option value="">Select aircraft</option>
+                        @foreach ($aircraft as $aircraftRecord)
+                            <option value="{{ $aircraftRecord->id }}"
+                                @selected((string) old('return_aircraft_id') === (string) $aircraftRecord->id)>
+                                {{ $aircraftRecord->model }} — {{ $aircraftRecord->aircraft_code }}
+                            </option>
+                        @endforeach
+                    </select>
+                    <x-input-error :messages="$errors->get('return_aircraft_id')" />
+                </div>
+
+                <div class="space-y-1.5">
+                    <label for="return_status_id" class="field-label">Return flight status</label>
+                    <select id="return_status_id" name="return_status_id" class="input-control" x-bind:required="hasReturnFlight">
+                        <option value="">Select status</option>
+                        @foreach ($statuses as $status)
+                            <option value="{{ $status->id }}"
+                                @selected((string) old('return_status_id') === (string) $status->id)>
+                                {{ $status->label ?: $status->value }}
+                            </option>
+                        @endforeach
+                    </select>
+                    <x-input-error :messages="$errors->get('return_status_id')" />
+                </div>
+
+                <x-crud.field
+                    name="return_departure_datetime"
+                    label="Return departure date and time"
+                    type="datetime-local"
+                    :value="old('return_departure_datetime')"
+                    x-bind:required="hasReturnFlight"
+                />
+
+                <x-crud.field
+                    name="return_arrival_datetime"
+                    label="Return arrival date and time"
+                    type="datetime-local"
+                    :value="old('return_arrival_datetime')"
+                    x-bind:required="hasReturnFlight"
+                />
+            </div>
+        </div>
+    </section>
+@endunless

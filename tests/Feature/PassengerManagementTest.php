@@ -2,6 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Models\Address;
+use App\Models\Aircraft;
+use App\Models\Airline;
+use App\Models\Airport;
+use App\Models\Booking;
+use App\Models\BookingPassenger;
+use App\Models\Country;
+use App\Models\Flight;
+use App\Models\MasterDataCategory;
+use App\Models\MasterDataItem;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
@@ -12,133 +22,163 @@ class PassengerManagementTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_passenger_management_lists_searches_and_shows_passenger_history(): void
+    public function test_passenger_management_lists_searches_and_shows_database_booking_history(): void
     {
-        $this->actingAs($this->createPassengerManager())
-            ->get(route('role.passengers.index', ['roleSlug' => 'passenger-manager']))
-            ->assertOk()
-            ->assertSee('Customer List')
-            ->assertSee('Customer Management')
-            ->assertDontSee('Passenger Management')
-            ->assertSee('Aung Hein Wai')
-            ->assertSee('Add Customer');
+        $references = $this->createReferences();
+        $firstBooking = $this->createBooking($references, 'PAX-BOOK-1001');
+        $secondBooking = $this->createBooking($references, 'PAX-BOOK-1002');
+        $passenger = BookingPassenger::create($this->passengerPayload($firstBooking, $references['gender'], 'MAY100'));
+        BookingPassenger::create($this->passengerPayload($secondBooking, $references['gender'], 'MAY100'));
+        $role = ['roleSlug' => 'passenger-manager'];
 
-        $this->get(route('role.passengers.search', [
-            'roleSlug' => 'passenger-manager',
-            'email' => 'maythazin',
-            'nationality' => 'Myanmar',
-            'status' => 'Active',
-        ]))
+        $this->actingAs($this->createPassengerManager())
+            ->get(route('role.passengers.index', $role))
+            ->assertOk()
+            ->assertSee('Passenger List')
+            ->assertSee('May Thazin')
+            ->assertSee('PAX-BOOK-1001');
+
+        $this->get(route('role.passengers.search', $role + ['search' => 'MAY100']))
             ->assertOk()
             ->assertSee('May Thazin')
-            ->assertDontSee('Min Khant');
+            ->assertDontSee('Other Passenger');
 
-        $this->get(route('role.passengers.show', [
-            'roleSlug' => 'passenger-manager',
-            'passenger' => 'PAX1001',
-        ]))
+        $this->get(route('role.passengers.show', $role + ['id' => $passenger->id]))
             ->assertOk()
-            ->assertSee('Customer Details')
-            ->assertSee('aungheinwai@gmail.com');
+            ->assertSee('Passenger Details')
+            ->assertSee('MAY100')
+            ->assertSee('Manage Seat Assignments');
 
-        $this->get(route('role.passengers.history', [
-            'roleSlug' => 'passenger-manager',
-            'passenger' => 'PAX1001',
-        ]))
+        $this->get(route('role.passengers.history', $role + ['id' => $passenger->id]))
             ->assertOk()
-            ->assertSee('Customer Booking History')
-            ->assertSee('BK001234')
-            ->assertSee('SQ978');
-
-        $this->get(route('role.passengers.show', [
-            'roleSlug' => 'passenger-manager',
-            'passenger' => 'PAX1001',
-            'tab' => 'activity',
-        ]))
-            ->assertOk()
-            ->assertSee('Account Activity')
-            ->assertSee('Passenger account created');
+            ->assertSee('Passenger Booking History')
+            ->assertSee('PAX-BOOK-1001')
+            ->assertSee('PAX-BOOK-1002');
     }
 
-    public function test_customer_account_status_can_be_changed_from_its_own_screen(): void
+    public function test_passenger_records_can_be_created_updated_and_deleted_through_admin_crud(): void
     {
-        $this->actingAs($this->createPassengerManager())
-            ->get(route('role.passengers.status', [
-                'roleSlug' => 'passenger-manager',
-                'passenger' => 'PAX1001',
-            ]))
-            ->assertOk()
-            ->assertSee('Manage Customer Account Status')
-            ->assertSee('Active');
+        $references = $this->createReferences();
+        $booking = $this->createBooking($references, 'PAX-CRUD-1001');
+        $role = ['roleSlug' => 'passenger-manager'];
+        $this->actingAs($this->createPassengerManager());
 
-        $this->put(route('role.passengers.status.update', [
-            'roleSlug' => 'passenger-manager',
-            'passenger' => 'PAX1001',
-        ]), ['status' => 'Suspended'])
-            ->assertRedirect(route('role.passengers.status', [
-                'roleSlug' => 'passenger-manager',
-                'passenger' => 'PAX1001',
-            ]))
-            ->assertSessionHas('status', 'Customer account status updated.');
+        $this->get(route('role.passengers.create', $role))
+            ->assertOk()->assertSee('Add Passenger')->assertSee('PAX-CRUD-1001');
 
-        $this->get(route('role.passengers.show', [
-            'roleSlug' => 'passenger-manager',
-            'passenger' => 'PAX1001',
-        ]))
-            ->assertOk()
-            ->assertSee('Suspended');
+        $this->post(route('role.passengers.store', $role), $this->passengerPayload($booking, $references['gender'], 'CRUD100'))
+            ->assertRedirect(route('role.passengers.index', $role))
+            ->assertSessionHasNoErrors();
+
+        $passenger = BookingPassenger::query()->where('passport_number', 'CRUD100')->firstOrFail();
+        $this->assertDatabaseHas('booking_passengers', ['id' => $passenger->id, 'last_name' => 'Thazin']);
+
+        $this->get(route('role.passengers.edit', $role + ['id' => $passenger->id]))
+            ->assertOk()->assertSee('Edit Passenger Information');
+
+        $updated = $this->passengerPayload($booking, $references['gender'], 'CRUD100');
+        $updated['last_name'] = 'Updated';
+        $this->put(route('role.passengers.update', $role + ['id' => $passenger->id]), $updated)
+            ->assertRedirect(route('role.passengers.index', $role))
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('booking_passengers', ['id' => $passenger->id, 'last_name' => 'Updated']);
+
+        $this->delete(route('role.passengers.destroy', $role + ['id' => $passenger->id]))
+            ->assertRedirect(route('role.passengers.index', $role));
+        $this->assertDatabaseMissing('booking_passengers', ['id' => $passenger->id]);
     }
 
-    public function test_passenger_information_can_be_updated_and_new_passengers_added(): void
+    public function test_passenger_management_requires_the_existing_manage_flights_permission(): void
     {
-        $this->actingAs($this->createPassengerManager())
-            ->put(route('role.passengers.update', [
-                'roleSlug' => 'passenger-manager',
-                'passenger' => 'PAX1001',
-            ]), [
-                'name' => 'Aung Hein Wai Updated',
-                'email' => 'aung.updated@example.com',
-                'phone' => '+959 123 000 111',
-                'nationality' => 'Myanmar',
-                'status' => 'Active',
-                'date_of_birth' => '2000-01-01',
-                'address' => 'Yangon',
-            ])
-            ->assertRedirect(route('role.passengers.show', [
-                'roleSlug' => 'passenger-manager',
-                'passenger' => 'PAX1001',
-            ]));
+        $role = Role::create(['name' => 'passenger-reader', 'guard_name' => 'web']);
+        $user = User::factory()->create();
+        $user->assignRole($role);
 
-        $this->get(route('role.passengers.show', [
-            'roleSlug' => 'passenger-manager',
-            'passenger' => 'PAX1001',
-            'tab' => 'activity',
-        ]))
-            ->assertOk()
-            ->assertSee('Aung Hein Wai Updated')
-            ->assertSee('Passenger information updated');
+        $this->actingAs($user)
+            ->get(route('role.passengers.index', ['roleSlug' => 'passenger-reader']))
+            ->assertForbidden();
+    }
 
-        $this->post(route('role.passengers.store', ['roleSlug' => 'passenger-manager']), [
-            'name' => 'New Sample Passenger',
-            'email' => 'new.passenger@example.com',
-            'phone' => '+959 111 222 333',
-            'nationality' => 'Myanmar',
-            'status' => 'Active',
-            'date_of_birth' => '2001-02-03',
-            'address' => 'Mandalay',
-        ])
-            ->assertSessionHas('status', 'Passenger added successfully.')
-            ->assertRedirect();
+    private function passengerPayload(Booking $booking, MasterDataItem $gender, string $passport): array
+    {
+        return [
+            'booking_id' => $booking->id,
+            'gender_id' => $gender->id,
+            'title' => null,
+            'has_no_given_name' => false,
+            'passenger_type' => 'adult',
+            'first_name' => 'May',
+            'last_name' => 'Thazin',
+            'date_of_birth' => '1998-06-15',
+            'passport_number' => $passport,
+            'passport_issue_place' => 'Yangon',
+            'passport_expiry' => now()->addYears(5)->toDateString(),
+            'nationality' => 'MM',
+            'email' => 'may@example.com',
+            'phone' => '+959123456789',
+        ];
+    }
+
+    private function createReferences(): array
+    {
+        $bookingStatus = $this->masterItem('booking-status', 'confirmed', 'Confirmed');
+        $currency = $this->masterItem('currency', 'USD', 'US Dollar');
+        $generalStatus = $this->masterItem('status', 'active', 'Active');
+        $flightStatus = $this->masterItem('flight-status', 'scheduled', 'Scheduled');
+        $gender = $this->masterItem('gender', 'female', 'Female');
+        $airline = Airline::create(['status_id' => $generalStatus->id, 'name' => 'Test Airways', 'airline_code' => 'TST']);
+        $aircraft = Aircraft::create(['airline_id' => $airline->id, 'status_id' => $generalStatus->id, 'aircraft_code' => 'TST-001', 'model' => 'Test Aircraft']);
+        $country = Country::create(['iso2' => 'MM', 'iso3' => 'MMR', 'name' => 'Myanmar']);
+        $departure = $this->airport('RGN', 'Yangon Airport', $generalStatus, $country);
+        $arrival = $this->airport('NYT', 'Naypyidaw Airport', $generalStatus, $country);
+        $flight = Flight::create([
+            'airline_id' => $airline->id, 'aircraft_id' => $aircraft->id,
+            'departure_airport_id' => $departure->id, 'arrival_airport_id' => $arrival->id,
+            'status_id' => $flightStatus->id, 'flight_number' => 'TST100',
+            'departure_datetime' => '2027-01-10 10:00:00', 'arrival_datetime' => '2027-01-10 12:00:00',
+        ]);
+
+        return compact('bookingStatus', 'currency', 'flight', 'gender');
+    }
+
+    private function createBooking(array $references, string $reference): Booking
+    {
+        $user = User::factory()->create();
+        return Booking::create([
+            'user_id' => $user->id, 'flight_id' => $references['flight']->id,
+            'status_id' => $references['bookingStatus']->id, 'currency_id' => $references['currency']->id,
+            'booking_reference' => $reference, 'contact_email' => 'may@example.com', 'booked_at' => now(),
+        ]);
+    }
+
+    private function masterItem(string $categoryKey, string $key, string $label): MasterDataItem
+    {
+        $category = MasterDataCategory::firstOrCreate(['key' => $categoryKey], ['name' => ucfirst($categoryKey), 'is_active' => true]);
+        return MasterDataItem::create([
+            'master_data_category_id' => $category->id, 'key' => $key, 'value' => $label,
+            'label' => $label, 'sort_order' => 1, 'is_active' => true,
+        ]);
+    }
+
+    private function airport(string $code, string $name, MasterDataItem $status, Country $country): Airport
+    {
+        $address = Address::forceCreate([
+            'addressable_type' => Airport::class, 'addressable_id' => 0,
+            'country_id' => $country->id, 'address_line_1' => 'Airport Road', 'is_default' => false,
+        ]);
+        return Airport::create([
+            'status_id' => $status->id, 'address_id' => $address->id,
+            'airport_code' => $code, 'name' => $name, 'timezone' => 'Asia/Yangon',
+        ]);
     }
 
     private function createPassengerManager(): User
     {
-        $permission = Permission::create(['name' => 'manage flights', 'guard_name' => 'web']);
+        $permission = Permission::firstOrCreate(['name' => 'manage flights', 'guard_name' => 'web']);
         $role = Role::create(['name' => 'passenger-manager', 'guard_name' => 'web']);
         $role->givePermissionTo($permission);
         $user = User::factory()->create();
         $user->assignRole($role);
-
         return $user;
     }
 }

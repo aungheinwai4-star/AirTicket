@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Services\Flights;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 
 class FlightController extends Controller
 {
@@ -33,6 +35,17 @@ class FlightController extends Controller
             ['data' => $flight],
             $this->flights->getFormData($flight)
         ));
+    }
+
+    public function store(Request $request)
+    {
+        $response = parent::store($request);
+
+        if ($request->boolean('has_return_flight') && $response instanceof RedirectResponse) {
+            return $response->with('success', 'Round-trip flights created successfully.');
+        }
+
+        return $response;
     }
 
     protected function getBladePath(?string $override = null): string

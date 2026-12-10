@@ -75,7 +75,7 @@ class AircraftSeats extends Common
                     ->whereHas('category', fn ($category) => $category->where('key', 'status')));
 
                 if ($aircraftSeat) {
-                    $query->orWhereKey($aircraftSeat->aircraft_id);
+                    $query->orWhere('id', $aircraftSeat->aircraft_id);
                 }
             })
             ->with('airline:id,name,airline_code')
@@ -134,7 +134,7 @@ class AircraftSeats extends Common
                 $query->where('is_active', true);
 
                 if ($selectedId !== null) {
-                    $query->orWhereKey($selectedId);
+                    $query->orWhere('id', $selectedId);
                 }
             })
             ->orderBy('sort_order')

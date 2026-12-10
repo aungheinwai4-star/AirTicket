@@ -2,4 +2,11 @@
 
 namespace App\Contracts;
 
-interface BookingInterface extends BaseInterface {}
+use App\Models\Booking;
+
+interface BookingInterface extends BaseInterface
+{
+    public function findForCustomer(int $bookingId, int $userId, bool $lockForUpdate = false): ?Booking;
+
+    public function findForAdmin(string $reference): Booking;
+}

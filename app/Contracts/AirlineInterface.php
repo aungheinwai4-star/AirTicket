@@ -2,4 +2,9 @@
 
 namespace App\Contracts;
 
-interface AirlineInterface extends BaseInterface {}
+use Illuminate\Database\Eloquent\Collection;
+
+interface AirlineInterface extends BaseInterface
+{
+    public function activeForCustomerSearch(): Collection;
+}

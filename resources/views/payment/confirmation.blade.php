@@ -53,12 +53,12 @@
             </section>
 
             <section class="mt-6" aria-labelledby="confirmed-passengers-title">
-                <h2 id="confirmed-passengers-title" class="text-base font-bold text-[#0b347b]">Passengers and baggage</h2>
+                <h2 id="confirmed-passengers-title" class="text-base font-bold text-[#0b347b]">Passengers and add-ons</h2>
                 <ul class="mt-2 divide-y divide-slate-100">
                     @foreach ($booking['passengers'] as $passenger)
                         <li class="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
                             <span class="font-medium text-slate-800">Passenger {{ $passenger['number'] }} · {{ $passenger['type'] }}</span>
-                            <span class="text-slate-600">{{ $passenger['baggage'] }}</span>
+                            <span class="text-slate-600">{{ collect($passenger['addons'])->map(fn ($addon) => $addon['name'].' × '.$addon['quantity'])->join(', ') ?: 'No add-ons' }}</span>
                         </li>
                     @endforeach
                 </ul>
@@ -67,20 +67,23 @@
             <dl class="mt-4 space-y-2 border-t border-slate-200 pt-4 text-sm">
                 <div class="flex justify-between gap-3">
                     <dt class="text-slate-600">Flight fare</dt>
-                    <dd class="font-medium text-slate-800">USD {{ number_format($booking['baseFare'], 2) }}</dd>
+                    <dd class="font-medium text-slate-800">{{ $booking['currency'] }} {{ number_format($booking['baseFare'], 2) }}</dd>
                 </div>
                 <div class="flex justify-between gap-3">
-                    <dt class="text-slate-600">Additional baggage</dt>
-                    <dd class="font-medium text-slate-800">USD {{ number_format($booking['baggageTotal'], 2) }}</dd>
+                    <dt class="text-slate-600">Add-ons</dt>
+                    <dd class="font-medium text-slate-800">{{ $booking['currency'] }} {{ number_format($booking['addOnTotal'], 2) }}</dd>
                 </div>
+                @if ($booking['seatTotal'] > 0)
+                    <div class="flex justify-between gap-3"><dt class="text-slate-600">Seats</dt><dd class="font-medium text-slate-800">{{ $booking['currency'] }} {{ number_format($booking['seatTotal'], 2) }}</dd></div>
+                @endif
                 <div class="flex justify-between gap-3 border-t border-slate-200 pt-3 text-base font-bold">
                     <dt class="text-slate-900">Booking total</dt>
-                    <dd class="text-[#0b347b]">USD {{ number_format($booking['total'], 2) }}</dd>
+                    <dd class="text-[#0b347b]">{{ $booking['currency'] }} {{ number_format($booking['total'], 2) }}</dd>
                 </div>
             </dl>
 
             <div class="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-center">
-                <a href="{{ route('payment.demo-ticket') }}" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
+                <a href="{{ route('payment.demo-ticket', ['booking_id' => $booking['id']]) }}" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
                     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
                         <path d="m7 10 5 5 5-5M12 15V3"/>
