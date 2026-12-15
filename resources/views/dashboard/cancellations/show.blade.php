@@ -1,0 +1,158 @@
+@extends('layouts.admin-dashboard')
+
+@section('title', 'Cancellation Details')
+
+@section('content')
+@php
+    $booking = $cancellation->booking;
+    $statusKey = $cancellation->status?->key;
+    $currency = $booking->currency?->key ?: $booking->currency?->value ?: '—';
+@endphp
+<section class="space-y-5" aria-labelledby="cancellation-details-heading">
+    <nav class="text-xs font-medium text-slate-500" aria-label="Breadcrumb">
+        <a href="{{ route('role.dashboard') }}" class="hover:text-blue-700">Dashboard</a>
+        <span class="mx-1.5">›</span><a href="{{ route('role.cancellations.index') }}" class="hover:text-blue-700">Cancellation Management</a>
+        <span class="mx-1.5">›</span><span class="text-slate-700">Details</span>
+    </nav>
+
+    @if (session('status'))
+        <div role="status" class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{{ session('status') }}</div>
+    @endif
+    @if ($errors->any())
+        <div role="alert" class="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{{ $errors->first() }}</div>
+    @endif
+
+    <header class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+            <h1 id="cancellation-details-heading" class="text-2xl font-bold tracking-tight text-[#122b56]">Cancellation Details</h1>
+            <p class="mt-1 font-mono text-sm text-slate-500">{{ $cancellation->reference ?: 'CAN'.$cancellation->id }}</p>
+        </div>
+        <span class="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">{{ $cancellation->status?->label ?: 'Legacy record' }}</span>
+    </header>
+
+    <div class="grid gap-5 lg:grid-cols-2">
+        <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 class="font-bold text-[#18315d]">Booking and Request</h2>
+            <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+                <div><dt class="text-slate-500">Booking reference</dt><dd class="mt-1 font-semibold">{{ $booking->pnr ?: $booking->booking_reference }}</dd></div>
+                <div><dt class="text-slate-500">Customer</dt><dd class="mt-1 font-semibold">{{ $booking->user?->name ?: $booking->contact_email ?: '—' }}</dd></div>
+                <div><dt class="text-slate-500">Requested by</dt><dd class="mt-1 font-semibold">{{ $cancellation->cancelledBy?->name ?: $cancellation->cancelledBy?->email ?: '—' }}</dd></div>
+                <div><dt class="text-slate-500">Source</dt><dd class="mt-1 font-semibold">{{ ucfirst($cancellation->source ?: 'customer') }}</dd></div>
+                <div><dt class="text-slate-500">Requested</dt><dd class="mt-1 font-semibold">{{ $cancellation->requested_at?->format('M d, Y H:i') ?: '—' }}</dd></div>
+                <div class="sm:col-span-2"><dt class="text-slate-500">Customer reason</dt><dd class="mt-1 whitespace-pre-wrap font-medium">{{ $cancellation->reason }}</dd></div>
+                @if ($cancellation->rejection_reason)
+                    <div class="sm:col-span-2"><dt class="text-slate-500">Administrative rejection reason</dt><dd class="mt-1 whitespace-pre-wrap font-medium text-rose-700">{{ $cancellation->rejection_reason }}</dd></div>
+                @endif
+            </dl>
+        </article>
+
+        <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 class="font-bold text-[#18315d]">Cancellation Calculation</h2>
+            <dl class="mt-4 space-y-3 text-sm">
+                <div class="flex justify-between gap-3"><dt class="text-slate-500">Currency</dt><dd class="font-semibold">{{ $currency }}</dd></div>
+                <div class="flex justify-between gap-3"><dt class="text-slate-500">Cancellation fee</dt><dd class="font-semibold">{{ number_format((float) $cancellation->cancellation_fee, 2) }} {{ $currency }}</dd></div>
+                <div class="flex justify-between gap-3"><dt class="text-slate-500">Estimated refundable amount</dt><dd class="font-bold text-emerald-700">{{ number_format((float) $cancellation->refund_amount, 2) }} {{ $currency }}</dd></div>
+                <div class="border-t border-slate-100 pt-3">
+                    <p class="font-semibold text-slate-700">Passenger allocation</p>
+                    <ul class="mt-2 space-y-2">
+                        @foreach ($cancellation->passengers as $item)
+                            <li class="flex justify-between gap-3">
+                                <span>{{ trim(($item->passenger?->first_name ?? '').' '.($item->passenger?->last_name ?? '')) ?: 'Passenger '.$item->booking_passenger_id }}</span>
+                                <span class="whitespace-nowrap">{{ number_format((float) $item->refund_amount, 2) }} {{ $currency }} refund</span>
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+            </dl>
+        </article>
+    </div>
+
+    <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 class="font-bold text-[#18315d]">Affected Passengers, Tickets, and Flights</h2>
+        <div class="mt-4 space-y-4">
+            @foreach ($cancellation->passengers as $item)
+                <div class="rounded-lg border border-slate-100 p-4">
+                    <h3 class="font-semibold text-slate-900">{{ trim(($item->passenger?->first_name ?? '').' '.($item->passenger?->last_name ?? '')) ?: 'Passenger '.$item->booking_passenger_id }}</h3>
+                    <p class="mt-1 text-xs text-slate-500">Passenger ID {{ $item->booking_passenger_id }} · {{ $item->cancelled_at ? 'Cancelled '.$item->cancelled_at->format('M d, Y H:i') : 'Not yet cancelled' }}</p>
+                    <div class="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+                        @forelse ($item->passenger?->bookingSeats ?? [] as $seat)
+                            <p class="text-slate-700">
+                                {{ $seat->flightSeat?->flight?->flight_number ?: 'Flight' }}
+                                · Seat {{ $seat->flightSeat?->aircraftSeat?->seat_number ?: '—' }}
+                                · Ticket {{ $seat->ticket?->ticket_number ?: 'Not issued' }}
+                                · {{ $seat->ticket?->ticketStatus?->label ?: '—' }}
+                            </p>
+                        @empty
+                            <p class="text-slate-500">No active seat assignment is attached to this passenger.</p>
+                        @endforelse
+                    </div>
+                </div>
+            @endforeach
+        </div>
+        @if ($booking->legs->isNotEmpty())
+            <div class="mt-5 border-t border-slate-100 pt-4">
+                <h3 class="text-sm font-bold text-slate-700">Itinerary</h3>
+                <ul class="mt-2 space-y-2 text-sm">
+                    @foreach ($booking->legs as $leg)
+                        <li>{{ $leg->flight?->airline?->name ?: 'Airline' }} · {{ $leg->flight?->flight_number ?: '—' }} · {{ $leg->flight?->departure_datetime?->format('M d, Y H:i') ?: '—' }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @elseif ($booking->flight)
+            <p class="mt-4 border-t border-slate-100 pt-4 text-sm">{{ $booking->flight->airline?->name ?: 'Airline' }} · {{ $booking->flight->flight_number }} · {{ $booking->flight->departure_datetime?->format('M d, Y H:i') }}</p>
+        @endif
+    </article>
+
+    <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 class="font-bold text-[#18315d]">Refund Records</h2>
+            <a href="{{ route('role.refunds.index') }}" class="text-sm font-semibold text-blue-700 hover:underline">Refund Management</a>
+        </div>
+        @forelse ($cancellation->refunds as $refund)
+            <div class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-50 p-3 text-sm">
+                <span>Payment {{ $refund->payment?->transaction_reference ?: '#'.$refund->payment_id }} · {{ $refund->amount === null ? 'Awaiting approval' : number_format((float) $refund->amount, 2) }}</span>
+                <span class="font-semibold">{{ $refund->status?->label ?: '—' }}</span>
+                <a href="{{ route('role.refunds.show', ['refund' => $refund->id]) }}" class="font-semibold text-blue-700 hover:underline">View refund</a>
+            </div>
+        @empty
+            <p class="mt-3 text-sm text-slate-500">No refund record is attached to this cancellation.</p>
+        @endforelse
+    </article>
+
+    <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 class="font-bold text-[#18315d]">Administrative History</h2>
+        <ol class="mt-4 space-y-3">
+            @forelse ($cancellation->auditLogs as $entry)
+                <li class="border-l-2 border-blue-200 pl-3 text-sm">
+                    <p class="font-semibold text-slate-800">{{ str_replace('.', ' ', $entry->action) }}</p>
+                    <p class="text-xs text-slate-500">{{ $entry->user?->name ?: 'System / webhook' }} · {{ $entry->created_at?->format('M d, Y H:i:s') }}</p>
+                </li>
+            @empty
+                <li class="text-sm text-slate-500">No administrative actions have been logged.</li>
+            @endforelse
+        </ol>
+    </article>
+
+    <div class="flex flex-wrap justify-end gap-3">
+        @if ($statusKey === 'pending-review')
+            <form method="POST" action="{{ route('role.cancellations.approve', ['cancellation' => $cancellation->id]) }}" onsubmit="return confirm('Approve this cancellation request?');">
+                @csrf
+                <button class="min-h-10 rounded-lg bg-blue-700 px-5 text-sm font-semibold text-white hover:bg-blue-800">Approve request</button>
+            </form>
+            <form method="POST" action="{{ route('role.cancellations.reject', ['cancellation' => $cancellation->id]) }}" class="flex flex-col gap-3 rounded-xl border border-rose-100 bg-rose-50/50 p-3 sm:flex-row sm:items-end" onsubmit="return confirm('Reject this cancellation request?');">
+                @csrf
+                <label for="rejection-reason" class="flex min-w-64 flex-1 flex-col gap-1.5 text-xs font-semibold text-slate-700">
+                    Rejection reason
+                    <input id="rejection-reason" name="reason" required maxlength="500" placeholder="Enter the reason for rejection" class="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal text-slate-800 shadow-sm placeholder:text-slate-400 focus:border-rose-400 focus:outline-none focus:ring-4 focus:ring-rose-100">
+                </label>
+                <button class="min-h-11 rounded-lg bg-rose-600 px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-rose-700 focus:outline-none focus:ring-4 focus:ring-rose-200">Reject request</button>
+            </form>
+        @elseif ($statusKey === 'approved')
+            <form method="POST" action="{{ route('role.cancellations.complete', ['cancellation' => $cancellation->id]) }}" onsubmit="return confirm('Complete cancellation, invalidate affected tickets, release seats, and queue refunds?');">
+                @csrf
+                <button class="min-h-10 rounded-lg bg-emerald-700 px-5 text-sm font-semibold text-white hover:bg-emerald-800">Complete cancellation</button>
+            </form>
+        @endif
+    </div>
+</section>
+@endsection

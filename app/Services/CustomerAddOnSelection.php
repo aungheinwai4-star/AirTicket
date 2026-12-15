@@ -2,10 +2,10 @@
 
 namespace App\Services;
 
-use App\Contracts\BookingInterface;
 use App\Models\AddOn;
 use App\Models\Booking;
 use App\Models\BookingAddOn;
+use App\Models\BookingLeg;
 use App\Models\BookingPassenger;
 use App\Models\MasterDataItem;
 use App\Models\User;
@@ -15,18 +15,18 @@ use Illuminate\Validation\ValidationException;
 class CustomerAddOnSelection
 {
     public function __construct(
-        private BookingInterface $bookings,
+        private CustomerBookingAccess $bookingAccess,
         private Bookings $bookingService
     ) {}
 
-    public function canAccessBooking(User $user, int $bookingId): bool
+    public function canAccessBooking(?User $user, int $bookingId, ?string $guestToken = null): bool
     {
-        return $this->bookings->findForCustomer($bookingId, (int) $user->getKey()) !== null;
+        return $this->bookingAccess->canAccess($user, $bookingId, $guestToken);
     }
 
-    public function pageData(User $user, int $bookingId): array
+    public function pageData(?User $user, int $bookingId, ?string $guestToken = null): array
     {
-        $booking = $this->findBooking($user, $bookingId);
+        $booking = $this->findBooking($user, $bookingId, $guestToken);
         $addons = $this->availableAddOns($booking);
         $passengers = $booking->passengers;
         $prices = [];
@@ -43,10 +43,10 @@ class CustomerAddOnSelection
         ];
     }
 
-    public function saveSelection(User $user, int $bookingId, array $selections): Booking
+    public function saveSelection(?User $user, int $bookingId, array $selections, ?string $guestToken = null): Booking
     {
-        return DB::transaction(function () use ($user, $bookingId, $selections): Booking {
-            $booking = $this->findBooking($user, $bookingId, true);
+        return DB::transaction(function () use ($user, $bookingId, $selections, $guestToken): Booking {
+            $booking = $this->findBooking($user, $bookingId, $guestToken, true);
             $available = $this->availableAddOns($booking)->keyBy('id');
             $passengers = $booking->passengers->keyBy(fn (BookingPassenger $passenger): int => (int) $passenger->getKey());
             $statusId = MasterDataItem::query()
@@ -98,14 +98,22 @@ class CustomerAddOnSelection
         });
     }
 
-    public function checkoutDataForCustomer(User $user, int $bookingId): array
+    public function checkoutDataForCustomer(?User $user, int $bookingId, ?string $guestToken = null): array
     {
-        return $this->checkoutData($this->findBooking($user, $bookingId));
+        return $this->checkoutData($this->findBooking($user, $bookingId, $guestToken));
     }
 
-    private function findBooking(User $user, int $bookingId, bool $lock = false): Booking
+    public function confirmationDataForCustomer(User $user, int $bookingId): array
     {
-        $booking = $this->bookings->findForCustomer($bookingId, (int) $user->getKey(), $lock);
+        $booking = $this->bookingAccess->find($user, $bookingId);
+        abort_unless($booking, 404);
+
+        return $this->checkoutData($booking);
+    }
+
+    private function findBooking(?User $user, int $bookingId, ?string $guestToken = null, bool $lock = false): Booking
+    {
+        $booking = $this->bookingAccess->find($user, $bookingId, $guestToken, $lock);
         abort_unless($booking, 404);
         if (
             $booking->status?->key !== 'pending'
@@ -174,7 +182,7 @@ class CustomerAddOnSelection
     private function checkoutData(Booking $booking): array
     {
         $booking->loadMissing([
-            'currency', 'legs.flight.airline', 'legs.flight.departureAirport.address',
+            'status', 'currency', 'legs.flight.airline', 'legs.flight.departureAirport.address',
             'legs.flight.arrivalAirport.address', 'passengers.bookingLegFares.fare.seatClass',
             'passengers.bookingAddOns.addOn', 'passengers.bookingAddOns.currency',
         ]);
@@ -202,12 +210,38 @@ class CustomerAddOnSelection
         $departure = $flight->departure_datetime;
         $arrival = $flight->arrival_datetime;
         $returnLeg = $legs->firstWhere('direction', 'return');
+        $itinerary = $legs->map(function (BookingLeg $leg): array {
+            $legFlight = $leg->flight;
+            $legDeparture = $legFlight->departure_datetime;
+            $legArrival = $legFlight->arrival_datetime;
+            $from = $legFlight->departureAirport?->airport_code ?? '';
+            $to = $legFlight->arrivalAirport?->airport_code ?? '';
+
+            return [
+                'direction' => $leg->direction,
+                'date' => $legDeparture->toDateString(),
+                'from' => $from,
+                'to' => $to,
+                'from_label' => $legFlight->departureAirport?->display_name
+                    ?? $legFlight->departureAirport?->name
+                    ?? $from,
+                'to_label' => $legFlight->arrivalAirport?->display_name
+                    ?? $legFlight->arrivalAirport?->name
+                    ?? $to,
+                'airline' => $legFlight->airline?->name ?? '',
+                'flight_number' => $legFlight->flight_number,
+                'departure' => $legDeparture->format('H:i'),
+                'arrival' => $legArrival->format('H:i'),
+                'duration' => $legDeparture->diffForHumans($legArrival, true),
+            ];
+        })->values()->all();
 
         $total = (float) $this->bookingService->calculateTotalAmount($booking);
         $seatTotal = max(0, $total - $baseFare - $addOnTotal);
 
         return [
             'id' => (int) $booking->getKey(), 'booking_reference' => $booking->booking_reference,
+            'status' => $booking->status?->key,
             'currency' => $booking->currency?->value ?? 'USD',
             'flightSearch' => [
                 'from' => $from, 'to' => $to, 'depart_date' => $departure->toDateString(),
@@ -220,6 +254,7 @@ class CustomerAddOnSelection
                 'flight_number' => $flight->flight_number, 'departure' => $departure->format('H:i'),
                 'arrival' => $arrival->format('H:i'), 'duration' => $departure->diffForHumans($arrival, true),
             ],
+            'itinerary' => $itinerary,
             'airportLabels' => [$from => $fromName, $to => $toName],
             'passengers' => $passengers, 'passengerSummary' => $booking->passengers->count().' '.\Illuminate\Support\Str::plural('Passenger', $booking->passengers->count()),
             'baseFare' => $baseFare, 'addOnTotal' => $addOnTotal, 'seatTotal' => $seatTotal,

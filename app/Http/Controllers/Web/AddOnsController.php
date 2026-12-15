@@ -15,9 +15,11 @@ class AddOnsController extends Controller
     {
         $data = $request->validate(['booking_id' => ['required', 'integer', 'min:1']]);
         $user = $request->user();
-        abort_unless($user instanceof User, 403);
-
-        return view('flights.add-ons', $customerAddOns->pageData($user, (int) $data['booking_id']));
+        return view('flights.add-ons', $customerAddOns->pageData(
+            $user instanceof User ? $user : null,
+            (int) $data['booking_id'],
+            $request->session()->get('customer_booking_token')
+        ));
     }
 
     public function saveSelection(Request $request, CustomerAddOnSelection $customerAddOns): RedirectResponse
@@ -29,12 +31,11 @@ class AddOnsController extends Controller
             'selections.*.*' => ['required', 'integer', 'min:1', 'max:10'],
         ]);
         $user = $request->user();
-        abort_unless($user instanceof User, 403);
-
         $booking = $customerAddOns->saveSelection(
-            $user,
+            $user instanceof User ? $user : null,
             (int) $data['booking_id'],
-            $request->boolean('skip_addons') ? [] : ($data['selections'] ?? [])
+            $request->boolean('skip_addons') ? [] : ($data['selections'] ?? []),
+            $request->session()->get('customer_booking_token')
         );
         $request->session()->put('customer_booking_id', $booking->getKey());
 

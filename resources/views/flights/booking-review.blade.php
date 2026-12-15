@@ -5,7 +5,6 @@
 @section('content')
 @php
     $airports = $booking['airportLabels'] ?? [];
-    $departureDate = \Illuminate\Support\Carbon::parse($booking['flightSearch']['depart_date']);
     $passengerCount = count($booking['passengers']);
     $farePerPassenger = $passengerCount > 0 ? $booking['baseFare'] / $passengerCount : 0;
 @endphp
@@ -29,32 +28,33 @@
                     <svg class="h-5 w-5 shrink-0 text-[#0b347b] transition-transform group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
                 </summary>
                 <div class="border-t border-slate-100 px-5 py-5 sm:px-7">
-                    <div class="flex flex-wrap items-center justify-between gap-3 text-sm">
-                        <div>
-                            <p class="font-bold text-slate-900">{{ $booking['flight']['airline'] }} · {{ $booking['flight']['flight_number'] }}</p>
-                            <p class="mt-1 text-slate-500">{{ $booking['flightSearch']['trip_type'] === 'round_trip' ? 'Round trip' : 'One way' }} · {{ $booking['flightSearch']['cabin'] }}</p>
+                    @foreach ($booking['itinerary'] as $leg)
+                        <div @class(['mt-5 border-t border-slate-100 pt-5' => ! $loop->first])>
+                            <div class="flex flex-wrap items-center justify-between gap-3 text-sm">
+                                <div>
+                                    <p class="font-bold text-slate-900">{{ $leg['airline'] }} · {{ $leg['flight_number'] }}</p>
+                                    <p class="mt-1 text-slate-500">{{ ucfirst($leg['direction']) }} · {{ $booking['flightSearch']['cabin'] }}</p>
+                                </div>
+                                <span class="text-slate-500">{{ \Illuminate\Support\Carbon::parse($leg['date'])->format('D, d M Y') }}</span>
+                            </div>
+                            <div class="mt-5 grid grid-cols-[1fr_auto_1fr] items-center gap-4">
+                                <div>
+                                    <p class="text-2xl font-bold text-[#0b315f]">{{ $leg['from'] }}</p>
+                                    <p class="text-sm text-slate-500">{{ $leg['from_label'] }}</p>
+                                    <p class="mt-2 text-sm font-semibold text-slate-800">{{ $leg['departure'] }}</p>
+                                </div>
+                                <div class="text-center text-xs text-slate-500">
+                                    <svg class="mx-auto h-5 w-5 text-[#1265d8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+                                    <span class="mt-1 block">{{ $leg['duration'] }}</span>
+                                </div>
+                                <div class="text-right">
+                                    <p class="text-2xl font-bold text-[#0b315f]">{{ $leg['to'] }}</p>
+                                    <p class="text-sm text-slate-500">{{ $leg['to_label'] }}</p>
+                                    <p class="mt-2 text-sm font-semibold text-slate-800">{{ $leg['arrival'] }}</p>
+                                </div>
+                            </div>
                         </div>
-                        <span class="text-slate-500">{{ $departureDate->format('D, d M Y') }}</span>
-                    </div>
-                    <div class="mt-5 grid grid-cols-[1fr_auto_1fr] items-center gap-4">
-                        <div>
-                            <p class="text-2xl font-bold text-[#0b315f]">{{ $booking['flightSearch']['from'] }}</p>
-                            <p class="text-sm text-slate-500">{{ $airports[$booking['flightSearch']['from']] ?? $booking['flightSearch']['from'] }}</p>
-                            <p class="mt-2 text-sm font-semibold text-slate-800">{{ $booking['flight']['departure'] }}</p>
-                        </div>
-                        <div class="text-center text-xs text-slate-500">
-                            <svg class="mx-auto h-5 w-5 text-[#1265d8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
-                            <span class="mt-1 block">{{ $booking['flight']['duration'] }}</span>
-                        </div>
-                        <div class="text-right">
-                            <p class="text-2xl font-bold text-[#0b315f]">{{ $booking['flightSearch']['to'] }}</p>
-                            <p class="text-sm text-slate-500">{{ $airports[$booking['flightSearch']['to']] ?? $booking['flightSearch']['to'] }}</p>
-                            <p class="mt-2 text-sm font-semibold text-slate-800">{{ $booking['flight']['arrival'] }}</p>
-                        </div>
-                    </div>
-                    @if (isset($booking['flightSearch']['return_date']))
-                        <p class="mt-4 border-t border-slate-100 pt-3 text-sm text-slate-600">Return date: {{ \Illuminate\Support\Carbon::parse($booking['flightSearch']['return_date'])->format('D, d M Y') }}</p>
-                    @endif
+                    @endforeach
                 </div>
             </details>
 
@@ -72,7 +72,7 @@
                     <ul class="divide-y divide-slate-100">
                         @foreach ($booking['passengers'] as $passenger)
                             <li class="grid gap-2 py-3 sm:grid-cols-[1fr_1fr_auto] sm:items-center">
-                                <span class="text-sm font-semibold text-slate-800">Passenger {{ $passenger['number'] }} · {{ $passenger['type'] }}</span>
+                                <span class="text-sm font-semibold text-slate-800">{{ $passenger['name'] ?: 'Passenger '.$passenger['number'] }} · {{ $passenger['type'] }}</span>
                                 <span class="text-sm text-slate-600">
                                     @forelse ($passenger['addons'] as $addon)
                                         <span class="block">{{ $addon['name'] }} × {{ $addon['quantity'] }} — {{ $addon['currency'] }} {{ number_format($addon['total_price'], 2) }}</span>
@@ -102,7 +102,7 @@
                         @foreach ($booking['passengers'] as $passenger)
                             <li class="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
                                 <div>
-                                    <p class="font-semibold text-slate-800">Passenger {{ $passenger['number'] }} · {{ $passenger['type'] }}</p>
+                                    <p class="font-semibold text-slate-800">{{ $passenger['name'] ?: 'Passenger '.$passenger['number'] }} · {{ $passenger['type'] }}</p>
                                     <p class="mt-1 text-xs text-slate-500">Flight {{ $booking['currency'] }} {{ number_format($farePerPassenger, 2) }} · Add-ons {{ $booking['currency'] }} {{ number_format($passenger['addOnTotal'], 2) }}</p>
                                 </div>
                                 <p class="font-bold text-slate-800">{{ $booking['currency'] }} {{ number_format($farePerPassenger + $passenger['addOnTotal'], 2) }}</p>

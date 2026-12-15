@@ -65,7 +65,7 @@ class BookingPassengers extends Common
                 ->where('key', $filters['status']));
         }
 
-        $sort = $filters['sort'] ?? 'name';
+        $sort = $filters['sort'] ?? 'newest';
         if ($sort === 'name') {
             $query->orderBy('last_name')->orderBy('first_name');
         } else {

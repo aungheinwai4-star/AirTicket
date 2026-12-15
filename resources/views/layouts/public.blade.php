@@ -61,10 +61,14 @@
 
                 @if (request()->routeIs('home'))
                     <div class="hidden flex-1 flex-nowrap items-center justify-center gap-8 lg:flex">
-                        <a href="{{ route('home') }}" @click="activeNav = 'home'" :class="activeNav === 'home' ? 'text-[#176ae4]' : 'text-[#334155]'" class="whitespace-nowrap text-[15px] font-semibold transition-colors">Home</a>
-                        <a href="{{ route('home') }}#flights" @click="activeNav = 'search'" :class="activeNav === 'search' ? 'text-[#176ae4]' : 'text-[#334155]'" class="whitespace-nowrap text-[15px] font-semibold transition-colors">Search Flights</a>
-                        <a href="{{ route('home') }}#benefits" @click="activeNav = 'about'" :class="activeNav === 'about' ? 'text-[#176ae4]' : 'text-[#334155]'" class="whitespace-nowrap text-[15px] font-semibold transition-colors">About Us</a>
-                        <a href="{{ route('home') }}#footer" @click="activeNav = 'contact'" :class="activeNav === 'contact' ? 'text-[#176ae4]' : 'text-[#334155]'" class="whitespace-nowrap text-[15px] font-semibold transition-colors">Contact</a>
+                        @if (! ($flightSearch ?? null))
+                            <a href="{{ route('home') }}" @click="activeNav = 'home'" :class="activeNav === 'home' ? 'text-[#176ae4]' : 'text-[#334155]'" class="whitespace-nowrap text-[15px] font-semibold transition-colors">Home</a>
+                        @endif
+                        @if (! ($flightSearch ?? null))
+                            <a href="{{ route('home') }}#flights" @click="activeNav = 'search'" :class="activeNav === 'search' ? 'text-[#176ae4]' : 'text-[#334155]'" class="whitespace-nowrap text-[15px] font-semibold transition-colors">Search Flights</a>
+                            <a href="{{ route('home') }}#benefits" @click="activeNav = 'about'" :class="activeNav === 'about' ? 'text-[#176ae4]' : 'text-[#334155]'" class="whitespace-nowrap text-[15px] font-semibold transition-colors">About Us</a>
+                            <a href="{{ route('home') }}#footer" @click="activeNav = 'contact'" :class="activeNav === 'contact' ? 'text-[#176ae4]' : 'text-[#334155]'" class="whitespace-nowrap text-[15px] font-semibold transition-colors">Contact</a>
+                        @endif
                     </div>
                 @endif
 
@@ -80,6 +84,9 @@
                             </button>
                             <div x-cloak x-show="profileOpen" class="absolute right-0 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
                                 <a href="{{ route('profile.edit') }}" class="menu-link">My profile</a>
+                                @unless (auth()->user()->can('access-admin-dashboard'))
+                                    <a href="{{ route('payment.refunds.index') }}" class="menu-link">My refunds</a>
+                                @endunless
                                 @can('access-admin-dashboard')
                                     <a href="{{ route('dashboard') }}" class="menu-link">Admin workspace</a>
                                 @endcan
@@ -96,10 +103,14 @@
                     <div x-cloak x-show="mobileOpen" class="absolute left-0 right-0 top-[76px] border-b border-slate-200 bg-white px-6 py-4 shadow-lg lg:hidden">
                         <div class="flex flex-col gap-3">
                             @if (request()->routeIs('home'))
-                                <a href="{{ route('home') }}" @click="activeNav = 'home'; mobileOpen = false" :class="activeNav === 'home' ? 'text-[#176ae4]' : 'text-slate-700'" class="font-semibold transition-colors">Home</a>
-                                <a href="{{ route('home') }}#flights" @click="activeNav = 'search'; mobileOpen = false" :class="activeNav === 'search' ? 'text-[#176ae4]' : 'text-slate-700'" class="font-semibold transition-colors">Search Flights</a>
-                                <a href="{{ route('home') }}#benefits" @click="activeNav = 'about'; mobileOpen = false" :class="activeNav === 'about' ? 'text-[#176ae4]' : 'text-slate-700'" class="font-semibold transition-colors">About Us</a>
-                                <a href="{{ route('home') }}#footer" @click="activeNav = 'contact'; mobileOpen = false" :class="activeNav === 'contact' ? 'text-[#176ae4]' : 'text-slate-700'" class="font-semibold transition-colors">Contact</a>
+                                @if (! ($flightSearch ?? null))
+                                    <a href="{{ route('home') }}" @click="activeNav = 'home'; mobileOpen = false" :class="activeNav === 'home' ? 'text-[#176ae4]' : 'text-slate-700'" class="font-semibold transition-colors">Home</a>
+                                @endif
+                                @if (! ($flightSearch ?? null))
+                                    <a href="{{ route('home') }}#flights" @click="activeNav = 'search'; mobileOpen = false" :class="activeNav === 'search' ? 'text-[#176ae4]' : 'text-slate-700'" class="font-semibold transition-colors">Search Flights</a>
+                                    <a href="{{ route('home') }}#benefits" @click="activeNav = 'about'; mobileOpen = false" :class="activeNav === 'about' ? 'text-[#176ae4]' : 'text-slate-700'" class="font-semibold transition-colors">About Us</a>
+                                    <a href="{{ route('home') }}#footer" @click="activeNav = 'contact'; mobileOpen = false" :class="activeNav === 'contact' ? 'text-[#176ae4]' : 'text-slate-700'" class="font-semibold transition-colors">Contact</a>
+                                @endif
                             @endif
                             @guest
                                 <div class="mt-2 grid grid-cols-2 gap-3">

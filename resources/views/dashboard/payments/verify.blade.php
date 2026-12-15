@@ -27,7 +27,7 @@
         <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
             <div class="grid gap-4 sm:grid-cols-2">
                 <div><p class="text-xs font-medium text-slate-500">Payment ID</p><p class="mt-1 font-semibold text-[#18315d]">{{ $payment['payment_id'] ?? $paymentId ?: 'Enter a payment ID' }}</p></div>
-                <div><p class="text-xs font-medium text-slate-500">Amount</p><p class="mt-1 font-semibold text-slate-800">{{ $payment ? '$'.number_format($payment['amount'], 2) : '—' }}</p></div>
+                <div><p class="text-xs font-medium text-slate-500">Amount</p><p class="mt-1 font-semibold text-slate-800">{{ $payment ? $payment['currency'].' '.number_format($payment['amount'], 2) : '—' }}</p></div>
                 <div><p class="text-xs font-medium text-slate-500">Method</p><p class="mt-1 font-semibold text-slate-800">{{ $payment['method_details'] ?? '—' }}</p></div>
                 <div><p class="text-xs font-medium text-slate-500">Date</p><p class="mt-1 font-semibold text-slate-800">{{ $payment ? \Illuminate\Support\Carbon::parse($payment['date'])->format('M d, Y').' · '.$payment['time'] : '—' }}</p></div>
             </div>
@@ -35,7 +35,7 @@
                 <p role="status" class="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">No payment was found for ID {{ $paymentId }}. Check the ID and try again.</p>
             @endif
             <label class="mt-5 block text-sm font-semibold text-slate-700">Payment ID <span class="text-rose-600">*</span>
-                <input name="payment_id" value="{{ old('payment_id', $payment['payment_id'] ?? $paymentId) }}" required maxlength="30" placeholder="Enter payment ID..." class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal uppercase focus:border-blue-500 focus:ring-blue-500">
+                <input name="payment_id" value="{{ old('payment_id', $payment['payment_id'] ?? $paymentId) }}" required maxlength="100" placeholder="Enter payment ID..." class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal uppercase focus:border-blue-500 focus:ring-blue-500">
                 @error('payment_id')<span class="mt-1 block text-xs text-rose-700">{{ $message }}</span>@enderror
             </label>
         </article>
@@ -45,8 +45,8 @@
             <fieldset class="mt-4 space-y-3">
                 <legend class="sr-only">Choose verification result</legend>
                 <label class="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 p-3 hover:bg-emerald-50/50">
-                    <input type="radio" name="decision" value="Verified" @checked(old('decision', 'Verified') === 'Verified') class="border-slate-300 text-emerald-600 focus:ring-emerald-500">
-                    <span><span class="block text-sm font-semibold text-emerald-800">Verified</span><span class="mt-0.5 block text-xs text-slate-500">Payment is valid and confirmed.</span></span>
+                    <input type="radio" name="decision" value="Completed" @checked(old('decision', 'Completed') === 'Completed') class="border-slate-300 text-emerald-600 focus:ring-emerald-500">
+                    <span><span class="block text-sm font-semibold text-emerald-800">Completed</span><span class="mt-0.5 block text-xs text-slate-500">Payment is valid and confirmed.</span></span>
                 </label>
                 <label class="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 p-3 hover:bg-rose-50/50">
                     <input type="radio" name="decision" value="Rejected" @checked(old('decision') === 'Rejected') class="border-slate-300 text-rose-600 focus:ring-rose-500">

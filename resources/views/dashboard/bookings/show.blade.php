@@ -25,6 +25,7 @@
         </div>
         <div class="flex flex-wrap gap-2">
             <a href="{{ route('role.booking-seats.index', ['booking_id' => $booking['id']]) }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-blue-200 bg-white px-4 text-sm font-semibold text-blue-700 hover:bg-blue-50">Manage Seat Assignments</a>
+            <a href="{{ route('role.cancellations.create', ['booking' => $booking['reference']]) }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-rose-200 bg-white px-4 text-sm font-semibold text-rose-700 hover:bg-rose-50">Cancel Booking</a>
             <a href="{{ route('role.bookings.download', ['booking' => $booking['reference']]) }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700"><x-icon name="download" class="h-4 w-4" />Download PDF</a>
             <a href="{{ route('role.bookings.print', ['booking' => $booking['reference']]) }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50">Print</a>
             <a href="{{ route('role.bookings.edit', ['id' => $booking['id']]) }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50">Edit booking</a>
@@ -70,17 +71,13 @@
                 <div><dt class="text-slate-500">Airline</dt><dd class="mt-1 font-semibold text-slate-800">{{ $booking['airline'] }}</dd></div>
                 <div><dt class="text-slate-500">Flight</dt><dd class="mt-1 font-semibold text-slate-800">{{ $booking['flight'] }}</dd></div>
                 <div><dt class="text-slate-500">Route</dt><dd class="mt-1 font-semibold text-slate-800">{{ $booking['route'] }}</dd></div>
-                <div><dt class="text-slate-500">Departure</dt><dd class="mt-1 font-semibold text-slate-800">{{ \Illuminate\Support\Carbon::parse($booking['date'])->format('M d, Y') }} · {{ $booking['departure'] }}</dd></div>
+                <div><dt class="text-slate-500">Departure</dt><dd class="mt-1 font-semibold text-slate-800">{{ \Illuminate\Support\Carbon::parse($booking['flight_date'])->format('M d, Y') }} · {{ $booking['departure'] }}</dd></div>
             </dl>
         </article>
     </div>
     <div class="flex flex-wrap justify-end gap-2">
         <a href="{{ route('role.bookings.index') }}" class="inline-flex min-h-10 items-center rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50">Back to Bookings</a>
         <a href="{{ route('role.bookings.status', ['booking' => $booking['reference']]) }}" class="inline-flex min-h-10 items-center rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700">Manage Booking Status</a>
-        <form method="POST" action="{{ route('role.bookings.destroy', ['id' => $booking['id']]) }}" onsubmit="return confirm('Delete this booking? Bookings with passengers or payments cannot be deleted.');">
-            @csrf @method('DELETE')
-            <button type="submit" class="inline-flex min-h-10 items-center rounded-lg border border-rose-200 px-4 text-sm font-semibold text-rose-700 hover:bg-rose-50">Delete</button>
-        </form>
     </div>
 </section>
 @endsection

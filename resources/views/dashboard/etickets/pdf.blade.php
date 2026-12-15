@@ -34,12 +34,17 @@
             </div>
             <table>
                 <tr><td>Passenger</td><td><strong>{{ $ticket['passenger'] }}</strong><br>{{ $ticket['email'] }}<br>{{ $ticket['phone'] }}</td></tr>
+                <tr><td>Passport No.</td><td>{{ $ticket['passport_number'] }}</td></tr>
+                <tr><td>Gender</td><td>{{ $ticket['gender'] }}</td></tr>
                 <tr><td>Airline</td><td>{{ $ticket['airline'] }}</td></tr>
                 <tr><td>Flight Number</td><td>{{ $ticket['flight'] }}</td></tr>
                 <tr><td>Route</td><td>{{ $ticket['route'] }}</td></tr>
                 <tr><td>Departure</td><td>{{ \Illuminate\Support\Carbon::parse($ticket['issue_date'])->format('M d, Y') }} · {{ $ticket['departure'] }}</td></tr>
                 <tr><td>Seat</td><td>{{ $ticket['seat'] }}</td></tr>
-                <tr><td>Ticket Amount</td><td><strong>${{ number_format($ticket['amount'], 2) }}</strong></td></tr>
+                <tr><td>Base Fare</td><td><strong>{{ $ticket['currency'] }} {{ number_format($ticket['base_fare'], 2) }}</strong></td></tr>
+                <tr><td>Tax Amount</td><td>{{ $ticket['currency'] }} {{ number_format($ticket['tax_amount'], 2) }}</td></tr>
+                <tr><td>Service Fee</td><td>{{ $ticket['currency'] }} {{ number_format($ticket['service_fee'], 2) }}</td></tr>
+                <tr><td>Total Amount</td><td><strong>{{ $ticket['currency'] }} {{ number_format($ticket['total_amount'], 2) }}</strong></td></tr>
             </table>
         </div>
         <footer class="footer">Demo e-ticket · Contact the airline to confirm live itinerary information.</footer>

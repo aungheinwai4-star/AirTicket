@@ -29,6 +29,13 @@
         </div>
     @endif
 
+    @php
+        $passenger = $seatHold->bookingPassenger;
+        $customerName = $seatHold->user?->name ?: trim(($passenger?->first_name ?? '') . ' ' . ($passenger?->last_name ?? ''));
+        $customerEmail = $seatHold->user?->email ?: $passenger?->email;
+        $customerPhone = $passenger?->phone;
+    @endphp
+
     <div class="surface-card p-6">
         <dl class="grid gap-5 sm:grid-cols-2">
             <div>
@@ -45,8 +52,9 @@
             </div>
             <div>
                 <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Customer</dt>
-                <dd class="mt-1 text-sm text-slate-800">{{ $seatHold->user?->name ?: $seatHold->user?->email ?: '—' }}</dd>
-                <dd class="text-xs text-slate-500">{{ $seatHold->user?->email }}</dd>
+                <dd class="mt-1 text-sm text-slate-800">{{ $customerName ?: '—' }}</dd>
+                <dd class="text-xs text-slate-500">{{ $customerEmail ?: '—' }}</dd>
+                <dd class="text-xs text-slate-500">{{ $customerPhone ?: '—' }}</dd>
             </div>
             <div>
                 <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Hold status</dt>

@@ -24,8 +24,28 @@ class SeatHoldsRequest extends FormRequest
                 'exists:flight_seats,id',
                 Rule::unique('seat_holds', 'flight_seat_id')->ignore($this->routeRecordId('seatHold', 'seat_hold', 'id')),
             ],
-            'user_id' => ['required', 'integer', 'exists:users,id'],
+            'user_id' => [
+                Rule::requiredIf(fn (): bool => ! $this->isGuestHold()),
+                'nullable',
+                'integer',
+                'exists:users,id',
+            ],
             'expires_at' => ['required', 'date', 'after:now'],
         ];
+    }
+
+    private function isGuestHold(): bool
+    {
+        $id = $this->routeRecordId('seatHold', 'seat_hold', 'id');
+
+        if ($id === null) {
+            return false;
+        }
+
+        return \App\Models\SeatHold::query()
+            ->whereKey($id)
+            ->whereNull('user_id')
+            ->whereNotNull('booking_passenger_id')
+            ->exists();
     }
 }

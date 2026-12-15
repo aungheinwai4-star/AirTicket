@@ -56,6 +56,27 @@ class PassengerManagementTest extends TestCase
             ->assertSee('PAX-BOOK-1002');
     }
 
+    public function test_passenger_management_defaults_to_newest_passengers_first(): void
+    {
+        $references = $this->createReferences();
+        $booking = $this->createBooking($references, 'PAX-NEWEST-1001');
+        $role = ['roleSlug' => 'passenger-manager'];
+
+        $olderPayload = $this->passengerPayload($booking, $references['gender'], 'OLDER100');
+        $olderPayload['first_name'] = 'Alpha';
+        $older = BookingPassenger::create($olderPayload);
+        BookingPassenger::whereKey($older->id)->update(['created_at' => now()->subDay()]);
+
+        $newerPayload = $this->passengerPayload($booking, $references['gender'], 'NEWER100');
+        $newerPayload['first_name'] = 'Zulu';
+        BookingPassenger::create($newerPayload);
+
+        $this->actingAs($this->createPassengerManager())
+            ->get(route('role.passengers.index', $role))
+            ->assertOk()
+            ->assertSeeInOrder(['Zulu Thazin', 'Alpha Thazin']);
+    }
+
     public function test_passenger_records_can_be_created_updated_and_deleted_through_admin_crud(): void
     {
         $references = $this->createReferences();

@@ -7,8 +7,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Booking extends BaseModel
 {
+    protected $hidden = ['guest_access_token'];
+
     protected $fillable = [
         'user_id',
+        'guest_access_token',
         'flight_id',
         'status_id',
         'currency_id',
@@ -72,5 +75,10 @@ class Booking extends BaseModel
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);
+    }
+
+    public function cancellations(): HasMany
+    {
+        return $this->hasMany(BookingCancellation::class);
     }
 }

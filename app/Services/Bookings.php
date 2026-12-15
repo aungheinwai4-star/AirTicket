@@ -19,12 +19,12 @@ use Illuminate\Validation\ValidationException;
 class Bookings extends Common
 {
     public function __construct(
-        BookingInterface $bookings,
+        private BookingInterface $bookingRepository,
         private BookingLegs $bookingLegs,
         private BookingLegFares $bookingLegFares,
         private SeatHoldInterface $seatHolds
     ) {
-        parent::__construct($bookings);
+        parent::__construct($this->bookingRepository);
     }
 
     public function create(array $data): Model
@@ -41,6 +41,31 @@ class Bookings extends Common
             $this->bookingLegs->syncPrimaryFlight($booking);
 
             return $this->refreshTotalAmount($booking);
+        });
+    }
+
+    public function claimGuestBooking(int $bookingId, string $guestToken, User $user): bool
+    {
+        return DB::transaction(function () use ($bookingId, $guestToken, $user): bool {
+            /** @var Booking|null $booking */
+            $booking = $this->bookingRepository->findForGuest($bookingId, $guestToken, true);
+
+            if (
+                ! $booking
+                || $booking->status?->key !== 'pending'
+                || $booking->status?->category?->key !== 'booking-status'
+                || $booking->payments->isNotEmpty()
+            ) {
+                return false;
+            }
+
+            $booking->forceFill([
+                'user_id' => $user->getKey(),
+                'contact_email' => $user->email,
+                'guest_access_token' => null,
+            ])->save();
+
+            return true;
         });
     }
 
@@ -154,7 +179,7 @@ class Bookings extends Common
             $query->whereDate('booked_at', $filters['date']);
         }
 
-        return $query->orderByDesc('booked_at')->orderByDesc('id')->paginate(15)->withQueryString();
+        return $query->orderByDesc('created_at')->orderByDesc('id')->paginate(15)->withQueryString();
     }
 
     public function findForAdmin(string $reference): Booking
@@ -168,12 +193,13 @@ class Bookings extends Common
         $user = $booking->user;
         $flight = $booking->flight;
         $paymentMethods = $booking->payments
-            ->map(fn ($payment) => $payment->paymentMethod?->label ?: $payment->paymentMethod?->value)
+            ->map(fn ($payment) => $payment->display_method)
             ->filter()->unique()->implode(', ');
+        $bookingPhone = trim(($booking->contact_phone_country_code ?? '').' '.($booking->contact_phone ?? ''));
         $passengers = $booking->passengers->map(fn ($passenger) => [
             'name' => trim($passenger->first_name.' '.$passenger->last_name) ?: '—',
-            'email' => $passenger->email ?: '—',
-            'phone' => $passenger->phone ?: '—',
+            'email' => $passenger->email ?: $booking->contact_email ?: $user?->email ?: '—',
+            'phone' => $passenger->phone ?: $bookingPhone ?: '—',
             'seats' => $passenger->relationLoaded('bookingSeats')
                 ? $passenger->bookingSeats->map(fn ($bookingSeat) => [
                 'flight' => $bookingSeat->flightSeat?->flight?->flight_number ?: 'Flight',
@@ -199,7 +225,7 @@ class Bookings extends Common
                 : ($user?->name ?: '—'),
             'passengers' => $passengers,
             'email' => $booking->contact_email ?: $passenger?->email ?: $user?->email ?: '—',
-            'phone' => trim(($booking->contact_phone_country_code ?? '').' '.($booking->contact_phone ?? ''))
+            'phone' => $bookingPhone
                 ?: ($passenger?->phone ?: '—'),
             'airline' => $flight?->airline?->name ?: '—',
             'flight' => $flight?->flight_number ?: '—',

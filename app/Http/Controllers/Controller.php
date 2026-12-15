@@ -83,7 +83,7 @@ abstract class Controller
         $items = $this->rememberCache(
             $modelClass,
             fn() => $this->service->allByRole($role),
-            $role . '_page_' . $page,  // <-- include page
+            $role . '_page_' . $page,  // <-- include page 
             60
         );
 

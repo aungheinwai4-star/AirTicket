@@ -2,147 +2,151 @@
 
 namespace App\Http\Controllers\Web;
 
+use App\Http\Controllers\Controller;
+use App\Models\Ticket;
+use App\Services\Tickets;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
 
-class ETicketManagementController
+class ETicketManagementController extends Controller
 {
-    private const TICKETS_KEY = 'admin_demo_e_tickets';
-    private const HISTORY_KEY = 'admin_demo_e_ticket_history';
+    private const HISTORY_KEY = 'admin_e_ticket_history';
     private const STATUSES = ['Active', 'Used', 'Cancelled', 'Refunded'];
-    private const AIRLINES = [
-        'Singapore Airlines',
-        'Emirates',
-        'Qatar Airways',
-        'ANA',
-        'British Airways',
-        'Thai Airways',
-        'Myanmar Airways International',
-    ];
 
-    public function index(Request $request): View
+    public function __construct(private Tickets $tickets)
     {
+        parent::__construct($this->tickets);
+    }
+
+    protected function getBladePath(?string $override = null): string
+    {
+        $routeName = $override ?? request()->route()?->getName();
+        $action = $routeName ? substr($routeName, strrpos($routeName, '.') + 1) : 'index';
+
+        return match ($action) {
+            'edit', 'update' => 'dashboard.etickets.form',
+            'show' => 'dashboard.etickets.show',
+            'search' => 'dashboard.etickets.search',
+            'lookup', 'lookup.submit' => 'dashboard.etickets.lookup',
+            'status', 'status.update' => 'dashboard.etickets.status',
+            'print', 'download' => 'dashboard.etickets.print',
+            default => 'dashboard.etickets.index',
+        };
+    }
+
+    public function index(): View
+    {
+        $request = request();
+        $this->authorize('viewAny', Ticket::class);
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
-            'airline' => ['nullable', Rule::in(self::AIRLINES)],
+            'airline' => ['nullable', 'string', 'max:150'],
             'status' => ['nullable', Rule::in(self::STATUSES)],
         ]);
-        $tickets = collect($this->tickets($request));
-        $search = mb_strtolower(trim((string) ($filters['search'] ?? '')), 'UTF-8');
-
-        if ($search !== '') {
-            $tickets = $tickets->filter(fn (array $ticket): bool => str_contains(
-                mb_strtolower(implode(' ', [
-                    $ticket['reference'],
-                    $ticket['passenger'],
-                    $ticket['airline'],
-                    $ticket['flight'],
-                ]), 'UTF-8'),
-                $search
-            ));
-        }
-        if (!empty($filters['airline'])) {
-            $tickets = $tickets->where('airline', $filters['airline']);
-        }
-        if (!empty($filters['status'])) {
-            $tickets = $tickets->where('status', $filters['status']);
-        }
+        $indexData = $this->tickets->getIndexData();
 
         return view('dashboard.etickets.index', [
-            'tickets' => $this->paginateTickets($tickets->values(), $request),
+            'tickets' => $this->records($this->tickets->allByRole()),
             'filters' => $filters,
-            'airlines' => self::AIRLINES,
+            'airlines' => $indexData['airlines'],
             'statuses' => self::STATUSES,
         ]);
     }
 
     public function search(Request $request): View
     {
+        $this->authorize('viewAny', Ticket::class);
         $filters = $request->validate([
-            'pnr' => ['nullable', 'string', 'max:30'],
+            'pnr' => ['nullable', 'string', 'max:100'],
             'passenger' => ['nullable', 'string', 'max:100'],
-            'airline' => ['nullable', Rule::in(self::AIRLINES)],
+            'airline' => ['nullable', 'string', 'max:150'],
             'flight' => ['nullable', 'string', 'max:30'],
             'status' => ['nullable', Rule::in(self::STATUSES)],
             'date_from' => ['nullable', 'date'],
             'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
         ]);
-        $tickets = collect($this->tickets($request));
-        foreach ([
-            'pnr' => 'reference',
-            'passenger' => 'passenger',
-            'airline' => 'airline',
-            'flight' => 'flight',
-        ] as $filter => $field) {
-            $value = mb_strtolower(trim((string) ($filters[$filter] ?? '')), 'UTF-8');
-            if ($value !== '') {
-                $tickets = $tickets->filter(fn (array $ticket): bool => str_contains(
-                    mb_strtolower($ticket[$field], 'UTF-8'),
-                    $value
-                ));
-            }
-        }
-        if (!empty($filters['status'])) {
-            $tickets = $tickets->where('status', $filters['status']);
-        }
-        if (!empty($filters['date_from'])) {
-            $tickets = $tickets->filter(fn (array $ticket): bool => $ticket['issue_date'] >= $filters['date_from']);
-        }
-        if (!empty($filters['date_to'])) {
-            $tickets = $tickets->filter(fn (array $ticket): bool => $ticket['issue_date'] <= $filters['date_to']);
-        }
 
         return view('dashboard.etickets.search', [
-            'tickets' => $this->paginateTickets($tickets->values(), $request),
+            'tickets' => $this->records($this->tickets->allByRole()),
             'filters' => $filters,
-            'airlines' => self::AIRLINES,
+            'airlines' => $this->tickets->getIndexData()['airlines'],
             'statuses' => self::STATUSES,
             'searched' => $request->query->count() > 0,
         ]);
     }
 
+    public function editPage($id = null): View
+    {
+        $id = request()->route('id') ?? $id;
+        abort_if($id === null, 404);
+
+        $ticket = $this->tickets->findById((int) $id);
+        $this->authorize('update', $ticket);
+
+        return view($this->getBladePath(), array_merge(
+            ['data' => $ticket],
+            $this->tickets->getFormData($ticket)
+        ));
+    }
+
     public function lookup(): View
     {
+        $this->authorize('viewAny', Ticket::class);
+
         return view('dashboard.etickets.lookup');
     }
 
     public function lookupByReference(Request $request): RedirectResponse
     {
+        $this->authorize('viewAny', Ticket::class);
         $validated = $request->validate([
-            'pnr' => ['required', 'string', 'max:30'],
+            'pnr' => ['required', 'string', 'max:100'],
         ]);
-        $reference = strtoupper(trim($validated['pnr']));
-        $tickets = $this->tickets($request);
 
-        if (!isset($tickets[$reference])) {
+        try {
+            $ticket = $this->tickets->findForAdmin(trim($validated['pnr']));
+        } catch (ModelNotFoundException) {
             return back()->withInput()->withErrors([
                 'pnr' => 'No e-ticket was found for that PNR.',
             ]);
         }
 
-        return redirect()->route('role.etickets.show', ['ticket' => $reference]);
+        return redirect()->route('role.etickets.show', ['ticket' => $ticket->ticket_number]);
     }
 
-    public function show(Request $request): View
+    public function show($ticket): View
     {
+        $ticket = $this->tickets->findForAdmin((string) request()->route('ticket', $ticket));
+        $this->authorize('view', $ticket);
+
         return view('dashboard.etickets.show', [
-            'ticket' => $this->findTicket($request, (string) $request->route('ticket')),
+            'ticket' => $this->tickets->adminRecord($ticket),
         ]);
     }
 
     public function status(Request $request): View
     {
+        $this->authorize('viewAny', Ticket::class);
         $reference = strtoupper(trim((string) $request->query('pnr', '')));
-        $tickets = $this->tickets($request);
+        $ticket = null;
+
+        if ($reference !== '') {
+            try {
+                $ticket = $this->tickets->adminRecord($this->tickets->findForAdmin($reference));
+            } catch (ModelNotFoundException) {
+                $ticket = null;
+            }
+        }
 
         return view('dashboard.etickets.status', [
-            'ticket' => $reference === '' ? null : ($tickets[$reference] ?? null),
+            'ticket' => $ticket,
             'pnr' => $reference,
             'statuses' => self::STATUSES,
         ]);
@@ -151,29 +155,32 @@ class ETicketManagementController
     public function updateStatus(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'pnr' => ['required', 'string', 'max:30'],
+            'pnr' => ['required', 'string', 'max:100'],
             'status' => ['required', Rule::in(self::STATUSES)],
             'remarks' => ['nullable', 'string', 'max:500'],
         ]);
         $reference = strtoupper(trim($validated['pnr']));
-        $tickets = $this->tickets($request);
 
-        if (!isset($tickets[$reference])) {
+        try {
+            $ticket = $this->tickets->findForAdmin($reference);
+            $this->authorize('update', $ticket);
+            $previous = $this->tickets->adminRecord($ticket);
+            $updated = $this->tickets->updateStatusByReference($reference, $validated['status']);
+            $record = $this->tickets->adminRecord($updated);
+        } catch (ModelNotFoundException) {
             return back()->withInput()->withErrors([
                 'pnr' => 'No e-ticket was found for that PNR.',
             ]);
+        } catch (ValidationException $exception) {
+            return back()->withInput()->withErrors($exception->errors());
         }
 
-        $previousStatus = $tickets[$reference]['status'];
-        $tickets[$reference]['status'] = $validated['status'];
-        $request->session()->put(self::TICKETS_KEY, $tickets);
-
-        if ($previousStatus !== $validated['status']) {
+        if ($previous['status'] !== $record['status']) {
             $history = $request->session()->get(self::HISTORY_KEY, []);
             array_unshift($history, [
                 'reference' => $reference,
-                'previous_status' => $previousStatus,
-                'status' => $validated['status'],
+                'previous_status' => $previous['status'],
+                'status' => $record['status'],
                 'remarks' => trim((string) ($validated['remarks'] ?? '')),
                 'date' => now()->toDateTimeString(),
             ]);
@@ -186,87 +193,29 @@ class ETicketManagementController
 
     public function print(Request $request): View
     {
+        $ticket = $this->tickets->findForAdmin((string) $request->route('ticket'));
+        $this->authorize('view', $ticket);
+
         return view('dashboard.etickets.print', [
-            'ticket' => $this->findTicket($request, (string) $request->route('ticket')),
+            'ticket' => $this->tickets->adminRecord($ticket),
         ]);
     }
 
     public function download(Request $request): Response
     {
-        $ticket = $this->findTicket($request, (string) $request->route('ticket'));
+        $ticket = $this->tickets->findForAdmin((string) $request->route('ticket'));
+        $this->authorize('view', $ticket);
+        $record = $this->tickets->adminRecord($ticket);
 
-        return Pdf::loadView('dashboard.etickets.pdf', ['ticket' => $ticket])
+        return Pdf::loadView('dashboard.etickets.pdf', ['ticket' => $record])
             ->setPaper('a4')
-            ->download('e-ticket-'.$ticket['reference'].'.pdf');
+            ->download('e-ticket-'.$record['reference'].'.pdf');
     }
 
-    private function paginateTickets(Collection $tickets, Request $request): LengthAwarePaginator
+    private function records(LengthAwarePaginator $tickets): LengthAwarePaginator
     {
-        $perPage = 6;
-        $page = max(1, (int) $request->query('page', 1));
-
-        return new LengthAwarePaginator(
-            $tickets->forPage($page, $perPage)->values(),
-            $tickets->count(),
-            $perPage,
-            $page,
-            ['path' => $request->url(), 'query' => $request->query()]
+        return $tickets->setCollection(
+            $tickets->getCollection()->map(fn (Ticket $ticket) => $this->tickets->adminRecord($ticket))
         );
-    }
-
-    private function findTicket(Request $request, string $reference): array
-    {
-        $ticket = $this->tickets($request)[strtoupper(trim($reference))] ?? null;
-        abort_if($ticket === null, 404);
-
-        return $ticket;
-    }
-
-    private function tickets(Request $request): array
-    {
-        return $request->session()->get(self::TICKETS_KEY, [
-            'SJ2026117001' => [
-                'reference' => 'SJ2026117001', 'passenger' => 'Aung Hein Wai',
-                'email' => 'aungheinwai@gmail.com', 'phone' => '+959 123 456 789',
-                'airline' => 'Singapore Airlines', 'flight' => 'SQ978',
-                'route' => 'Yangon (RGN) → Singapore (SIN)', 'issue_date' => '2026-11-17',
-                'departure' => '10:30 AM', 'seat' => '12A', 'status' => 'Active', 'amount' => 620.00,
-            ],
-            'SJ2026117002' => [
-                'reference' => 'SJ2026117002', 'passenger' => 'May Thazin',
-                'email' => 'may.thazin@example.com', 'phone' => '+959 421 555 018',
-                'airline' => 'Emirates', 'flight' => 'EK348',
-                'route' => 'Yangon (RGN) → Dubai (DXB)', 'issue_date' => '2026-11-17',
-                'departure' => '02:15 PM', 'seat' => '22B', 'status' => 'Active', 'amount' => 840.00,
-            ],
-            'SJ2026117003' => [
-                'reference' => 'SJ2026117003', 'passenger' => 'Ko Zaw Min',
-                'email' => 'zawmin@example.com', 'phone' => '+959 777 123 456',
-                'airline' => 'Qatar Airways', 'flight' => 'QR721',
-                'route' => 'Yangon (RGN) → Doha (DOH)', 'issue_date' => '2026-11-16',
-                'departure' => '08:45 PM', 'seat' => '8C', 'status' => 'Used', 'amount' => 710.00,
-            ],
-            'SJ2026117004' => [
-                'reference' => 'SJ2026117004', 'passenger' => 'Thandar Htwe',
-                'email' => 'thandar@example.com', 'phone' => '+959 250 987 321',
-                'airline' => 'ANA', 'flight' => 'NH203',
-                'route' => 'Yangon (RGN) → Tokyo (NRT)', 'issue_date' => '2026-11-16',
-                'departure' => '11:20 PM', 'seat' => '9A', 'status' => 'Active', 'amount' => 590.00,
-            ],
-            'SJ2026117005' => [
-                'reference' => 'SJ2026117005', 'passenger' => 'Min Khant',
-                'email' => 'minkhant@example.com', 'phone' => '+959 421 777 902',
-                'airline' => 'British Airways', 'flight' => 'BA215',
-                'route' => 'Yangon (RGN) → London (LHR)', 'issue_date' => '2026-11-15',
-                'departure' => '06:00 PM', 'seat' => '14D', 'status' => 'Cancelled', 'amount' => 920.00,
-            ],
-            'SJ2026117006' => [
-                'reference' => 'SJ2026117006', 'passenger' => 'Su Myat',
-                'email' => 'su.myat@example.com', 'phone' => '+959 421 334 218',
-                'airline' => 'Singapore Airlines', 'flight' => 'SQ619',
-                'route' => 'Yangon (RGN) → Singapore (SIN)', 'issue_date' => '2026-11-15',
-                'departure' => '07:25 PM', 'seat' => '18F', 'status' => 'Active', 'amount' => 650.00,
-            ],
-        ]);
     }
 }

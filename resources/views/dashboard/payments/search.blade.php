@@ -28,7 +28,7 @@
             <select name="method" class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500">
                 <option value="">All Methods</option>
                 @foreach ($methods as $method)
-                    <option value="{{ $method }}" @selected(($filters['method'] ?? '') === $method)>{{ $method }}</option>
+                    <option value="{{ $method->key }}" @selected(($filters['method'] ?? '') === $method->key)>{{ $method->label ?: $method->value }}</option>
                 @endforeach
             </select>
         </label>

@@ -53,7 +53,7 @@ class AddOnRepository extends BaseRepository implements AddOnInterface
 
     public function getHistory(): Collection
     {
-        return AddOnHistory::query()->with('user:id,first_name,name')->latest()->limit(100)->get();
+        return AddOnHistory::query()->with('user:id,first_name,middle_name,last_name')->latest()->limit(100)->get();
     }
 
     public function recordHistory(array $data): AddOnHistory

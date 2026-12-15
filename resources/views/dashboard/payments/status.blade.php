@@ -30,7 +30,7 @@
                         <tr class="text-slate-700 hover:bg-slate-50">
                             <td class="whitespace-nowrap px-4 py-3.5 font-semibold text-[#18315d]">{{ $payment['payment_id'] }}</td>
                             <td class="px-4 py-3.5">{{ $payment['customer'] }}</td>
-                            <td class="whitespace-nowrap px-4 py-3.5 font-semibold">${{ number_format($payment['amount'], 2) }}</td>
+                            <td class="whitespace-nowrap px-4 py-3.5 font-semibold">{{ $payment['currency'] }} {{ number_format($payment['amount'], 2) }}</td>
                             <td class="px-4 py-3.5">{{ $payment['status'] }}</td>
                             <td class="px-4 py-3.5">
                                 <label class="sr-only" for="payment-status-{{ $payment['payment_id'] }}">Status for {{ $payment['payment_id'] }}</label>
@@ -45,6 +45,11 @@
                 </tbody>
             </table>
         </div>
+        @if ($payments->hasPages())
+            <footer class="flex justify-end border-t border-slate-100 px-4 py-3">
+                {{ $payments->links() }}
+            </footer>
+        @endif
         <footer class="flex justify-end border-t border-slate-100 px-4 py-3">
             <button type="submit" class="inline-flex min-h-10 items-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700"><x-icon name="check" class="h-4 w-4" />Save Status Changes</button>
         </footer>

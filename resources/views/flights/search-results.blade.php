@@ -129,10 +129,69 @@
 
         <div
             x-data="{
+                tripType: @js($flightSearch['trip_type']),
                 outboundFlightId: '',
                 returnFlightId: '',
                 outboundCurrencyId: '',
-                returnCurrencyId: ''
+                returnCurrencyId: '',
+                selectionMessage: '',
+                selectOutbound(flightId, currencyId) {
+                    if (this.returnFlightId === flightId) {
+                        this.returnFlightId = '';
+                        this.returnCurrencyId = '';
+                        this.selectionMessage = 'A flight cannot be selected as both the departure and return flight.';
+                    } else {
+                        this.selectionMessage = '';
+                    }
+
+                    this.outboundFlightId = flightId;
+                    this.outboundCurrencyId = currencyId;
+
+                    if (this.returnFlightId && this.returnCurrencyId !== currencyId) {
+                        this.returnFlightId = '';
+                        this.returnCurrencyId = '';
+                    }
+
+                    if (this.tripType === 'one_way') {
+                        this.submitSelection();
+                    }
+                },
+                selectReturn(flightId, currencyId) {
+                    if (! this.outboundFlightId) {
+                        this.selectionMessage = 'Please select a departure flight before selecting a return flight.';
+                        return;
+                    }
+
+                    if (this.outboundFlightId === flightId) {
+                        this.selectionMessage = 'A flight cannot be selected as both the departure and return flight.';
+                        return;
+                    }
+
+                    this.returnFlightId = flightId;
+                    this.returnCurrencyId = currencyId;
+                    this.selectionMessage = '';
+
+                    if (this.outboundCurrencyId !== currencyId) {
+                        this.outboundFlightId = '';
+                        this.outboundCurrencyId = '';
+                        this.returnFlightId = '';
+                        this.returnCurrencyId = '';
+                        this.selectionMessage = 'The departure and return flights must use the same currency.';
+                        return;
+                    }
+
+                    this.submitSelection();
+                },
+                submitSelection() {
+                    this.$nextTick(() => {
+                        if (
+                            this.outboundFlightId
+                            && (this.tripType === 'one_way' || this.returnFlightId)
+                        ) {
+                            this.$refs.flightSelectionForm.requestSubmit();
+                        }
+                    });
+                }
             }"
             class="mt-5"
         >
@@ -151,6 +210,13 @@
                 @if ($flightSearch['trip_type'] === 'round_trip')
                     <input type="hidden" name="return_flight_id" x-model="returnFlightId">
                 @endif
+
+                <p
+                    x-show="selectionMessage"
+                    x-text="selectionMessage"
+                    role="alert"
+                    class="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800"
+                ></p>
 
                 <section class="mt-6">
                     <div class="mb-3 flex items-end justify-between gap-3">

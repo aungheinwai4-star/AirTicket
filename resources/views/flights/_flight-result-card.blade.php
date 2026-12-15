@@ -60,7 +60,7 @@
     @elseif ($direction === 'outbound')
         <button
             type="button"
-            @click="outboundFlightId = '{{ $flight->id }}'; outboundCurrencyId = '{{ $currencyId }}'; if (returnCurrencyId !== outboundCurrencyId) { returnFlightId = ''; returnCurrencyId = ''; } $nextTick(() => { if (outboundFlightId) $refs.flightSelectionForm.requestSubmit() })"
+            @click="selectOutbound('{{ $flight->id }}', '{{ $currencyId }}')"
             :aria-pressed="outboundFlightId === '{{ $flight->id }}'"
             :class="outboundFlightId === '{{ $flight->id }}' ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-[#1265d8] hover:bg-blue-800'"
             aria-disabled="{{ $canBook ? 'false' : 'true' }}"
@@ -76,7 +76,7 @@
     @else
         <button
             type="button"
-            @click="returnFlightId = '{{ $flight->id }}'; returnCurrencyId = '{{ $currencyId }}'; if (outboundCurrencyId !== returnCurrencyId) { outboundFlightId = ''; outboundCurrencyId = ''; } $nextTick(() => { if (outboundFlightId && returnFlightId) $refs.flightSelectionForm.requestSubmit() })"
+            @click="selectReturn('{{ $flight->id }}', '{{ $currencyId }}')"
             :aria-pressed="returnFlightId === '{{ $flight->id }}'"
             :class="returnFlightId === '{{ $flight->id }}' ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-[#1265d8] hover:bg-blue-800'"
             aria-disabled="{{ $canBook ? 'false' : 'true' }}"

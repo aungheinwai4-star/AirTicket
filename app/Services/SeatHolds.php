@@ -26,6 +26,7 @@ class SeatHolds extends Common
     {
         $query = $this->repository->query()->with([
             'user:id,first_name,middle_name,last_name,email',
+            'bookingPassenger:id,booking_id,first_name,last_name,email,phone',
             'flightSeat:id,flight_id,aircraft_seat_id,status_id',
             'flightSeat.flight:id,flight_number,departure_datetime',
             'flightSeat.aircraftSeat:id,seat_class_id,seat_number',
@@ -46,6 +47,11 @@ class SeatHolds extends Common
                     ->orWhere('middle_name', 'like', "%{$search}%")
                     ->orWhere('last_name', 'like', "%{$search}%")
                     ->orWhere('email', 'like', "%{$search}%"))
+                    ->orWhereHas('bookingPassenger', fn (Builder $passengerQuery) => $passengerQuery
+                        ->where('first_name', 'like', "%{$search}%")
+                        ->orWhere('last_name', 'like', "%{$search}%")
+                        ->orWhere('email', 'like', "%{$search}%")
+                        ->orWhere('phone', 'like', "%{$search}%"))
                     ->orWhereHas('flightSeat', fn (Builder $seatQuery) => $seatQuery
                         ->whereHas('flight', fn (Builder $flightQuery) => $flightQuery
                             ->where('flight_number', 'like', "%{$search}%"))
@@ -132,9 +138,16 @@ class SeatHolds extends Common
                 $current->booking_passenger_id !== null
                 && (
                     (int) $current->flight_seat_id !== (int) $data['flight_seat_id']
-                    || (int) $current->user_id !== (int) $data['user_id']
+                    || (array_key_exists('user_id', $data)
+                        && (int) ($current->user_id ?? 0) !== (int) $data['user_id'])
                 )
             ) {
+                if ($current->user_id === null && (int) $current->flight_seat_id !== (int) $data['flight_seat_id']) {
+                    throw ValidationException::withMessages([
+                        'flight_seat_id' => 'A guest booking seat hold cannot be reassigned to another seat.',
+                    ]);
+                }
+
                 $data = $this->withoutCustomerSelectionData($data);
             }
 
@@ -155,6 +168,7 @@ class SeatHolds extends Common
         $seatHold = parent::findById($id);
         $seatHold->load([
             'user',
+            'bookingPassenger:id,booking_id,first_name,last_name,email,phone',
             'flightSeat.flight.airline',
             'flightSeat.aircraftSeat.aircraft',
             'flightSeat.aircraftSeat.seatClass',

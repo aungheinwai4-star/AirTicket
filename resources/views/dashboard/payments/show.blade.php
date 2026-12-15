@@ -17,7 +17,9 @@
             <h1 id="payment-details-heading" class="text-2xl font-bold tracking-tight text-[#122b56]">Payment Details</h1>
             <p class="mt-1 text-sm text-slate-500">Payment ID: <span class="font-semibold text-slate-700">{{ $payment['payment_id'] }}</span></p>
         </div>
-        <a href="{{ route('role.payments.index') }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"><x-icon name="arrow-left" class="h-4 w-4" />Back to List</a>
+        <div class="flex flex-wrap gap-2">
+            <a href="{{ route('role.payments.index') }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"><x-icon name="arrow-left" class="h-4 w-4" />Back to List</a>
+        </div>
     </header>
 
     <div class="grid items-start gap-5 lg:grid-cols-[0.8fr_1.2fr]">
@@ -40,7 +42,7 @@
                 <p class="mt-1 text-sm text-slate-500">{{ $payment['payment_id'] }}</p>
             </div>
             <dl class="mt-5 space-y-3 border-t border-slate-200/70 pt-4 text-sm">
-                <div class="flex justify-between gap-3"><dt class="text-slate-500">Amount</dt><dd class="font-bold text-[#18315d]">${{ number_format($payment['amount'], 2) }}</dd></div>
+                <div class="flex justify-between gap-3"><dt class="text-slate-500">Amount</dt><dd class="font-bold text-[#18315d]">{{ $payment['currency'] }} {{ number_format($payment['amount'], 2) }}</dd></div>
                 <div class="flex justify-between gap-3"><dt class="text-slate-500">Payment Method</dt><dd class="font-semibold text-slate-800">{{ $payment['method_details'] }}</dd></div>
                 <div class="flex justify-between gap-3"><dt class="text-slate-500">Payment Date</dt><dd class="text-right font-medium text-slate-800">{{ \Illuminate\Support\Carbon::parse($payment['date'])->format('M d, Y') }} · {{ $payment['time'] }}</dd></div>
             </dl>

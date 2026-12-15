@@ -28,6 +28,19 @@ class AdminDashboardTest extends TestCase
         $this->get(route('dashboard'))->assertForbidden();
     }
 
+    public function test_my_refunds_menu_is_visible_to_customers_but_hidden_from_admins(): void
+    {
+        $customer = User::factory()->create();
+        $this->actingAs($customer)->get('/')
+            ->assertOk()
+            ->assertSee('My refunds');
+
+        $admin = $this->createAdminUser();
+        $this->actingAs($admin)->get('/')
+            ->assertOk()
+            ->assertDontSee('My refunds');
+    }
+
     public function test_super_admin_dashboard_renders_live_metrics_and_database_empty_states(): void
     {
         $user = $this->createAdminUser();

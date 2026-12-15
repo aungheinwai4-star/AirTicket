@@ -32,9 +32,18 @@
                         </td>
                         <td class="whitespace-nowrap px-4 py-3.5">{{ \Illuminate\Support\Carbon::parse($ticket['issue_date'])->format('M d, Y') }}</td>
                         <td class="px-4 py-3.5 text-right">
-                            <a href="{{ route('role.etickets.show', ['ticket' => $ticket['reference']]) }}" class="inline-flex h-8 w-8 items-center justify-center rounded-md bg-blue-50 text-blue-700 transition hover:bg-blue-100" aria-label="View e-ticket {{ $ticket['reference'] }}" title="View details">
-                                <x-icon name="arrow-up-right" class="h-4 w-4" />
-                            </a>
+                            <div class="inline-flex items-center gap-1.5">
+                                <a href="{{ route('role.etickets.show', ['ticket' => $ticket['reference']]) }}" class="inline-flex h-8 w-8 items-center justify-center rounded-md bg-blue-50 text-blue-700 transition hover:bg-blue-100" aria-label="View e-ticket {{ $ticket['reference'] }}" title="View details">
+                                    <x-icon name="arrow-up-right" class="h-4 w-4" />
+                                </a>
+                                @can('manage flights')
+                                    <a href="{{ route('role.etickets.edit', ['id' => $ticket['id']]) }}" class="inline-flex h-8 items-center rounded-md border border-slate-200 px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Edit</a>
+                                    <form method="POST" action="{{ route('role.etickets.destroy', ['id' => $ticket['id']]) }}" onsubmit="return confirm('Delete this e-ticket?');">
+                                        @csrf @method('DELETE')
+                                        <button type="submit" class="inline-flex h-8 items-center rounded-md border border-rose-200 px-2 text-xs font-semibold text-rose-700 hover:bg-rose-50">Delete</button>
+                                    </form>
+                                @endcan
+                            </div>
                         </td>
                     </tr>
                 @empty

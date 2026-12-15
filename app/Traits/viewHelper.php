@@ -12,7 +12,8 @@ trait viewHelper
      */
     protected function getBladePath(?string $override = null): string
     {
-        $routeName = $override ?? Route::currentRouteName();
+        $routeName = $override ??
+        Route::currentRouteName();
 
         // Remove duplicate "backend." if exists
         $routeName = preg_replace('/^backend\.backend\./', 'backend.', $routeName);
@@ -152,5 +153,5 @@ trait viewHelper
     /**
      * Notify all admins after store
      */
-    
+
 }

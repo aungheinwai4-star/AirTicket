@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Payment extends BaseModel
 {
@@ -38,6 +39,15 @@ class Payment extends BaseModel
         return $this->belongsTo(MasterDataItem::class, 'payment_method_id');
     }
 
+    public function getDisplayMethodAttribute(): string
+    {
+        if (strtolower((string) $this->gateway_name) === 'stripe') {
+            return 'Stripe';
+        }
+
+        return $this->paymentMethod?->label ?: $this->paymentMethod?->value ?: '—';
+    }
+
     public function paymentStatus(): BelongsTo
     {
         return $this->belongsTo(MasterDataItem::class, 'payment_status_id');
@@ -46,5 +56,10 @@ class Payment extends BaseModel
     public function currency(): BelongsTo
     {
         return $this->belongsTo(MasterDataItem::class, 'currency_id');
+    }
+
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(Refund::class);
     }
 }

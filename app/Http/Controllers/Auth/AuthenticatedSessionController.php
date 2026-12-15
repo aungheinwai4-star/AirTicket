@@ -47,7 +47,7 @@ class AuthenticatedSessionController extends Controller
         $request->authenticate();
         $request->session()->regenerate();
 
-        return redirect()->to(AdminDashboardAccess::dashboardUrlFor($user));
+        return redirect()->intended(AdminDashboardAccess::dashboardUrlFor($user));
     }
 
     public function destroy(Request $request): RedirectResponse

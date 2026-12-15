@@ -59,6 +59,18 @@ class MasterDataCategorySeeder extends Seeder
                 'sort_order' => 8,
             ],
             [
+                'key' => 'refund-status',
+                'name' => 'Refund Status',
+                'description' => 'Customer refund request and processing statuses.',
+                'sort_order' => 15,
+            ],
+            [
+                'key' => 'cancellation-status',
+                'name' => 'Cancellation Status',
+                'description' => 'Customer and administrator cancellation request statuses.',
+                'sort_order' => 16,
+            ],
+            [
                 'key' => 'seat-class',
                 'name' => 'Seat Class',
                 'description' => 'Available aircraft and flight seat classes.',

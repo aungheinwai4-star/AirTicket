@@ -14,8 +14,11 @@ class BookingReviewController extends Controller
     {
         $data = $request->validate(['booking_id' => ['required', 'integer', 'min:1']]);
         $user = $request->user();
-        abort_unless($user instanceof User, 403);
-        $booking = $customerAddOns->checkoutDataForCustomer($user, (int) $data['booking_id']);
+        $booking = $customerAddOns->checkoutDataForCustomer(
+            $user instanceof User ? $user : null,
+            (int) $data['booking_id'],
+            $request->session()->get('customer_booking_token')
+        );
 
         return view('flights.booking-review', [
             'booking' => $booking,

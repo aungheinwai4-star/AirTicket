@@ -70,6 +70,12 @@
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                         @foreach ($seatHolds as $seatHold)
+                            @php
+                                $passenger = $seatHold->bookingPassenger;
+                                $customerName = $seatHold->user?->name ?: trim(($passenger?->first_name ?? '') . ' ' . ($passenger?->last_name ?? ''));
+                                $customerEmail = $seatHold->user?->email ?: $passenger?->email;
+                                $customerPhone = $passenger?->phone;
+                            @endphp
                             <tr class="transition-colors hover:bg-slate-50/70">
                                 <td class="px-5 py-4">
                                     <a class="text-sm font-semibold text-blue-700 hover:underline" href="{{ route('role.seats.holds.show', ['id' => $seatHold->id]) }}">
@@ -81,8 +87,9 @@
                                     </p>
                                 </td>
                                 <td class="px-5 py-4">
-                                    <p class="text-sm font-medium text-slate-800">{{ $seatHold->user?->name ?: $seatHold->user?->email ?: '—' }}</p>
-                                    <p class="mt-0.5 text-xs text-slate-500">{{ $seatHold->user?->email }}</p>
+                                    <p class="text-sm font-medium text-slate-800">{{ $customerName ?: $customerEmail ?: '—' }}</p>
+                                    <p class="mt-0.5 text-xs text-slate-500">{{ $customerEmail ?: '—' }}</p>
+                                    <p class="mt-0.5 text-xs text-slate-500">{{ $customerPhone ?: '—' }}</p>
                                 </td>
                                 <td class="px-5 py-4 text-sm text-slate-700">{{ $seatHold->expires_at->format('Y-m-d H:i:s') }}</td>
                                 <td class="px-5 py-4">

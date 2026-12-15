@@ -13,6 +13,10 @@ use App\Http\Controllers\Web\AirportController;
 use App\Http\Controllers\Web\BookingManagementController;
 use App\Http\Controllers\Web\BookingSeatManagementController;
 use App\Http\Controllers\Web\BookingReviewController;
+use App\Http\Controllers\Web\CancellationManagementController;
+use App\Http\Controllers\Web\CancellationPolicyManagementController;
+use App\Http\Controllers\Web\CustomerCancellationController;
+use App\Http\Controllers\Web\CustomerRefundController;
 use App\Http\Controllers\Web\DashboardController;
 use App\Http\Controllers\Web\ETicketManagementController;
 use App\Http\Controllers\Web\FareController;
@@ -27,6 +31,7 @@ use App\Http\Controllers\Web\PassengerDetailsController;
 use App\Http\Controllers\Web\PassengerManagementController;
 use App\Http\Controllers\Web\PaymentController;
 use App\Http\Controllers\Web\PaymentManagementController;
+use App\Http\Controllers\Web\RefundManagementController;
 use App\Http\Controllers\Web\PermissionController;
 use App\Http\Controllers\Web\RoleController;
 use App\Http\Controllers\Web\SeatManagementController;
@@ -40,21 +45,13 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', FlightSearchController::class)->name('home');
 Route::get('/flights/passenger-details', PassengerDetailsController::class)
     ->name('flights.passenger-details');
-Route::middleware('auth')->group(function () {
-    Route::post('/flights/passenger-details', [PassengerDetailsController::class, 'savePassengerDetails'])
-        ->name('flights.passenger-details.store');
-});
-Route::middleware('auth')->group(function () {
-    Route::get('/flights/seats', SeatSelectionController::class)
-        ->name('flights.seats');
-    Route::post('/flights/seats', [SeatSelectionController::class, 'saveSeats'])
-        ->name('flights.seats.store');
-});
-Route::middleware('auth')->group(function () {
-    Route::get('/flights/add-ons', AddOnsController::class)->name('flights.add-ons');
-    Route::post('/flights/add-ons', [AddOnsController::class, 'saveSelection'])->name('flights.add-ons.store');
-    Route::get('/flights/booking-review', BookingReviewController::class)->name('flights.booking-review');
-});
+Route::post('/flights/passenger-details', [PassengerDetailsController::class, 'savePassengerDetails'])
+    ->name('flights.passenger-details.store');
+Route::get('/flights/seats', SeatSelectionController::class)->name('flights.seats');
+Route::post('/flights/seats', [SeatSelectionController::class, 'saveSeats'])->name('flights.seats.store');
+Route::get('/flights/add-ons', AddOnsController::class)->name('flights.add-ons');
+Route::post('/flights/add-ons', [AddOnsController::class, 'saveSelection'])->name('flights.add-ons.store');
+Route::get('/flights/booking-review', BookingReviewController::class)->name('flights.booking-review');
 
 Route::get('/dashboard', DashboardController::class)
     ->middleware(['auth', 'verified', 'can:access-admin-dashboard'])
@@ -239,6 +236,42 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
                 Route::get('/{booking}', 'show')->name('show');
             });
 
+        Route::prefix('cancellations')
+            ->name('cancellations.')
+            ->middleware(['verified', 'can:manage flights'])
+            ->controller(CancellationManagementController::class)
+            ->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::get('/requests/{cancellation}', 'showCancellation')->whereNumber('cancellation')->name('show');
+                Route::post('/requests/{cancellation}/approve', 'approve')->whereNumber('cancellation')->name('approve');
+                Route::post('/requests/{cancellation}/reject', 'reject')->whereNumber('cancellation')->name('reject');
+                Route::post('/requests/{cancellation}/complete', 'complete')->whereNumber('cancellation')->name('complete');
+                Route::get('/{booking}', 'create')->name('create');
+                Route::post('/{booking}', 'storeCancellation')->name('store');
+            });
+
+        Route::prefix('refunds')
+            ->name('refunds.')
+            ->middleware(['verified', 'can:manage flights'])
+            ->controller(RefundManagementController::class)
+            ->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::post('/{refund}/process', 'process')->whereNumber('refund')->name('process');
+                Route::get('/{refund}', 'showRefund')->whereNumber('refund')->name('show');
+            });
+
+        Route::prefix('cancellation-policies')
+            ->name('cancellation-policies.')
+            ->middleware(['verified', 'can:manage flights'])
+            ->controller(CancellationPolicyManagementController::class)
+            ->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::get('/create', 'create')->name('create');
+                Route::post('/', 'store')->name('store');
+                Route::get('/{policy}/edit', 'edit')->whereNumber('policy')->name('edit');
+                Route::put('/{policy}', 'updatePolicy')->whereNumber('policy')->name('update');
+            });
+
         Route::prefix('booking-seats')
             ->name('booking-seats.')
             ->middleware(['verified', 'can:manage flights'])
@@ -264,6 +297,9 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
                 Route::post('/details', 'lookupByReference')->name('lookup.submit');
                 Route::get('/status', 'status')->name('status');
                 Route::put('/status', 'updateStatus')->name('status.update');
+                Route::get('/{id}/edit', 'editPage')->whereNumber('id')->name('edit');
+                Route::put('/{id}', 'update')->whereNumber('id')->name('update');
+                Route::delete('/{id}', 'destroy')->whereNumber('id')->name('destroy');
                 Route::get('/{ticket}/download', 'download')->name('download');
                 Route::get('/{ticket}/print', 'print')->name('print');
                 Route::get('/{ticket}', 'show')->name('show');
@@ -276,12 +312,17 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
             ->group(function () {
                 Route::get('/', 'index')->name('index');
                 Route::get('/search', 'search')->name('search');
+                Route::get('/create', 'createPage')->name('create');
+                Route::post('/', 'store')->name('store');
                 Route::get('/history', 'history')->name('history');
                 Route::get('/verify', 'verify')->name('verify');
                 Route::post('/verify', 'updateVerification')->name('verify.update');
                 Route::get('/status', 'status')->name('status');
                 Route::put('/status', 'updateStatus')->name('status.update');
                 Route::get('/export', 'export')->name('export');
+                Route::get('/{id}/edit', 'editPage')->whereNumber('id')->name('edit');
+                Route::put('/{id}', 'update')->whereNumber('id')->name('update');
+                Route::delete('/{id}', 'destroy')->whereNumber('id')->name('destroy');
                 Route::get('/{payment}', 'show')->name('show');
             });
 
@@ -471,14 +512,32 @@ Route::prefix('messages')
         Route::delete('/{message}/{key}', [MessageController::class, 'destroy'])->name('destroy');
     });
 
+Route::post('/payment/stripe/webhook', [PaymentController::class, 'stripeWebhook'])
+    ->name('payment.stripe.webhook');
+
 Route::middleware('auth')->group(function () {
     Route::get('/payment/select', [PaymentController::class, 'showPaymentForm'])->name('payment.select');
     Route::post('/payment/demo-confirmation', [PaymentController::class, 'confirmDemoBooking'])->name('payment.demo-confirmation');
     Route::get('/payment/confirmation', [PaymentController::class, 'showDemoConfirmation'])->name('payment.confirmation');
+    Route::get('/payment/confirmation/{bookingId}/cancel', [CustomerCancellationController::class, 'create'])
+        ->whereNumber('bookingId')->name('payment.cancel-booking.create');
+    Route::post('/payment/confirmation/{bookingId}/cancel/summary', [CustomerCancellationController::class, 'storeSummary'])
+        ->whereNumber('bookingId')->name('payment.cancel-booking.store-summary');
+    Route::get('/payment/confirmation/{bookingId}/cancel/summary', [CustomerCancellationController::class, 'summary'])
+        ->whereNumber('bookingId')->name('payment.cancel-booking.summary');
+    Route::post('/payment/confirmation/{bookingId}/cancel/confirm', [CustomerCancellationController::class, 'confirmCancellation'])
+        ->whereNumber('bookingId')->name('payment.cancel-booking.store');
+    Route::get('/payment/confirmation/{bookingId}/cancel/success/{cancellationId}', [CustomerCancellationController::class, 'success'])
+        ->whereNumber(['bookingId', 'cancellationId'])->name('payment.cancel-booking.success');
     Route::get('/payment/confirmation/e-ticket', [PaymentController::class, 'downloadDemoETicket'])->name('payment.demo-ticket');
+    Route::get('/payment/confirmation/e-ticket/{ticketId}', [PaymentController::class, 'downloadDemoETicketForPassenger'])
+        ->whereNumber('ticketId')->name('payment.demo-ticket.passenger');
     Route::post('/payment/process', [PaymentController::class, 'processPayment'])->name('payment.process');
     Route::get('/payment/success', [PaymentController::class, 'paymentSuccess'])->name('payment.success');
     Route::get('/payment/cancel', [PaymentController::class, 'paymentCancel'])->name('payment.cancel');
+    Route::get('/my-refunds', [CustomerRefundController::class, 'listRefunds'])->name('payment.refunds.index');
+    Route::get('/my-refunds/{refundId}', [CustomerRefundController::class, 'refundDetails'])
+        ->whereNumber('refundId')->name('payment.refunds.show');
 });
 
 Route::middleware('auth')->group(function () {

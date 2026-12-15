@@ -5,6 +5,12 @@
         <p class="mt-2 text-sm leading-6 text-slate-500">Enter your details to access your workspace.</p>
     </div>
 
+    @if (str_starts_with((string) session('url.intended'), url('/payment')))
+        <p class="mb-5 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900" role="status">
+            Sign in to continue to payment. Your guest booking has been saved and will be ready after sign in.
+        </p>
+    @endif
+
     <x-auth-session-status class="mb-4" :status="session('status')" />
 
     @if ($errors->has('oauth'))

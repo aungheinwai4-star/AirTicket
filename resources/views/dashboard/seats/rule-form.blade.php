@@ -20,7 +20,7 @@
             <input name="name" value="{{ old('name', $rule['name'] ?? '') }}" required maxlength="120" class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500" placeholder="e.g. Window Seat Preference">
         </label>
         <label class="text-sm font-semibold text-slate-700">Applicable Class <span class="text-rose-600">*</span>
-            <select name="applicable_class" required class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500">
+            <select name="seat_class_id" required class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500">
                 @foreach ($cabins as $cabin)
                     <option value="{{ $cabin->id }}" @selected((string) old('seat_class_id', $rule['seat_class_id'] ?? ($cabins->first()?->id ?? '')) === (string) $cabin->id)>{{ $cabin->label ?: $cabin->value }}</option>
                 @endforeach

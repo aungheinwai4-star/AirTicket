@@ -18,7 +18,8 @@ class SeatSelectionController extends Controller
 
         return view('flights.seat-selection', $customerSeatSelection->pageData(
             $request->customer(),
-            (int) $data['booking_id']
+            (int) $data['booking_id'],
+            $request->guestToken()
         ));
     }
 
@@ -30,9 +31,8 @@ class SeatSelectionController extends Controller
         $booking = $customerSeatSelection->saveSelection(
             $request->customer(),
             (int) $data['booking_id'],
-            filter_var($data['skip_seats'] ?? false, FILTER_VALIDATE_BOOLEAN)
-                ? []
-                : ($data['selections'] ?? [])
+            $data['selections'] ?? [],
+            $request->guestToken()
         );
 
         return redirect()->route('flights.add-ons', [

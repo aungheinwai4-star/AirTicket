@@ -10,9 +10,23 @@
         activeLeg: {{ $legs->first()->getKey() }},
         activePassenger: {{ $passengers->first()->getKey() }},
         selectedSeats: @js($initialSelections),
+        requiredSeats: {{ $passengers->count() }},
+        legIds: @js($legs->pluck('id')->all()),
+        passengerIds: @js($passengers->pluck('id')->all()),
+        passengerLabels: @js($passengers->mapWithKeys(fn ($passenger) => [
+            (int) $passenger->getKey() => trim(
+                ($passenger->first_name ?: $passenger->last_name).' '.
+                ($passenger->first_name ? $passenger->last_name : '')
+            ),
+        ])->all()),
         isSelected(legId, passengerId, seatId) {
             const selection = (this.selectedSeats[legId] || {})[passengerId];
             return selection && Number(selection.id) === Number(seatId);
+        },
+        isSeatSelected(legId, seatId) {
+            return Object.values(this.selectedSeats[legId] || {}).some(selection =>
+                Number(selection.id) === Number(seatId)
+            );
         },
         seatTaken(legId, seatId) {
             return Object.entries(this.selectedSeats[legId] || {}).some(([passengerId, selection]) =>
@@ -44,10 +58,26 @@
                     price: this.priceFor(priceMap)
                 };
                 this.selectedSeats[legId] = selections;
+                this.activePassenger = this.nextPassengerId(legId);
             }
         },
-        clearSeats() {
-            this.selectedSeats = {};
+        selectionCount(legId) {
+            return Object.keys(this.selectedSeats[legId] || {}).length;
+        },
+        currentSelections(legId) {
+            return Object.entries(this.selectedSeats[legId] || {}).map(([passengerId, selection]) => ({
+                passengerId,
+                ...selection
+            }));
+        },
+        nextPassengerId(legId) {
+            const selections = this.selectedSeats[legId] || {};
+            return this.passengerIds.find(passengerId =>
+                selections[passengerId] === undefined
+            ) ?? this.activePassenger;
+        },
+        allSeatsSelected() {
+            return this.legIds.every(legId => this.selectionCount(legId) === this.requiredSeats);
         }
     }"
 >
@@ -81,15 +111,8 @@
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 class="text-2xl font-extrabold text-[#0b315f] sm:text-3xl">Select your seats</h1>
-                    <p class="mt-1 text-xs text-slate-500">Seat selection is optional. Selected seats are held for 15 minutes.</p>
+                    <p class="mt-1 text-xs text-slate-500">Select exactly {{ $passengers->count() }} seats for each itinerary leg. Selected seats are held for 15 minutes.</p>
                 </div>
-                <button
-                    type="submit"
-                    name="skip_seats"
-                    value="1"
-                    @click="clearSeats()"
-                    class="text-xs font-bold tracking-wide text-[#1265d8] hover:underline"
-                >SKIP SEAT SELECTION</button>
             </div>
         </div>
     </section>
@@ -112,9 +135,19 @@
                             </button>
                         @endforeach
                     </div>
-                    <p class="text-xs font-semibold text-slate-600">
-                        {{ $passengers->first()->first_name ?: $passengers->first()->last_name }} selected passenger
-                    </p>
+                    <div class="min-w-[190px] text-right">
+                        <p
+                            class="text-xs font-semibold text-slate-600"
+                            aria-live="polite"
+                            x-text="selectionCount(activeLeg) + ' / ' + requiredSeats + ' seats selected'"
+                        ></p>
+                        <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-200">
+                            <div
+                                class="h-full rounded-full bg-[#1265d8] transition-all"
+                                :style="`width: ${Math.min(100, (selectionCount(activeLeg) / requiredSeats) * 100)}%`"
+                            ></div>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="grid gap-5 p-4 sm:p-5 lg:grid-cols-[280px_minmax(0,1fr)]">
@@ -127,21 +160,38 @@
                                         type="button"
                                         @click="activePassenger = {{ $passenger->getKey() }}"
                                         :aria-pressed="Number(activePassenger) === {{ $passenger->getKey() }}"
-                                        :class="Number(activePassenger) === {{ $passenger->getKey() }} ? 'border-blue-500 bg-blue-50 text-blue-800' : 'border-slate-200 bg-white text-slate-600'"
-                                        class="rounded-lg border px-2.5 py-2 text-[10px] font-semibold"
+                                        :class="Number(activePassenger) === {{ $passenger->getKey() }} ? 'border-blue-700 bg-blue-600 text-white ring-2 ring-blue-200' : 'border-blue-300 bg-blue-50 text-blue-800'"
+                                        class="rounded-lg border px-2.5 py-2 text-[10px] font-semibold transition"
                                     >
                                         {{ $passenger->first_name ?: $passenger->last_name }}
                                         {{ $passenger->first_name ? $passenger->last_name : '' }}
                                     </button>
                                 @endforeach
                             </div>
-                            <p class="mt-4 text-[11px] leading-5 text-slate-500">
-                                Current selection:
-                                <span
-                                    class="font-semibold text-slate-800"
-                                    x-text="((selectedSeats[activeLeg] || {})[activePassenger] || {}).label || 'No seat selected'"
-                                ></span>
-                            </p>
+                            <div class="mt-4">
+                                <h2 class="text-[10px] font-extrabold uppercase tracking-wide text-slate-500">Current selection</h2>
+                                <div class="mt-2 space-y-2" aria-live="polite">
+                                    <p
+                                        x-show="selectionCount(activeLeg) === 0"
+                                        class="rounded-lg border border-dashed border-blue-200 px-3 py-2 text-[10px] text-slate-500"
+                                    >No seats selected</p>
+                                    <template x-for="selection in currentSelections(activeLeg)" :key="selection.passengerId">
+                                        <button
+                                            type="button"
+                                            data-current-selection
+                                            :aria-label="`Seat ${selection.label} for ${passengerLabels[selection.passengerId] || 'passenger'}`"
+                                            @click="activePassenger = Number(selection.passengerId)"
+                                            :class="Number(activePassenger) === Number(selection.passengerId) ? 'ring-2 ring-blue-200' : ''"
+                                            class="flex w-full items-center justify-center rounded-lg border border-blue-700 bg-blue-600 px-3 py-2 text-center text-white transition"
+                                        >
+                                            <span
+                                                class="text-xs font-bold text-white"
+                                                x-text="selection.label"
+                                            ></span>
+                                        </button>
+                                    </template>
+                                </div>
+                            </div>
                         </section>
 
                         <section class="rounded-xl border border-slate-200 bg-white p-4">
@@ -201,8 +251,8 @@
                                                         type="button"
                                                         @click="toggleSeat({{ $leg->getKey() }}, {{ $seat->getKey() }}, @js($seatLabel), @js($seat->customer_seat_prices))"
                                                         :disabled="{{ $seat->customer_selectable ? 'false' : 'true' }} || !hasPrice(@js($seat->customer_seat_prices)) || (seatTaken({{ $leg->getKey() }}, {{ $seat->getKey() }}) && !isSelected({{ $leg->getKey() }}, activePassenger, {{ $seat->getKey() }}))"
-                                                        :aria-pressed="isSelected({{ $leg->getKey() }}, activePassenger, {{ $seat->getKey() }})"
-                                                        :class="isSelected({{ $leg->getKey() }}, activePassenger, {{ $seat->getKey() }}) ? 'border-blue-700 bg-blue-600 text-white' : ({{ $seat->customer_selectable ? 'true' : 'false' }} ? 'border-emerald-200 bg-emerald-50 text-slate-800 hover:border-emerald-500' : 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400')"
+                                                        :aria-pressed="isSeatSelected({{ $leg->getKey() }}, {{ $seat->getKey() }})"
+                                                        :class="isSeatSelected({{ $leg->getKey() }}, {{ $seat->getKey() }}) ? 'border-blue-700 bg-blue-600 text-white' : ({{ $seat->customer_selectable ? 'true' : 'false' }} ? 'border-emerald-200 bg-emerald-50 text-slate-800 hover:border-emerald-500' : 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400')"
                                                         class="flex min-w-[78px] flex-col items-center rounded-lg border px-2 py-2 text-[10px] font-semibold transition"
                                                         aria-label="Seat {{ $seatLabel }}, {{ $seatClassLabel }}{{ $seatTypeLabel ? ', '.$seatTypeLabel : '' }}"
                                                     >
@@ -225,10 +275,12 @@
                 </div>
 
                 <footer class="flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 px-5 py-4 sm:px-6">
-                    <p class="text-[11px] text-slate-500">You can continue without selecting seats. Your fare is not charged again for an included seat class.</p>
+                    <p class="text-[11px] text-slate-500">Select one seat for each passenger on every itinerary leg. Your fare is not charged again for an included seat class.</p>
                     <button
                         type="submit"
+                        :disabled="!allSeatsSelected()"
                         class="inline-flex min-h-11 items-center justify-center rounded-lg bg-[#1265d8] px-6 text-[11px] font-extrabold tracking-widest text-white shadow-lg shadow-blue-900/10 transition hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+                        :class="!allSeatsSelected() ? 'cursor-not-allowed opacity-60' : ''"
                     >SAVE SEATS &amp; CONTINUE</button>
                 </footer>
             </article>

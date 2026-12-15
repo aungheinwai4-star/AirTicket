@@ -16,6 +16,7 @@ class BookingSeat extends BaseModel
         'tax_amount',
         'service_fee',
         'seat_price',
+        'released_at',
     ];
 
     protected $casts = [
@@ -27,6 +28,7 @@ class BookingSeat extends BaseModel
         'tax_amount' => 'decimal:2',
         'service_fee' => 'decimal:2',
         'seat_price' => 'decimal:2',
+        'released_at' => 'datetime',
     ];
 
     public function passenger(): BelongsTo

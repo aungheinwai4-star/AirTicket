@@ -18,7 +18,6 @@
     x-data="{
         showPassengerConfirmation: false,
         passengerDetails: @js($passengerFormValues),
-        emailAddress: @js(old('contact.email', '')),
         displayPassengerName(passenger, index) {
             const name = [passenger.title, passenger.firstName, passenger.lastName].filter(Boolean).join(' ');
             return name || 'Passenger ' + (index + 1);
@@ -36,7 +35,7 @@
         @if (isset($selectedFlights['return']))
             <input type="hidden" name="return_flight_id" value="{{ $selectedFlights['return']->id }}">
         @endif
-    <div class="mx-auto max-w-[1082px] px-4 pb-12 pt-8 sm:px-6 lg:px-0">
+    <div class="mx-auto max-w-[1080px] px-4 pb-12 pt-8 sm:px-6 lg:px-0">
         @if ($errors->any())
             <div role="alert" class="mb-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
                 <p class="font-semibold">Please review the passenger details:</p>
@@ -67,7 +66,8 @@
             <span class="rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5 text-[11px] font-bold tracking-wider text-[#1265d8]">STEP 2 OF 5</span>
         </header>
 
-        <div class="mt-5 space-y-5">
+        <div class="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+            <div class="space-y-5">
             @foreach ($passengers as $index => $passengerType)
                 <article class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm shadow-slate-900/[0.02]">
                     <div class="flex items-center gap-3 border-b border-slate-100 bg-slate-50/60 px-5 py-4">
@@ -155,10 +155,7 @@
 
             <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-900/[0.02] sm:p-6">
                 <h2 class="text-base font-bold text-slate-900">Contact details <span class="text-slate-400" title="We use these details for booking updates.">ⓘ</span></h2>
-                <label class="mt-5 block max-w-sm text-xs font-medium text-slate-600">
-                    Email address
-                    <input type="email" name="contact[email]" value="{{ old('contact.email') }}" autocomplete="email" x-model.trim="emailAddress" class="mt-1.5 block h-12 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-400 focus:ring-blue-400" placeholder="Email address">
-                </label>
+                <p class="mt-4 text-sm text-slate-600">Booking updates will be sent to your account email after you sign in before payment.</p>
                 <div class="mt-5">
                     <p class="text-sm font-semibold text-slate-800">Communication preferences:</p>
                     <label class="mt-3 inline-flex items-center gap-2 text-sm text-slate-600">
@@ -198,6 +195,75 @@
                     NEXT: SEAT SELECTION
                 </button>
             </div>
+            </div>
+
+            <aside class="lg:sticky lg:top-24">
+                <section class="rounded border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="flight-summary-title">
+                    <h2 id="flight-summary-title" class="text-base font-bold text-[#0b347b]">Flight summary</h2>
+                    <p class="mt-2 text-sm text-slate-600">Your selected itinerary for this booking.</p>
+
+                    <div class="mt-4 divide-y divide-slate-100">
+                        @foreach ($selectedFlights as $direction => $flight)
+                            @php
+                                $fare = $flight->fares->first();
+                                $isReturn = $direction === 'return';
+                            @endphp
+                            <article class="py-4 first:pt-0 last:pb-0">
+                                <div class="flex items-center justify-between gap-3">
+                                    <span class="rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#1265d8]">
+                                        {{ $isReturn ? 'Return flight' : 'Outbound flight' }}
+                                    </span>
+                                    <span class="text-xs font-semibold text-slate-500">{{ $flight->departure_datetime->format('D, d M') }}</span>
+                                </div>
+
+                                <div class="mt-4 flex items-center gap-3">
+                                    <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sm font-extrabold text-[#0757b9]">
+                                        {{ $flight->airline->airline_code }}
+                                    </span>
+                                    <div class="min-w-0">
+                                        <p class="truncate text-sm font-bold text-slate-900">{{ $flight->airline->name }}</p>
+                                        <p class="mt-0.5 text-xs text-slate-500">Flight {{ $flight->flight_number }}</p>
+                                    </div>
+                                </div>
+
+                                <div class="mt-4 grid grid-cols-[auto_minmax(72px,1fr)_auto] items-center gap-2">
+                                    <div class="min-w-0">
+                                        <p class="text-xl font-extrabold leading-none tracking-tight text-slate-900">{{ $flight->departure_datetime->format('H:i') }}</p>
+                                        <p class="mt-2 text-xs font-bold text-[#0b315f]">{{ $flight->departureAirport->airport_code }}</p>
+                                    </div>
+                                    <div class="flex flex-col items-center">
+                                        <span class="mb-2 whitespace-nowrap text-[10px] font-semibold text-slate-500">{{ $flight->duration_label }}</span>
+                                        <div class="flex w-full items-center">
+                                            <span class="h-2 w-2 shrink-0 rounded-full bg-[#1265d8]"></span>
+                                            <span class="h-px flex-1 bg-sky-300"></span>
+                                            <svg class="h-4 w-4 shrink-0 text-[#1265d8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m3 12 8-2 8-7 2 2-6 8 2 8-2 1-5-7-5-1z"/></svg>
+                                        </div>
+                                    </div>
+                                    <div class="text-right">
+                                        <p class="text-xl font-extrabold leading-none tracking-tight text-slate-900">{{ $flight->arrival_datetime->format('H:i') }}</p>
+                                        <p class="mt-2 text-xs font-bold text-[#0b315f]">{{ $flight->arrivalAirport->airport_code }}</p>
+                                    </div>
+                                </div>
+
+                                <div class="mt-5 flex items-center justify-between rounded-xl bg-slate-50 px-3 py-3">
+                                    <div>
+                                        <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Cabin</p>
+                                        <p class="mt-0.5 text-xs font-bold text-slate-700">{{ $fare?->seatClass?->label ?? $fare?->seatClass?->value ?? 'Standard' }}</p>
+                                    </div>
+                                    <div class="text-right">
+                                        <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Fare per passenger</p>
+                                        <p class="mt-0.5 text-sm font-extrabold text-[#1265d8]">
+                                            {{ $fare?->currency?->value ?? '' }}
+                                            {{ $fare ? number_format((float) $fare->total_fare, 2) : 'Unavailable' }}
+                                        </p>
+                                    </div>
+                                </div>
+                            </article>
+                        @endforeach
+                    </div>
+
+                </section>
+            </aside>
         </div>
     </div>
 
@@ -226,7 +292,7 @@
                 </template>
                 <div class="grid grid-cols-[132px_minmax(0,1fr)] gap-4">
                     <span class="text-slate-500">Email Address:</span>
-                    <strong class="break-all font-bold text-slate-900" x-text="emailAddress || 'Not provided'"></strong>
+                    <strong class="break-all font-bold text-slate-900">{{ auth()->user()?->email ?? 'Added after sign in before payment' }}</strong>
                 </div>
             </div>
 

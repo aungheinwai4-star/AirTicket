@@ -12,6 +12,19 @@ class FlightRepository extends BaseRepository implements FlightInterface
         parent::__construct('Flight');
     }
 
+    public function allByRole(string $role)
+    {
+        $query = $this->model->newQuery();
+        $this->applyDefaultSelects($query);
+
+        $page = request()->get('page', 1);
+
+        return $query
+            ->orderBy('created_at', 'desc')
+            ->orderBy($this->model->getKeyName(), 'desc')
+            ->paginate(10, ['*'], 'page', $page);
+    }
+
     public function searchCustomerFlights(array $criteria): Collection
     {
         $query = $this->query()

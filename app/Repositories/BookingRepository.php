@@ -34,6 +34,59 @@ class BookingRepository extends BaseRepository implements BookingInterface
         return $booking;
     }
 
+    public function findForCancellation(int $bookingId, ?int $userId = null, bool $lockForUpdate = false): ?Booking
+    {
+        $query = $this->query()
+            ->whereKey($bookingId)
+            ->when($userId !== null, fn ($query) => $query->where('user_id', $userId))
+            ->with([
+                'status.category',
+                'currency',
+                'flight.airline',
+                'flight.departureAirport',
+                'flight.arrivalAirport',
+                'legs.flight.airline',
+                'legs.flight.departureAirport',
+                'legs.flight.arrivalAirport',
+                'passengers',
+                'payments.paymentStatus.category',
+                'payments.paymentMethod',
+                'payments.currency',
+            ]);
+
+        if ($lockForUpdate) {
+            $query->lockForUpdate();
+        }
+
+        /** @var Booking|null $booking */
+        return $query->first();
+    }
+
+    public function findForGuest(int $bookingId, string $guestToken, bool $lockForUpdate = false): ?Booking
+    {
+        if ($guestToken === '') {
+            return null;
+        }
+
+        $query = $this->query()
+            ->whereKey($bookingId)
+            ->whereNull('user_id')
+            ->where('guest_access_token', hash('sha256', $guestToken))
+            ->with([
+                'status.category',
+                'currency',
+                'passengers',
+                'payments:id,booking_id',
+            ]);
+
+        if ($lockForUpdate) {
+            $query->lockForUpdate();
+        }
+
+        /** @var Booking|null $booking */
+        return $query->first();
+    }
+
     public function findForAdmin(string $reference): Booking
     {
         return $this->query()->with([

@@ -42,7 +42,8 @@ class BookingManagementTest extends TestCase
             ->assertSee(route('role.bookings.show', [
                 'roleSlug' => 'booking-manager',
                 'booking' => $first->booking_reference,
-            ]), false);
+            ]), false)
+            ->assertDontSee('>Delete</button>', false);
 
         $this->get(route('role.bookings.search', [
             'roleSlug' => 'booking-manager', 'pnr' => '7002', 'status' => 'Confirmed',
@@ -58,7 +59,8 @@ class BookingManagementTest extends TestCase
             ->assertSee('Booking Details')
             ->assertSee('Aung Hein Wai')
             ->assertSee('Manage Seat Assignments')
-            ->assertSee('TST100');
+            ->assertSee('TST100')
+            ->assertDontSee('>Delete</button>', false);
 
         $this->get(route('role.bookings.status', [
             'roleSlug' => 'booking-manager', 'booking' => $first->booking_reference,
@@ -69,6 +71,19 @@ class BookingManagementTest extends TestCase
         $this->get(route('role.bookings.download', [
             'roleSlug' => 'booking-manager', 'booking' => $first->booking_reference,
         ]))->assertOk()->assertHeader('content-type', 'application/pdf');
+    }
+
+    public function test_booking_management_defaults_to_newest_bookings_first(): void
+    {
+        $references = $this->createBookingReferences();
+        $older = $this->createBooking($references, 'BK-OLDER-1001', $references['pending']);
+        Booking::whereKey($older->id)->update(['created_at' => now()->subDay()]);
+        $this->createBooking($references, 'BK-NEWER-1001', $references['pending']);
+
+        $this->actingAs($this->createBookingManager())
+            ->get(route('role.bookings.index', ['roleSlug' => 'booking-manager']))
+            ->assertOk()
+            ->assertSeeInOrder(['BK-NEWER-1001', 'BK-OLDER-1001']);
     }
 
     public function test_booking_crud_uses_database_and_calculates_total_in_service(): void

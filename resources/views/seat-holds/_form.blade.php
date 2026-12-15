@@ -16,6 +16,13 @@
 <div class="grid gap-5 sm:grid-cols-2">
     <div class="space-y-1.5 sm:col-span-2">
         <label for="flight_seat_id" class="field-label">Flight seat</label>
+        @if ($seatHold?->user_id === null && $seatHold?->booking_passenger_id !== null)
+            <input type="hidden" name="flight_seat_id" value="{{ $seatHold->flight_seat_id }}">
+            <div class="input-control flex items-center bg-slate-50 text-slate-600">
+                {{ $seatHold->flightSeat?->flight?->flight_number }} · {{ $seatHold->flightSeat?->aircraftSeat?->seat_number }}
+            </div>
+            <p class="text-xs text-slate-500">The seat is tied to this guest booking and cannot be reassigned here.</p>
+        @else
         <select id="flight_seat_id" name="flight_seat_id" class="input-control" required>
             <option value="">Select an available seat</option>
             @foreach ($flightSeats as $flightSeat)
@@ -26,11 +33,21 @@
                 </option>
             @endforeach
         </select>
+        @endif
         <x-input-error :messages="$errors->get('flight_seat_id')" />
     </div>
 
     <div class="space-y-1.5 sm:col-span-2">
         <label for="user_id" class="field-label">Customer</label>
+        @if ($seatHold?->user_id === null && $seatHold?->bookingPassenger)
+            @php($passenger = $seatHold->bookingPassenger)
+            <div class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                <p class="font-medium">{{ trim($passenger->first_name . ' ' . $passenger->last_name) }}</p>
+                <p>{{ $passenger->email ?: '—' }}</p>
+                <p>{{ $passenger->phone ?: '—' }}</p>
+                <p class="mt-1 text-xs text-slate-500">Guest passenger linked to this booking; no user account is required.</p>
+            </div>
+        @else
         <select id="user_id" name="user_id" class="input-control" required>
             <option value="">Select customer</option>
             @foreach ($users as $user)
@@ -39,6 +56,7 @@
                 </option>
             @endforeach
         </select>
+        @endif
         <x-input-error :messages="$errors->get('user_id')" />
     </div>
 

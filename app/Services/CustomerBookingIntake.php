@@ -22,9 +22,13 @@ class CustomerBookingIntake
         private MasterDataItems $masterDataItems
     ) {}
 
-    public function create(User $user, array $data): Booking
+    public function create(?User $user, array $data, ?string $guestToken = null): Booking
     {
-        return DB::transaction(function () use ($user, $data): Booking {
+        if (! $user && ! $guestToken) {
+            throw ValidationException::withMessages(['booking' => 'A guest checkout session is required.']);
+        }
+
+        return DB::transaction(function () use ($user, $data, $guestToken): Booking {
             $selectedFlights = $this->flights->selectedCustomerFlights($data, false);
             $outboundFare = $selectedFlights['outbound']->fares->first();
             if (! $outboundFare) {
@@ -44,12 +48,13 @@ class CustomerBookingIntake
             $hasNoMobile = filter_var($contact['no_mobile'] ?? false, FILTER_VALIDATE_BOOLEAN);
             /** @var Booking $booking */
             $booking = $this->bookings->create([
-                'user_id' => $user->getKey(),
+                'user_id' => $user?->getKey(),
+                'guest_access_token' => $user ? null : hash('sha256', (string) $guestToken),
                 'flight_id' => $selectedFlights['outbound']->getKey(),
                 'status_id' => $pendingStatus->getKey(),
                 'currency_id' => $outboundFare->currency_id,
                 'booking_reference' => 'BK'.Str::upper((string) Str::ulid()),
-                'contact_email' => $contact['email'] ?? null,
+                'contact_email' => $user?->email,
                 'contact_phone_country_code' => $hasNoMobile ? null : ($contact['phone_country_code'] ?? null),
                 'contact_phone' => $hasNoMobile ? null : ($contact['phone'] ?? null),
                 'contact_updates' => $contact['updates'],

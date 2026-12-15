@@ -22,8 +22,15 @@
         <div class="mt-4 grid grid-cols-2 gap-3 border-t border-dashed border-slate-200 pt-4 text-xs">
             <div><p class="text-slate-500">Flight</p><p class="mt-1 font-bold text-slate-800">{{ $ticket['flight'] }}</p></div>
             <div><p class="text-slate-500">Seat</p><p class="mt-1 font-bold text-slate-800">{{ $ticket['seat'] }}</p></div>
+            <div><p class="text-slate-500">Passport No.</p><p class="mt-1 font-bold text-slate-800">{{ $ticket['passport_number'] }}</p></div>
+            <div><p class="text-slate-500">Gender</p><p class="mt-1 font-bold text-slate-800">{{ $ticket['gender'] }}</p></div>
+            <div class="col-span-2"><p class="text-slate-500">Phone</p><p class="mt-1 font-bold text-slate-800">{{ $ticket['phone'] }}</p></div>
             <div class="col-span-2"><p class="text-slate-500">Route</p><p class="mt-1 font-semibold text-slate-800">{{ $ticket['route'] }}</p></div>
             <div class="col-span-2"><p class="text-slate-500">Departure</p><p class="mt-1 font-semibold text-slate-800">{{ \Illuminate\Support\Carbon::parse($ticket['issue_date'])->format('M d, Y') }} · {{ $ticket['departure'] }}</p></div>
+            <div><p class="text-slate-500">Base fare</p><p class="mt-1 font-bold text-slate-800">{{ $ticket['currency'] }} {{ number_format($ticket['base_fare'], 2) }}</p></div>
+            <div><p class="text-slate-500">Tax amount</p><p class="mt-1 font-bold text-slate-800">{{ $ticket['currency'] }} {{ number_format($ticket['tax_amount'], 2) }}</p></div>
+            <div class="col-span-2"><p class="text-slate-500">Service fee</p><p class="mt-1 font-bold text-slate-800">{{ $ticket['currency'] }} {{ number_format($ticket['service_fee'], 2) }}</p></div>
+            <div class="col-span-2"><p class="text-slate-500">Total amount</p><p class="mt-1 font-bold text-slate-800">{{ $ticket['currency'] }} {{ number_format($ticket['total_amount'], 2) }}</p></div>
         </div>
     </div>
 </article>

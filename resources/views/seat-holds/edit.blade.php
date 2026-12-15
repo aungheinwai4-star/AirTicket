@@ -20,7 +20,7 @@
         @include('seat-holds._form')
         <div class="flex justify-end gap-3 border-t border-slate-100 pt-5">
             <a href="{{ route('role.seats.holds.show', ['id' => $seatHold->id]) }}" class="btn-secondary">Cancel</a>
-            <button type="submit" class="btn-primary" @disabled($flightSeats->isEmpty() || $users->isEmpty())>Save changes</button>
+            <button type="submit" class="btn-primary" @disabled($flightSeats->isEmpty() || ($seatHold->user_id !== null && $users->isEmpty()))>Save changes</button>
         </div>
     </form>
 </section>

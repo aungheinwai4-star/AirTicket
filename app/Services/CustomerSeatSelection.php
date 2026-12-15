@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Contracts\BookingInterface;
 use App\Contracts\BookingLegFareInterface;
 use App\Contracts\FlightSeatInterface;
 use App\Contracts\SeatHoldInterface;
@@ -24,7 +23,7 @@ class CustomerSeatSelection
     private ?array $seatRulesByClass = null;
 
     public function __construct(
-        private BookingInterface $bookings,
+        private CustomerBookingAccess $bookingAccess,
         private BookingLegs $bookingLegs,
         private BookingLegFareInterface $bookingLegFares,
         private FlightSeatInterface $flightSeats,
@@ -32,17 +31,14 @@ class CustomerSeatSelection
         private Bookings $bookingService
     ) {}
 
-    public function canAccessBooking(User $user, int $bookingId): bool
+    public function canAccessBooking(?User $user, int $bookingId, ?string $guestToken = null): bool
     {
-        return $this->bookings->findForCustomer(
-            $bookingId,
-            (int) $user->getKey()
-        ) !== null;
+        return $this->bookingAccess->canAccess($user, $bookingId, $guestToken);
     }
 
-    public function pageData(User $user, int $bookingId): array
+    public function pageData(?User $user, int $bookingId, ?string $guestToken = null): array
     {
-        $booking = $this->findCustomerBooking($user, $bookingId);
+        $booking = $this->findCustomerBooking($user, $bookingId, $guestToken);
         $this->assertBookingEditable($booking);
         $legs = $this->bookingLegs->forBooking($booking);
         $passengers = $booking->passengers;
@@ -122,10 +118,10 @@ class CustomerSeatSelection
         ];
     }
 
-    public function saveSelection(User $user, int $bookingId, array $selections): Booking
+    public function saveSelection(?User $user, int $bookingId, array $selections, ?string $guestToken = null): Booking
     {
-        return DB::transaction(function () use ($user, $bookingId, $selections): Booking {
-            $booking = $this->findCustomerBooking($user, $bookingId, true);
+        return DB::transaction(function () use ($user, $bookingId, $selections, $guestToken): Booking {
+            $booking = $this->findCustomerBooking($user, $bookingId, $guestToken, true);
             $this->assertBookingEditable($booking);
             $legs = $this->bookingLegs->forBooking($booking);
             $passengers = $booking->passengers;
@@ -149,6 +145,11 @@ class CustomerSeatSelection
             );
             $requestedSeats = $this->normalizeSelections(
                 $selections,
+                $legsById,
+                $passengersById
+            );
+            $this->assertExactPassengerSelections(
+                $requestedSeats,
                 $legsById,
                 $passengersById
             );
@@ -194,8 +195,7 @@ class CustomerSeatSelection
                     $holdBookingId = $existingHold->bookingPassenger?->booking_id;
 
                     if (
-                        (int) $existingHold->user_id !== (int) $user->getKey()
-                        || (int) $holdBookingId !== $bookingId
+                        (int) $holdBookingId !== $bookingId
                     ) {
                         throw ValidationException::withMessages([
                             'selections' => 'One of the selected seats is currently held by another booking.',
@@ -210,7 +210,7 @@ class CustomerSeatSelection
                 );
                 $holdData = [
                     'flight_seat_id' => $flightSeat->getKey(),
-                    'user_id' => $user->getKey(),
+                    'user_id' => $user?->getKey(),
                     'booking_passenger_id' => $passenger->getKey(),
                     'fare_id' => $fare->getKey(),
                     'currency_id' => $fare->currency_id,
@@ -232,13 +232,14 @@ class CustomerSeatSelection
         });
     }
 
-    private function findCustomerBooking(User $user, int $bookingId, bool $lockForUpdate = false): Booking
+    private function findCustomerBooking(
+        ?User $user,
+        int $bookingId,
+        ?string $guestToken = null,
+        bool $lockForUpdate = false
+    ): Booking
     {
-        $booking = $this->bookings->findForCustomer(
-            $bookingId,
-            (int) $user->getKey(),
-            $lockForUpdate
-        );
+        $booking = $this->bookingAccess->find($user, $bookingId, $guestToken, $lockForUpdate);
 
         if (! $booking) {
             throw (new ModelNotFoundException)->setModel(Booking::class, [$bookingId]);
@@ -452,6 +453,30 @@ class CustomerSeatSelection
         }
 
         return $normalized;
+    }
+
+    private function assertExactPassengerSelections(
+        array $requestedSeats,
+        Collection $legsById,
+        Collection $passengersById
+    ): void {
+        $passengerCount = $passengersById->count();
+
+        foreach ($legsById as $legId => $leg) {
+            $selectedPassengerIds = collect($requestedSeats)
+                ->filter(fn (array $selection): bool => (int) $selection['leg']->getKey() === (int) $legId)
+                ->pluck('passenger')
+                ->map(fn (BookingPassenger $passenger): int => (int) $passenger->getKey());
+
+            if (
+                $selectedPassengerIds->count() !== $passengerCount
+                || $selectedPassengerIds->unique()->count() !== $passengerCount
+            ) {
+                throw ValidationException::withMessages([
+                    'selections' => "Select exactly {$passengerCount} seats for every itinerary leg.",
+                ]);
+            }
+        }
     }
 
     private function amountInCents(int|float|string $amount): int

@@ -42,16 +42,21 @@ class SeatHoldController extends Controller
             ->with('success', 'Seat hold created successfully.');
     }
 
-    public function viewRecord(int $id): View
+    public function viewRecord(int|string $id): View
     {
+        $id = $this->recordId($id);
+        dump('viewRecord-int', $id);
         $seatHold = $this->seatHolds->findById($id);
+        dump('viewRecord-found', $seatHold->getKey());
         $this->authorize('view', $seatHold);
+        dump('viewRecord-authorized');
 
         return view('seat-holds.show', ['seatHold' => $seatHold]);
     }
 
-    public function editRecord(int $id): View
+    public function editRecord(int|string $id): View
     {
+        $id = $this->recordId($id);
         $seatHold = $this->seatHolds->findById($id);
         $this->authorize('update', $seatHold);
 
@@ -61,8 +66,9 @@ class SeatHoldController extends Controller
         ));
     }
 
-    public function updateRecord(SeatHoldsRequest $request, int $id): RedirectResponse
+    public function updateRecord(SeatHoldsRequest $request, int|string $id): RedirectResponse
     {
+        $id = $this->recordId($id);
         $seatHold = $this->seatHolds->findById($id);
         $this->authorize('update', $seatHold);
         $this->seatHolds->update($id, $request->validated());
@@ -71,13 +77,22 @@ class SeatHoldController extends Controller
             ->with('success', 'Seat hold updated successfully.');
     }
 
-    public function deleteRecord(int $id): RedirectResponse
+    public function deleteRecord(int|string $id): RedirectResponse
     {
+        $id = $this->recordId($id);
         $seatHold = $this->seatHolds->findById($id);
         $this->authorize('delete', $seatHold);
         $this->seatHolds->delete($id);
 
         return redirect()->route('role.seats.holds.index')
             ->with('success', 'Seat hold removed successfully.');
+    }
+
+    private function recordId(int|string $id): int
+    {
+        $recordId = filter_var($id, FILTER_VALIDATE_INT);
+        abort_unless($recordId !== false && $recordId > 0, 404);
+
+        return $recordId;
     }
 }

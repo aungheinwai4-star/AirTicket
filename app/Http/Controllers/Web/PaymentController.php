@@ -2,25 +2,43 @@
 
 namespace App\Http\Controllers\Web;
 
-use App\Models\Payment;
-use App\Services\paypals;
-use App\Services\stripes;
 use App\Services\CustomerAddOnSelection;
+use App\Services\Bookings;
+use App\Services\Payments;
+use App\Services\Refunds;
+use App\Services\StripeCheckout;
+use App\Services\Tickets;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Str;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Barryvdh\DomPDF\Facade\Pdf;
+use RuntimeException;
+use Stripe\Exception\ApiErrorException;
+use Stripe\Exception\SignatureVerificationException;
 
 class PaymentController
 {
-    public function showPaymentForm(Request $request, CustomerAddOnSelection $customerAddOns): View
+    public function showPaymentForm(Request $request, CustomerAddOnSelection $customerAddOns, Bookings $bookings): View
     {
         $bookingId = (int) $request->query('booking_id', $request->session()->get('customer_booking_id', 0));
         $user = $request->user();
+        $guestToken = $request->session()->get('customer_booking_token');
+        if (
+            $user instanceof User
+            && $bookingId > 0
+            && $bookingId === (int) $request->session()->get('customer_booking_id', 0)
+            && is_string($guestToken)
+        ) {
+            if ($bookings->claimGuestBooking($bookingId, $guestToken, $user)) {
+                $request->session()->forget('customer_booking_token');
+            }
+        }
         $booking = $user instanceof User && $bookingId > 0
             ? $customerAddOns->checkoutDataForCustomer($user, $bookingId)
             : null;
@@ -31,7 +49,11 @@ class PaymentController
         ]);
     }
 
-    public function confirmDemoBooking(Request $request, CustomerAddOnSelection $customerAddOns): RedirectResponse
+    public function confirmDemoBooking(
+        Request $request,
+        CustomerAddOnSelection $customerAddOns,
+        Payments $payments
+    ): RedirectResponse
     {
         $data = $request->validate([
             'terms' => ['accepted'],
@@ -40,148 +62,386 @@ class PaymentController
         $user = $request->user();
         abort_unless($user instanceof User, 403);
         $booking = $customerAddOns->checkoutDataForCustomer($user, (int) $data['booking_id']);
-
-        $confirmation = $request->session()->get('flight_checkout_confirmation');
-        if (
-            !\is_array($confirmation)
-            || (int) ($confirmation['bookingKey'] ?? 0) !== $booking['id']
-            || ($confirmation['total'] ?? null) !== ($booking['total'] ?? null)
-        ) {
-            $confirmation = [
-                'bookingKey' => $booking['id'],
-                'total' => $booking['total'] ?? null,
-                'reference' => 'AN'.Str::upper(Str::random(8)),
-                'confirmedAt' => now()->toAtomString(),
-            ];
-            $request->session()->put('flight_checkout_confirmation', $confirmation);
-        }
+        $payment = $payments->processTestPayment(
+            (int) $booking['id'],
+            (int) $user->getKey(),
+            $payments->generateTestTransactionReference(),
+            (float) $booking['total'],
+            (string) $booking['currency']
+        );
+        $request->session()->put('flight_checkout_confirmation', [
+            'bookingKey' => $booking['id'],
+            'paymentId' => $payment->getKey(),
+            'gateway' => 'kbz-test',
+            'paidAt' => now()->toAtomString(),
+        ]);
         $request->session()->put('customer_booking_id', $booking['id']);
 
         return redirect()->route('payment.confirmation', ['booking_id' => $booking['id']]);
     }
 
-    public function showDemoConfirmation(Request $request, CustomerAddOnSelection $customerAddOns): View|RedirectResponse
+    public function showDemoConfirmation(
+        Request $request,
+        CustomerAddOnSelection $customerAddOns,
+        Payments $payments,
+        Tickets $tickets
+    ): View|RedirectResponse
     {
-        $confirmation = $request->session()->get('flight_checkout_confirmation');
-        $bookingId = (int) $request->query('booking_id', $confirmation['bookingKey'] ?? 0);
         $user = $request->user();
+        $bookingId = (int) $request->query('booking_id', 0);
 
-        if (
-            ! $user instanceof User || $bookingId < 1
-            || !\is_array($confirmation)
-            || (int) ($confirmation['bookingKey'] ?? 0) !== $bookingId
-        ) {
+        if (! $user instanceof User || $bookingId < 1) {
             return redirect()->route('payment.select');
         }
-        $booking = $customerAddOns->checkoutDataForCustomer($user, $bookingId);
-        if ((float) ($confirmation['total'] ?? -1) !== $booking['total']) return redirect()->route('payment.select', ['booking_id' => $bookingId]);
+
+        $payment = $payments->confirmedPaymentForBooking($bookingId, (int) $user->getKey());
+        if ($payment === null) {
+            return redirect()->route('payment.select', ['booking_id' => $bookingId])
+                ->withErrors(['payment' => 'A verified payment was not found for this booking.']);
+        }
+
+        try {
+            $issuedTickets = $tickets->generateForBooking($bookingId);
+        } catch (ValidationException $exception) {
+            return redirect()->route('payment.select', ['booking_id' => $bookingId])
+                ->withErrors($exception->errors());
+        }
+
+        $booking = $customerAddOns->confirmationDataForCustomer($user, $bookingId);
 
         return view('payment.confirmation', [
             'booking' => $booking,
-            'confirmation' => $confirmation,
+            'payment' => $payments->confirmationRecord($payment),
+            'tickets' => $issuedTickets->map(fn ($ticket) => $tickets->adminRecord($ticket->fresh())),
         ]);
     }
 
-    public function downloadDemoETicket(Request $request, CustomerAddOnSelection $customerAddOns): Response|RedirectResponse
+    public function downloadDemoETicket(
+        Request $request,
+        CustomerAddOnSelection $customerAddOns,
+        Payments $payments,
+        Tickets $tickets
+    ): Response|RedirectResponse
     {
-        $confirmation = $request->session()->get('flight_checkout_confirmation');
-        $bookingId = (int) $request->query('booking_id', $confirmation['bookingKey'] ?? 0);
         $user = $request->user();
+        $bookingId = (int) $request->query('booking_id', 0);
 
-        if (
-            ! $user instanceof User || $bookingId < 1
-            || !\is_array($confirmation)
-            || (int) ($confirmation['bookingKey'] ?? 0) !== $bookingId
-        ) {
+        if (! $user instanceof User || $bookingId < 1) {
             return redirect()->route('payment.select');
         }
-        $booking = $customerAddOns->checkoutDataForCustomer($user, $bookingId);
-        if ((float) ($confirmation['total'] ?? -1) !== $booking['total']) return redirect()->route('payment.select', ['booking_id' => $bookingId]);
+
+        $payment = $payments->confirmedPaymentForBooking($bookingId, (int) $user->getKey());
+        if ($payment === null) {
+            return redirect()->route('payment.select', ['booking_id' => $bookingId])
+                ->withErrors(['payment' => 'A verified payment was not found for this booking.']);
+        }
+
+        $booking = $customerAddOns->confirmationDataForCustomer($user, $bookingId);
+        $confirmation = $payments->confirmationRecord($payment);
+        try {
+            $issuedTickets = $tickets->generateForBooking($bookingId);
+        } catch (ValidationException $exception) {
+            return redirect()->route('payment.confirmation', ['booking_id' => $bookingId])
+                ->withErrors($exception->errors());
+        }
 
         return Pdf::loadView('payment.eticket', [
             'booking' => $booking,
             'confirmation' => $confirmation,
-        ])->setPaper('a4')->download('demo-e-ticket-'.$confirmation['reference'].'.pdf');
+            'tickets' => $issuedTickets->map(fn ($ticket) => $tickets->adminRecord($ticket->fresh())),
+        ])->setPaper('a4')->download('e-ticket-'.$confirmation['booking_reference'].'.pdf');
     }
 
-    public function processPayment(Request $request, CustomerAddOnSelection $customerAddOns)
+    public function downloadDemoETicketForPassenger(
+        Request $request,
+        int $ticketId,
+        CustomerAddOnSelection $customerAddOns,
+        Payments $payments,
+        Tickets $tickets
+    ): Response|RedirectResponse {
+        $user = $request->user();
+        $bookingId = (int) $request->query('booking_id', 0);
+
+        if (! $user instanceof User || $bookingId < 1) {
+            return redirect()->route('payment.select');
+        }
+
+        $payment = $payments->confirmedPaymentForBooking($bookingId, (int) $user->getKey());
+        if ($payment === null) {
+            return redirect()->route('payment.select', ['booking_id' => $bookingId])
+                ->withErrors(['payment' => 'A verified payment was not found for this booking.']);
+        }
+
+        $booking = $customerAddOns->confirmationDataForCustomer($user, $bookingId);
+        $confirmation = $payments->confirmationRecord($payment);
+
+        try {
+            $issuedTickets = $tickets->generateForBooking($bookingId);
+        } catch (ValidationException $exception) {
+            return redirect()->route('payment.confirmation', ['booking_id' => $bookingId])
+                ->withErrors($exception->errors());
+        }
+
+        $ticket = $issuedTickets
+            ->first(fn ($issuedTicket): bool => (int) $issuedTicket->getKey() === $ticketId);
+        abort_unless($ticket !== null, 404);
+
+        $record = $tickets->adminRecord($ticket->fresh());
+
+        return Pdf::loadView('payment.eticket', [
+            'booking' => $booking,
+            'confirmation' => $confirmation,
+            'tickets' => collect([$record]),
+        ])->setPaper('a4')->download('e-ticket-'.$record['reference'].'.pdf');
+    }
+
+    public function processPayment(
+        Request $request,
+        CustomerAddOnSelection $customerAddOns,
+        StripeCheckout $stripeCheckout,
+        Payments $payments
+    ): RedirectResponse
     {
         $user = $request->user();
         abort_unless($user instanceof User, 403);
-        $bookingId = (int) $request->input('booking_id', $request->session()->get('customer_booking_id', 0));
+        $data = $request->validate([
+            'gateway' => ['required', Rule::in(['stripe', 'kbz'])],
+            'terms' => ['accepted'],
+            'booking_id' => ['required', 'integer', 'min:1'],
+        ]);
+        $bookingId = (int) $data['booking_id'];
         if ($bookingId < 1) return redirect()->route('payment.select')->withErrors(['message' => 'No booking was found to pay for.']);
         $booking = $customerAddOns->checkoutDataForCustomer($user, $bookingId);
-        $gateway = $request->input('gateway');
-        $paymentDetails = [];
 
-        if ($gateway == 'paypal') {
-            $paymentService = new paypals();
-
-            // Charge via PayPal (example)
-            $amount = $booking['total'];
-            $paymentDetails = $paymentService->charge($amount, $paymentDetails);
-
-            if (isset($paymentDetails['error'])) {
-                return redirect()->route('payment.select')->withErrors(['message' => $paymentDetails['error']]);
+        if ($data['gateway'] === 'stripe') {
+            try {
+                $session = $stripeCheckout->createSession([
+                    'mode' => 'payment',
+                    'payment_method_types' => ['card'],
+                    'line_items' => [[
+                        'quantity' => 1,
+                        'price_data' => [
+                            'currency' => strtolower($booking['currency']),
+                            'unit_amount' => (int) round($booking['total'] * 100),
+                            'product_data' => [
+                                'name' => 'Flyma Airlines booking '.$booking['booking_reference'],
+                            ],
+                        ],
+                    ]],
+                    'client_reference_id' => (string) $bookingId,
+                    'metadata' => [
+                        'booking_id' => (string) $bookingId,
+                        'customer_id' => (string) $user->getKey(),
+                    ],
+                    'success_url' => str_replace(
+                        '%7BCHECKOUT_SESSION_ID%7D',
+                        '{CHECKOUT_SESSION_ID}',
+                        route('payment.success', [
+                            'gateway' => 'stripe',
+                            'session_id' => '{CHECKOUT_SESSION_ID}',
+                        ], true)
+                    ),
+                    'cancel_url' => route('payment.cancel', ['gateway' => 'stripe'], true),
+                ]);
+            } catch (ApiErrorException|\RuntimeException $exception) {
+                return back()->withErrors([
+                    'gateway' => 'Stripe test payment could not be started: '.$exception->getMessage(),
+                ]);
             }
 
-            // Redirect to PayPal approval URL
-            return redirect()->away($paymentDetails['approval_url']);
+            $request->session()->put('stripe_test_payment', [
+                'booking_id' => $bookingId,
+                'session_id' => $session->id,
+                'amount' => $booking['total'],
+                'currency' => $booking['currency'],
+            ]);
+
+            return redirect()->away($session->url);
         }
 
-        if ($gateway == 'stripe') {
-            $paymentService = new stripes();
-
-            // Get the payment method ID from Stripe's form
-            $paymentDetails = [
-                'payment_method_id' => $request->input('payment_method_id'), // Replace with actual payment method ID
-                'return_url' => 'http://localhost:8000/payment-success'
-            ];
-            $amount = $booking['total'];
-            // Charge via Stripe (example)
-            $paymentDetails = $paymentService->charge($amount, $paymentDetails);
-            if (isset($paymentDetails['error'])) {
-                return redirect()->route('payment.select')->withErrors(['message' => $paymentDetails['error']]);
-            }
-
-            // Handle successful payment (you can redirect to a success page)
-            return redirect()->route('payment.success');
-        }
-
-        return redirect()->route('payment.select')->withErrors(['message' => 'Invalid payment method selected']);
-    }
-
-    // Method to handle successful PayPal payment
-    public function paymentSuccess(Request $request)
-    {
-        // Get payment details from the query parameters
-        $paymentId = $request->get('paymentId');
-        $payerId = $request->get('PayerID');
-
-        // Ensure both paymentId and payerId are present
-        if (empty($paymentId) || empty($payerId)) {
-            return redirect()->route('payment.select')->withErrors(['message' => 'Payment failed or canceled.']);
-        }
-
-        // You could call the PayPal service here, but since charge() already creates and executes,
-        // we just show a success message.
-        // Example: assuming 'charge' was successful earlier, you just want to confirm it.
-        // Store payment details in the database (you can modify this as needed)
-        Payment::create([
-            'payment_method' => 'paypal',
-            'transaction_id' => $paymentId,
-            'amount' => 1000, // Assuming 'amount' is returned by the service
-            'currency' => 'USD', // You can make this dynamic if needed
-            'status' => 'completed',
-            'user_id' => Auth::user()->id, // Assuming the user is authenticated
+        $request->session()->put('kbz_test_payment', [
+            'booking_id' => $bookingId,
+            'amount' => $booking['total'],
+            'currency' => $booking['currency'],
+            'transaction_reference' => $payments->generateTestTransactionReference(),
         ]);
 
-        return view('payment.success');
+        return redirect()->route('payment.success', ['gateway' => 'kbz']);
     }
-    // Method to handle PayPal cancel
+
+    public function paymentSuccess(
+        Request $request,
+        StripeCheckout $stripeCheckout,
+        CustomerAddOnSelection $customerAddOns,
+        Payments $payments,
+        Tickets $tickets
+    ): View|RedirectResponse
+    {
+        $gateway = (string) $request->query('gateway', '');
+
+        if ($gateway === 'kbz') {
+            $testPayment = $request->session()->get('kbz_test_payment');
+            if (
+                ! is_array($testPayment)
+                || (int) ($testPayment['booking_id'] ?? 0) < 1
+                || ! isset($testPayment['transaction_reference'])
+            ) {
+                return redirect()->route('payment.select')->withErrors([
+                    'gateway' => 'KBZ Pay test payment was not found.',
+                ]);
+            }
+
+            $bookingId = (int) $testPayment['booking_id'];
+            $user = $request->user();
+            abort_unless($user instanceof User, 403);
+
+            try {
+                $payment = $payments->processTestPayment(
+                    $bookingId,
+                    (int) $user->getKey(),
+                    (string) $testPayment['transaction_reference'],
+                    (float) $testPayment['amount'],
+                    (string) $testPayment['currency']
+                );
+                $tickets->generateForBooking($bookingId);
+            } catch (ValidationException $exception) {
+                return redirect()->route('payment.select', ['booking_id' => $bookingId])
+                    ->withErrors($exception->errors());
+            } catch (ModelNotFoundException) {
+                return redirect()->route('payment.select', ['booking_id' => $bookingId])
+                    ->withErrors(['payment' => 'The test payment booking was not found.']);
+            }
+
+            $request->session()->put('flight_checkout_confirmation', [
+                'bookingKey' => $bookingId,
+                'paymentId' => $payment->getKey(),
+                'gateway' => 'kbz-test',
+                'paidAt' => now()->toAtomString(),
+            ]);
+            $request->session()->put('customer_booking_id', $bookingId);
+
+            return redirect()->route('payment.confirmation', [
+                'booking_id' => $bookingId,
+            ]);
+        }
+
+        if ($gateway === 'stripe') {
+            $sessionId = (string) $request->query('session_id', '');
+            $testPayment = $request->session()->get('stripe_test_payment');
+            if (
+                $sessionId === ''
+                || ! is_array($testPayment)
+                || $sessionId !== ($testPayment['session_id'] ?? null)
+                || (int) ($testPayment['booking_id'] ?? 0) < 1
+            ) {
+                return redirect()->route('payment.select')->withErrors([
+                    'payment' => 'Stripe test payment could not be verified.',
+                ]);
+            }
+
+            try {
+                $session = $stripeCheckout->retrieveSession($sessionId);
+            } catch (ApiErrorException|\RuntimeException) {
+                return redirect()->route('payment.select')->withErrors([
+                    'payment' => 'Stripe test payment could not be verified.',
+                ]);
+            }
+
+            if ($session->status !== 'complete' || $session->payment_status !== 'paid') {
+                return redirect()->route('payment.select')->withErrors([
+                    'payment' => 'Stripe test payment is not complete.',
+                ]);
+            }
+
+            $bookingId = (int) $testPayment['booking_id'];
+            $user = $request->user();
+            abort_unless($user instanceof User, 403);
+
+            try {
+                $payment = $payments->processStripeSession(
+                    $session,
+                    $bookingId,
+                    (int) $user->getKey()
+                );
+                $tickets->generateForBooking($bookingId);
+            } catch (ValidationException $exception) {
+                return redirect()->route('payment.select', ['booking_id' => $bookingId])
+                    ->withErrors($exception->errors());
+            } catch (ModelNotFoundException) {
+                return redirect()->route('payment.select', ['booking_id' => $bookingId])
+                    ->withErrors(['payment' => 'The Stripe payment booking was not found.']);
+            }
+
+            $request->session()->put('flight_checkout_confirmation', [
+                'bookingKey' => $bookingId,
+                'paymentId' => $payment->getKey(),
+                'gateway' => 'stripe',
+                'paidAt' => now()->toAtomString(),
+            ]);
+            $request->session()->put('customer_booking_id', $bookingId);
+
+            return redirect()->route('payment.confirmation', [
+                'booking_id' => $bookingId,
+            ]);
+        }
+
+        return redirect()->route('payment.select')->withErrors([
+            'gateway' => 'Invalid payment gateway.',
+        ]);
+    }
+
+    public function stripeWebhook(
+        Request $request,
+        StripeCheckout $stripeCheckout,
+        Payments $payments,
+        Tickets $tickets,
+        Refunds $refunds
+    ): JsonResponse {
+        try {
+            $event = $stripeCheckout->constructWebhookEvent(
+                $request->getContent(),
+                (string) $request->header('Stripe-Signature', '')
+            );
+        } catch (SignatureVerificationException|RuntimeException) {
+            return response()->json(['error' => 'Invalid Stripe webhook signature.'], 400);
+        }
+
+        if ($event->type === 'refund.updated') {
+            try {
+                $refunds->handleStripeRefundEvent($event->data->object->toArray());
+            } catch (ValidationException|ModelNotFoundException $exception) {
+                return response()->json(['error' => $exception->getMessage()], 400);
+            }
+
+            return response()->json(['received' => true]);
+        }
+
+        if ($event->type !== 'checkout.session.completed') {
+            return response()->json(['received' => true]);
+        }
+
+        $sessionId = (string) ($event->data->object->id ?? '');
+        if ($sessionId === '') {
+            return response()->json(['error' => 'Invalid Stripe session event.'], 400);
+        }
+
+        try {
+            $session = $stripeCheckout->retrieveSession($sessionId);
+            $payment = $payments->processStripeSession($session);
+            $tickets->generateForBooking((int) $payment->booking_id);
+        } catch (ApiErrorException|RuntimeException|ValidationException|ModelNotFoundException $exception) {
+            return response()->json([
+                'error' => $exception instanceof ValidationException
+                    ? $exception->getMessage()
+                    : 'Unable to process the Stripe webhook.',
+            ], 400);
+        }
+
+        return response()->json(['received' => true]);
+    }
     public function paymentCancel(Request $request)
     {
-        // This will be called if the user cancels the payment
         return view('payment.cancel');
     }
+
 }

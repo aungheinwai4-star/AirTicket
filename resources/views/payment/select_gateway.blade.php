@@ -19,23 +19,25 @@
                 <div class="space-y-4">
                     <section class="rounded border border-slate-200 bg-white p-4 shadow-sm sm:p-5" aria-labelledby="payment-method-title">
                         <h2 id="payment-method-title" class="text-lg font-semibold text-[#0b315f]">Payment method</h2>
-                        <p class="mt-1.5 text-sm leading-5 text-slate-600">Payments may incur foreign transaction or currency conversion fees. Card verification may be required by your provider.</p>
+                        <p class="mt-1.5 text-sm leading-5 text-slate-600">Choose Stripe test payment or KBZ Pay test payment.</p>
 
-                        <div class="mt-4 rounded border border-[#2879d0] bg-white p-3 sm:p-4">
-                            <div class="flex items-start gap-3">
-                                <span class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-[#2879d0]">
-                                    <span class="h-2.5 w-2.5 rounded-full bg-[#2879d0]"></span>
+                        <fieldset class="mt-4 space-y-3">
+                            <legend class="sr-only">Choose payment method</legend>
+                            <label class="flex cursor-pointer items-start gap-3 rounded border border-[#2879d0] bg-white p-4">
+                                <input type="radio" name="gateway" value="stripe" form="payment-form" required class="mt-1 border-slate-300 text-blue-700 focus:ring-blue-500">
+                                <span>
+                                    <span class="block font-semibold text-slate-800">Stripe Payment (Test)</span>
+                                    <span class="mt-1 block text-xs leading-5 text-slate-500">Use Stripe test mode to complete a card payment.</span>
                                 </span>
-                                <div class="flex-1">
-                                    <h3 class="font-semibold text-slate-800">Credit / Debit card</h3>
-                                    <div class="mt-1.5 flex flex-wrap gap-2 text-[10px] font-extrabold">
-                                        <span class="rounded border border-slate-300 px-2 py-1 text-blue-900">VISA</span>
-                                        <span class="rounded border border-slate-300 px-2 py-1 text-rose-700">Mastercard</span>
-                                        <span class="rounded border border-slate-300 px-2 py-1 text-emerald-700">UATP</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
+                            </label>
+                            <label class="flex cursor-pointer items-start gap-3 rounded border border-slate-300 bg-white p-4">
+                                <input type="radio" name="gateway" value="kbz" form="payment-form" required class="mt-1 border-slate-300 text-blue-700 focus:ring-blue-500">
+                                <span>
+                                    <span class="block font-semibold text-slate-800">KBZ Pay (Test)</span>
+                                    <span class="mt-1 block text-xs leading-5 text-slate-500">Use the test-mode KBZ Pay confirmation.</span>
+                                </span>
+                            </label>
+                        </fieldset>
 
                         <div class="mt-4 flex flex-wrap items-center justify-between gap-3 bg-[#eef2f7] px-4 py-3">
                             <span class="font-semibold text-[#0b347b]">Total to be paid</span>
@@ -43,31 +45,6 @@
                                 <span class="block text-xl font-semibold text-[#0b347b]">{{ $booking['currency'] }} {{ number_format($booking['total'], 2) }}</span>
                                 <span class="text-xs text-slate-500">Calculated from this booking</span>
                             </span>
-                        </div>
-                    </section>
-
-                    <section class="rounded border border-slate-200 bg-white p-4 shadow-sm sm:p-5" aria-labelledby="card-details-title">
-                        <h2 id="card-details-title" class="text-base font-semibold text-[#0b315f]">Credit / debit card details</h2>
-                        <p class="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">
-                            Demo preview only. Do not enter real card details. Card information is not collected, stored, or sent.
-                        </p>
-                        <p class="mt-3 text-sm text-slate-600">Please complete all fields marked with *.</p>
-
-                        <div class="mt-3 grid gap-2 sm:grid-cols-2" aria-label="Demo card fields">
-                            <div class="min-h-11 border-b-2 border-blue-200 bg-slate-50 px-3 py-3 text-sm text-slate-500 sm:col-span-2">Credit / Debit card number*</div>
-                            <div class="min-h-11 border-b-2 border-blue-200 bg-slate-50 px-3 py-3 text-sm text-slate-500">Expiry date (MM/YY)*</div>
-                            <div class="min-h-11 border-b-2 border-blue-200 bg-slate-50 px-3 py-3 text-sm text-slate-500">CVV*</div>
-                            <div class="min-h-11 border-b-2 border-blue-200 bg-slate-50 px-3 py-3 text-sm text-slate-500 sm:col-span-2">Name on credit / debit card*</div>
-                        </div>
-
-                        <h3 class="mt-5 text-sm font-bold text-[#0b347b]">Billing address</h3>
-                        <div class="mt-2 grid gap-2 sm:grid-cols-2" aria-label="Demo billing address fields">
-                            <div class="min-h-11 border-b-2 border-blue-200 bg-slate-50 px-3 py-3 text-sm text-slate-500 sm:col-span-2">Address line 1*</div>
-                            <div class="min-h-11 border-b-2 border-blue-200 bg-slate-50 px-3 py-3 text-sm text-slate-500 sm:col-span-2">Address line 2</div>
-                            <div class="min-h-11 border-b-2 border-blue-200 bg-slate-50 px-3 py-3 text-sm text-slate-500">Country / Region*</div>
-                            <div class="min-h-11 border-b-2 border-blue-200 bg-slate-50 px-3 py-3 text-sm text-slate-500">City / Town*</div>
-                            <div class="min-h-11 border-b-2 border-blue-200 bg-slate-50 px-3 py-3 text-sm text-slate-500">State / Province</div>
-                            <div class="min-h-11 border-b-2 border-blue-200 bg-slate-50 px-3 py-3 text-sm text-slate-500">Postal code</div>
                         </div>
                     </section>
 
@@ -80,7 +57,7 @@
                             <li>› Privacy notice</li>
                             <li>› Restrictions on carrying dangerous items</li>
                         </ul>
-                        <p class="mt-4 text-xs leading-5 text-slate-600">Policy documents and payment processing are not configured in this demo.</p>
+                        <p class="mt-4 text-xs leading-5 text-slate-600">Stripe test payments use test card details in Stripe Checkout. KBZ Pay is available in test mode.</p>
                         @if ($errors->any())
                             <p role="alert" class="mt-3 text-sm font-medium text-rose-700">{{ $errors->first() }}</p>
                         @endif
@@ -124,16 +101,16 @@
                 </aside>
             </div>
 
-            <form class="mt-6" method="POST" action="{{ route('payment.demo-confirmation') }}">
+            <form id="payment-form" class="mt-6" method="POST" action="{{ route('payment.process') }}">
                 @csrf
                 <input type="hidden" name="booking_id" value="{{ $booking['id'] }}">
                 <div class="flex flex-col gap-5 rounded border border-slate-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
                     <label class="flex cursor-pointer items-start gap-3 text-sm leading-6 text-slate-700">
                         <input type="checkbox" name="terms" value="1" required class="mt-1 rounded border-slate-300 text-blue-700 focus:ring-blue-500">
-                        <span>I acknowledge and accept the demo terms and conditions described above.</span>
+                        <span>I acknowledge and accept the payment terms and conditions described above.</span>
                     </label>
                     <button type="submit" class="inline-flex min-h-12 shrink-0 items-center justify-center rounded bg-blue-600 px-7 text-sm font-bold tracking-widest text-white transition hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2">
-                        CONFIRM PAYMENT
+                        CONTINUE TO PAYMENT
                     </button>
                 </div>
             </form>

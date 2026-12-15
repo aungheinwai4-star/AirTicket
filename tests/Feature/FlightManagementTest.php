@@ -14,6 +14,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class FlightManagementTest extends TestCase
@@ -101,6 +102,41 @@ class FlightManagementTest extends TestCase
             ->assertSessionHas('success');
 
         $this->assertSoftDeleted('flights', ['id' => $flight->id]);
+    }
+
+    public function test_flight_schedule_is_sorted_by_creation_date_descending(): void
+    {
+        $user = $this->createFlightManager();
+        $references = $this->createFlightReferences();
+        $this->actingAs($user);
+
+        $older = Flight::create([
+            'airline_id' => $references['airline']->id,
+            'aircraft_id' => $references['aircraft']->id,
+            'departure_airport_id' => $references['departure']->id,
+            'arrival_airport_id' => $references['arrival']->id,
+            'status_id' => $references['flightStatus']->id,
+            'flight_number' => 'OLD123',
+            'departure_datetime' => '2026-12-10T10:30',
+            'arrival_datetime' => '2026-12-10T12:45',
+        ]);
+        $newer = Flight::create([
+            'airline_id' => $references['airline']->id,
+            'aircraft_id' => $references['aircraft']->id,
+            'departure_airport_id' => $references['departure']->id,
+            'arrival_airport_id' => $references['arrival']->id,
+            'status_id' => $references['flightStatus']->id,
+            'flight_number' => 'NEW123',
+            'departure_datetime' => '2026-12-11T10:30',
+            'arrival_datetime' => '2026-12-11T12:45',
+        ]);
+
+        DB::table('flights')->where('id', $older->id)->update(['created_at' => '2026-12-10 10:00:00']);
+        DB::table('flights')->where('id', $newer->id)->update(['created_at' => '2026-12-11 10:00:00']);
+
+        $this->get(route('role.flights.index', ['roleSlug' => 'flight-manager']))
+            ->assertOk()
+            ->assertSeeInOrder(['NEW123', 'OLD123']);
     }
 
     public function test_round_trip_creation_saves_a_reverse_route_flight(): void

@@ -7,6 +7,8 @@ use App\Models\Aircraft;
 use App\Models\AircraftSeat;
 use App\Models\Airline;
 use App\Models\Airport;
+use App\Models\Booking;
+use App\Models\BookingPassenger;
 use App\Models\Country;
 use App\Models\Flight;
 use App\Models\FlightSeat;
@@ -51,6 +53,7 @@ class SeatHoldsTest extends TestCase
             ->assertOk()
             ->assertSee('Active')
             ->assertSee($customer->email);
+        $this->withoutExceptionHandling();
         $this->get(route('role.seats.holds.show', $role + ['id' => $seatHold->getKey()]))
             ->assertOk()
             ->assertSee('Active')
@@ -76,6 +79,73 @@ class SeatHoldsTest extends TestCase
         $this->actingAs($user)
             ->get(route('role.seats.holds.index', ['roleSlug' => 'seat-reader']))
             ->assertForbidden();
+    }
+
+    public function test_guest_booking_passenger_can_view_and_edit_a_seat_hold_without_a_user_account(): void
+    {
+        $manager = $this->createSeatManager();
+        $flightSeat = $this->createAvailableFlightSeat();
+        $bookingStatus = $this->createCategory('booking-status', [['pending', 'Pending']])[0];
+        $currency = $this->createCategory('currency', [['usd', 'US Dollar']])[0];
+        $booking = Booking::create([
+            'user_id' => null,
+            'flight_id' => $flightSeat->flight_id,
+            'status_id' => $bookingStatus->getKey(),
+            'currency_id' => $currency->getKey(),
+            'booking_reference' => 'GUEST-SEAT-HOLD-001',
+            'contact_email' => 'guest@example.test',
+        ]);
+        $passenger = BookingPassenger::create([
+            'booking_id' => $booking->getKey(),
+            'first_name' => 'Guest',
+            'last_name' => 'Passenger',
+            'email' => 'guest.passenger@example.test',
+            'phone' => '+959123456789',
+        ]);
+        $seatHold = SeatHold::create([
+            'flight_seat_id' => $flightSeat->getKey(),
+            'user_id' => null,
+            'booking_passenger_id' => $passenger->getKey(),
+            'expires_at' => now()->addMinutes(20),
+        ]);
+        $role = ['roleSlug' => 'seat-manager'];
+
+        $this->actingAs($manager)
+            ->get(route('role.seats.holds.index', $role))
+            ->assertOk()
+            ->assertSee('Guest Passenger')
+            ->assertSee('guest.passenger@example.test')
+            ->assertSee('+959123456789');
+
+        $this->get(route('role.seats.holds.show', $role + ['id' => $seatHold->getKey()]))
+            ->assertOk()
+            ->assertSee('Guest Passenger')
+            ->assertSee('guest.passenger@example.test')
+            ->assertSee('+959123456789');
+
+        $this->get(route('role.seats.holds.edit', $role + ['id' => $seatHold->getKey()]))
+            ->assertOk()
+            ->assertSee('Guest Passenger')
+            ->assertSee('guest.passenger@example.test')
+            ->assertSee('+959123456789')
+            ->assertSee('name="flight_seat_id"', false)
+            ->assertDontSee('name="user_id"', false);
+
+        $newExpiry = now()->addMinutes(35)->format('Y-m-d H:i:s');
+        $this->put(route('role.seats.holds.update', $role + ['id' => $seatHold->getKey()]), [
+            'flight_seat_id' => $flightSeat->getKey(),
+            'expires_at' => $newExpiry,
+        ])
+            ->assertRedirect(route('role.seats.holds.show', $role + ['id' => $seatHold->getKey()]))
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('seat_holds', [
+            'id' => $seatHold->getKey(),
+            'user_id' => null,
+            'booking_passenger_id' => $passenger->getKey(),
+            'flight_seat_id' => $flightSeat->getKey(),
+            'expires_at' => $newExpiry,
+        ]);
     }
 
     private function createSeatManager(): User

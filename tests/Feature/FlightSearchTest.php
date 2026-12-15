@@ -22,10 +22,13 @@ use App\Models\Flight;
 use App\Models\FlightSeat;
 use App\Models\MasterDataCategory;
 use App\Models\MasterDataItem;
+use App\Models\Payment;
 use App\Models\SeatHold;
 use App\Models\State;
+use App\Models\Ticket;
 use App\Models\User;
 use App\Services\BookingSeats;
+use App\Services\StripeCheckout;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
@@ -148,6 +151,10 @@ class FlightSearchTest extends TestCase
             ->assertSee('Air KBZ')
             ->assertSee('Flight UB101')
             ->assertSee('USD 115.00')
+            ->assertDontSee('>Home</a>', false)
+            ->assertDontSee('>Search Flights</a>', false)
+            ->assertDontSee('>About Us</a>', false)
+            ->assertDontSee('>Contact</a>', false)
             ->assertDontSee('demo fares');
     }
 
@@ -435,6 +442,135 @@ class FlightSearchTest extends TestCase
             ->assertSee('NEXT: SEAT SELECTION');
     }
 
+    public function test_round_trip_selection_requires_departure_before_return_and_submits_both_flights(): void
+    {
+        $departDate = now()->addDay()->toDateString();
+        $returnDate = now()->addDays(3)->toDateString();
+        $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB101', $departDate);
+        $this->createBookableFlight('NPT', 'RGN', 'UB', 'UB102', $returnDate);
+
+        $this->get(route('home', [
+            'from' => 'RGN',
+            'to' => 'NPT',
+            'depart_date' => $departDate,
+            'return_date' => $returnDate,
+            'trip_type' => 'round_trip',
+            'adults' => 1,
+            'children' => 0,
+            'infants' => 0,
+            'cabin' => 'economy',
+        ]))
+            ->assertOk()
+            ->assertSee("tripType: 'round_trip'", false)
+            ->assertSee('selectOutbound(', false)
+            ->assertSee('selectReturn(', false)
+            ->assertSee('Please select a departure flight before selecting a return flight.', false)
+            ->assertSee('name="outbound_flight_id"', false)
+            ->assertSee('name="return_flight_id"', false);
+    }
+
+    public function test_round_trip_passenger_details_receives_both_flight_ids(): void
+    {
+        $departDate = now()->addDay()->toDateString();
+        $returnDate = now()->addDays(3)->toDateString();
+        $outbound = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB101', $departDate);
+        $return = $this->createBookableFlight('NPT', 'RGN', 'UB', 'UB102', $returnDate);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('flights.passenger-details', [
+                'from' => 'RGN',
+                'to' => 'NPT',
+                'depart_date' => $departDate,
+                'return_date' => $returnDate,
+                'trip_type' => 'round_trip',
+                'adults' => 1,
+                'children' => 0,
+                'infants' => 0,
+                'cabin' => 'economy',
+                'outbound_flight_id' => $outbound->getKey(),
+                'return_flight_id' => $return->getKey(),
+            ]))
+            ->assertOk()
+            ->assertSee('UB101')
+            ->assertSee('UB102')
+            ->assertSee('name="outbound_flight_id" value="'.$outbound->getKey().'"', false)
+            ->assertSee('name="return_flight_id" value="'.$return->getKey().'"', false);
+    }
+
+    public function test_round_trip_selection_rejects_missing_return_and_same_flight(): void
+    {
+        $departDate = now()->addDay()->toDateString();
+        $returnDate = now()->addDays(3)->toDateString();
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB101', $departDate);
+        $criteria = [
+            'from' => 'RGN',
+            'to' => 'NPT',
+            'depart_date' => $departDate,
+            'return_date' => $returnDate,
+            'trip_type' => 'round_trip',
+            'adults' => 1,
+            'children' => 0,
+            'infants' => 0,
+            'cabin' => 'economy',
+            'outbound_flight_id' => $flight->getKey(),
+        ];
+
+        $this->get(route('flights.passenger-details', $criteria))
+            ->assertSessionHasErrors('return_flight_id');
+
+        $this->get(route('flights.passenger-details', [
+            'from' => 'RGN',
+            'to' => 'NPT',
+            'depart_date' => $departDate,
+            'return_date' => $returnDate,
+            'trip_type' => 'round_trip',
+            'adults' => 1,
+            'children' => 0,
+            'infants' => 0,
+            'cabin' => 'economy',
+            'return_flight_id' => $flight->getKey(),
+        ]))
+            ->assertSessionHasErrors('outbound_flight_id');
+
+        $this->get(route('flights.passenger-details', array_merge($criteria, [
+            'return_flight_id' => $flight->getKey(),
+        ])))
+            ->assertSessionHasErrors('return_flight_id');
+    }
+
+    public function test_round_trip_selection_rejects_flights_outside_requested_route_and_dates(): void
+    {
+        $departDate = now()->addDay()->toDateString();
+        $returnDate = now()->addDays(3)->toDateString();
+        $outbound = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB101', $departDate);
+        $wrongRoute = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB103', $returnDate);
+        $wrongDate = $this->createBookableFlight('NPT', 'RGN', 'UB', 'UB104', $departDate);
+
+        foreach ([$wrongRoute, $wrongDate] as $invalidReturn) {
+            try {
+                app(\App\Services\Flights::class)->selectedCustomerFlights([
+                    'from' => 'RGN',
+                    'to' => 'NPT',
+                    'depart_date' => $departDate,
+                    'return_date' => $returnDate,
+                    'trip_type' => 'round_trip',
+                    'adults' => 1,
+                    'children' => 0,
+                    'cabin' => 'economy',
+                    'outbound_flight_id' => $outbound->getKey(),
+                    'return_flight_id' => $invalidReturn->getKey(),
+                ]);
+
+                $this->fail('A return flight outside the requested route or date must not be selectable.');
+            } catch (ValidationException $exception) {
+                $this->assertSame(
+                    'The selected return flight is no longer available for booking.',
+                    $exception->errors()['return_flight_id'][0]
+                );
+            }
+        }
+    }
+
     public function test_customer_submission_persists_round_trip_passengers_and_leg_fares(): void
     {
         $departDate = now()->addDay()->toDateString();
@@ -576,11 +712,104 @@ class FlightSearchTest extends TestCase
         $this->get(route('flights.booking-review', ['booking_id' => $bookingId]))
             ->assertOk()->assertSee('Customer Test Meal')->assertSee('12.50')->assertSee('127.50');
         $this->get(route('payment.select', ['booking_id' => $bookingId]))
-            ->assertOk()->assertSee('Customer Test Meal')->assertSee('12.50')->assertSee('127.50');
-        $this->post(route('payment.demo-confirmation'), ['terms' => '1', 'booking_id' => $bookingId])
+            ->assertOk()
+            ->assertSee('Customer Test Meal')
+            ->assertSee('12.50')
+            ->assertSee('127.50')
+            ->assertSee('Stripe Payment (Test)')
+            ->assertSee('KBZ Pay (Test)')
+            ->assertDontSee('Credit / debit card details');
+
+        $this->createBookingSeatForPassenger($flight, $bookingData['passenger']);
+        $bookingData['booking']->update(['total_amount' => '127.50']);
+        $this->createMasterDataItem('payment-status', 'paid', 'Paid');
+        $this->createMasterDataItem('payment-method', 'stripe-card', 'Stripe Card');
+        $this->createMasterDataItem('booking-status', 'confirmed', 'Confirmed');
+        $this->createMasterDataItem('ticket-status', 'issued', 'Issued');
+
+        $stripeCheckout = \Mockery::mock(StripeCheckout::class);
+        $createdSession = new \Stripe\Checkout\Session('cs_test_123');
+        $createdSession->url = 'https://checkout.stripe.test/session';
+        $stripeCheckout->shouldReceive('createSession')
+            ->once()
+            ->with(\Mockery::on(function (array $parameters): bool {
+                return str_contains($parameters['success_url'], 'session_id={CHECKOUT_SESSION_ID}')
+                    && ! str_contains($parameters['success_url'], '%7BCHECKOUT_SESSION_ID%7D');
+            }))
+            ->andReturn($createdSession);
+        $completedSession = new \Stripe\Checkout\Session('cs_test_123');
+        $completedSession->status = 'complete';
+        $completedSession->payment_status = 'paid';
+        $completedSession->payment_intent = 'pi_test_123';
+        $completedSession->amount_total = 12750;
+        $completedSession->currency = 'usd';
+        $completedSession->client_reference_id = (string) $bookingId;
+        $completedSession->metadata = [
+            'booking_id' => (string) $bookingId,
+            'customer_id' => (string) $user->getKey(),
+        ];
+        $stripeCheckout->shouldReceive('retrieveSession')
+            ->twice()
+            ->with('cs_test_123')
+            ->andReturn($completedSession);
+        $this->app->instance(StripeCheckout::class, $stripeCheckout);
+
+        $this->post(route('payment.process'), [
+            'gateway' => 'stripe',
+            'terms' => '1',
+            'booking_id' => $bookingId,
+        ])
+            ->assertRedirect('https://checkout.stripe.test/session');
+
+        $this->withSession([
+            'stripe_test_payment' => [
+                'booking_id' => $bookingId,
+                'session_id' => 'cs_test_123',
+            ],
+        ])
+            ->get(route('payment.success', [
+            'gateway' => 'stripe',
+            'session_id' => 'cs_test_123',
+            ]))
             ->assertRedirect(route('payment.confirmation', ['booking_id' => $bookingId]));
+
+        $this->withSession([
+            'stripe_test_payment' => [
+                'booking_id' => $bookingId,
+                'session_id' => 'cs_test_123',
+            ],
+        ])
+            ->get(route('payment.success', [
+                'gateway' => 'stripe',
+                'session_id' => 'cs_test_123',
+            ]))
+            ->assertRedirect(route('payment.confirmation', ['booking_id' => $bookingId]));
+
+        $this->assertDatabaseCount('payments', 1);
+        $this->assertDatabaseCount('tickets', 1);
+        $this->assertDatabaseHas('payments', [
+            'booking_id' => $bookingId,
+            'transaction_reference' => 'cs_test_123',
+            'gateway_transaction_id' => 'pi_test_123',
+            'amount' => '127.50',
+            'payment_status_id' => MasterDataItem::query()->where('key', 'paid')->firstOrFail()->getKey(),
+        ]);
+        $this->assertDatabaseHas('bookings', [
+            'id' => $bookingId,
+            'status_id' => MasterDataItem::query()->where('key', 'confirmed')->firstOrFail()->getKey(),
+        ]);
+
         $this->get(route('payment.confirmation', ['booking_id' => $bookingId]))
-            ->assertOk()->assertSee('Customer Test Meal')->assertSee('127.50');
+            ->assertOk()
+            ->assertSee('Customer Test Meal')
+            ->assertSee('127.50')
+            ->assertSee('Payment confirmed')
+            ->assertSee('pi_test_123')
+            ->assertSee('USD')
+            ->assertSee('Paid')
+            ->assertSee('Your E-Tickets')
+            ->assertSee('ETK')
+            ->assertSee('Confirmed');
     }
 
     public function test_seat_selection_shows_database_seats_only_to_the_booking_owner(): void
@@ -610,7 +839,359 @@ class FlightSearchTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_customer_seat_hold_persists_the_fare_upgrade_and_skip_releases_it(): void
+    public function test_stripe_payment_rejects_invalid_session_id(): void
+    {
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB201', now()->addDay()->toDateString());
+        $user = User::factory()->create();
+        $bookingData = $this->createCustomerBooking($flight, $user);
+        $bookingId = (int) $bookingData['booking']->getKey();
+        $this->createBookingSeatForPassenger($flight, $bookingData['passenger']);
+
+        $this->actingAs($user)
+            ->withSession([
+                'stripe_test_payment' => [
+                    'booking_id' => $bookingId,
+                    'session_id' => 'cs_different',
+                ],
+            ])
+            ->get(route('payment.success', [
+                'gateway' => 'stripe',
+                'session_id' => 'cs_test_invalid',
+            ]))
+            ->assertRedirect(route('payment.select'))
+            ->assertSessionHasErrors('payment');
+
+        $this->assertDatabaseCount('payments', 0);
+        $this->assertDatabaseCount('tickets', 0);
+    }
+
+    public function test_kbz_test_payment_persists_and_generates_one_ticket_on_repeated_success(): void
+    {
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-KBZ', now()->addDay()->toDateString());
+        $user = User::factory()->create();
+        $bookingData = $this->createCustomerBooking($flight, $user);
+        $bookingId = (int) $bookingData['booking']->getKey();
+        $this->createBookingSeatForPassenger($flight, $bookingData['passenger']);
+        $bookingData['booking']->update(['total_amount' => '230.00']);
+        $this->createStripePaymentMasterData();
+        $this->createMasterDataItem('payment-method', 'mobile-wallet', 'Mobile Wallet');
+
+        $this->actingAs($user)
+            ->post(route('payment.process'), [
+                'gateway' => 'kbz',
+                'terms' => '1',
+                'booking_id' => $bookingId,
+            ])
+            ->assertRedirect(route('payment.success', ['gateway' => 'kbz']));
+
+        $this->get(route('payment.success', ['gateway' => 'kbz']))
+            ->assertRedirect(route('payment.confirmation', ['booking_id' => $bookingId]));
+        $this->get(route('payment.success', ['gateway' => 'kbz']))
+            ->assertRedirect(route('payment.confirmation', ['booking_id' => $bookingId]));
+
+        $this->assertDatabaseCount('payments', 1);
+        $this->assertDatabaseCount('tickets', 1);
+        $this->assertDatabaseHas('payments', [
+            'booking_id' => $bookingId,
+            'gateway_name' => 'kbz-test',
+            'amount' => '230.00',
+        ]);
+        $this->assertDatabaseHas('bookings', [
+            'id' => $bookingId,
+            'status_id' => MasterDataItem::query()
+                ->where('key', 'confirmed')
+                ->firstOrFail()
+                ->getKey(),
+        ]);
+
+        $this->get(route('payment.confirmation', ['booking_id' => $bookingId]))
+            ->assertOk()
+            ->assertSee('Mobile Wallet')
+            ->assertSee('230.00')
+            ->assertSee('UB-KBZ')
+            ->assertSee('Seat Passenger')
+            ->assertSee('ETK');
+    }
+
+    public function test_confirmation_and_e_ticket_download_reject_another_customer(): void
+    {
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-AUTH', now()->addDay()->toDateString());
+        $owner = User::factory()->create();
+        $otherUser = User::factory()->create();
+        $bookingData = $this->createCustomerBooking($flight, $owner);
+        $booking = $bookingData['booking'];
+        $bookingId = (int) $booking->getKey();
+        $this->createBookingSeatForPassenger($flight, $bookingData['passenger']);
+        $this->createStripePaymentMasterData();
+        $booking->update([
+            'status_id' => MasterDataItem::query()
+                ->where('key', 'confirmed')
+                ->firstOrFail()
+                ->getKey(),
+        ]);
+        Payment::create([
+            'booking_id' => $bookingId,
+            'payment_method_id' => MasterDataItem::query()
+                ->where('key', 'stripe-card')
+                ->firstOrFail()
+                ->getKey(),
+            'payment_status_id' => MasterDataItem::query()
+                ->where('key', 'paid')
+                ->firstOrFail()
+                ->getKey(),
+            'currency_id' => $this->usdCurrency->getKey(),
+            'transaction_reference' => 'cs_auth_test',
+            'gateway_name' => 'stripe',
+            'gateway_transaction_id' => 'pi_auth_test',
+            'amount' => '115.00',
+            'paid_at' => now(),
+        ]);
+
+        $this->actingAs($owner)
+            ->get(route('payment.confirmation', ['booking_id' => $bookingId]))
+            ->assertOk()
+            ->assertSee('UB-AUTH')
+            ->assertSee('Seat Passenger')
+            ->assertSee('Download')
+            ->assertSee('Download All E-Tickets');
+        $this->actingAs($owner)
+            ->get(route('payment.demo-ticket', ['booking_id' => $bookingId]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+        $this->assertDatabaseCount('tickets', 1);
+        $ticket = Ticket::query()->firstOrFail();
+        $this->actingAs($owner)
+            ->get(route('payment.demo-ticket.passenger', [
+                'ticketId' => $ticket->getKey(),
+                'booking_id' => $bookingId,
+            ]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+
+        $this->actingAs($otherUser)
+            ->get(route('payment.confirmation', ['booking_id' => $bookingId]))
+            ->assertRedirect(route('payment.select', ['booking_id' => $bookingId]));
+
+        $this->actingAs($otherUser)
+            ->get(route('payment.demo-ticket', ['booking_id' => $bookingId]))
+            ->assertRedirect(route('payment.select', ['booking_id' => $bookingId]));
+        $this->actingAs($otherUser)
+            ->get(route('payment.demo-ticket.passenger', [
+                'ticketId' => $ticket->getKey(),
+                'booking_id' => $bookingId,
+            ]))
+            ->assertRedirect(route('payment.select', ['booking_id' => $bookingId]));
+    }
+
+    public function test_guest_booking_claim_allows_the_customer_to_access_confirmation_and_e_ticket(): void
+    {
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-GUEST', now()->addDay()->toDateString());
+        $owner = User::factory()->create();
+        $bookingData = $this->createCustomerBooking($flight, User::factory()->create());
+        $booking = $bookingData['booking'];
+        $bookingId = (int) $booking->getKey();
+        $guestToken = 'guest-secure-token';
+        $booking->update([
+            'user_id' => null,
+            'guest_access_token' => hash('sha256', $guestToken),
+        ]);
+        $this->createBookingSeatForPassenger($flight, $bookingData['passenger']);
+        $this->createStripePaymentMasterData();
+
+        $this->actingAs($owner)
+            ->withSession([
+                'customer_booking_id' => $bookingId,
+                'customer_booking_token' => $guestToken,
+            ])
+            ->get(route('payment.select'))
+            ->assertOk();
+        $this->assertDatabaseHas('bookings', [
+            'id' => $bookingId,
+            'user_id' => $owner->getKey(),
+            'guest_access_token' => null,
+        ]);
+
+        $booking->update([
+            'status_id' => MasterDataItem::query()
+                ->where('key', 'confirmed')
+                ->firstOrFail()
+                ->getKey(),
+        ]);
+        Payment::create([
+            'booking_id' => $bookingId,
+            'payment_method_id' => MasterDataItem::query()
+                ->where('key', 'stripe-card')
+                ->firstOrFail()
+                ->getKey(),
+            'payment_status_id' => MasterDataItem::query()
+                ->where('key', 'paid')
+                ->firstOrFail()
+                ->getKey(),
+            'currency_id' => $this->usdCurrency->getKey(),
+            'transaction_reference' => 'cs_guest_test',
+            'gateway_name' => 'stripe',
+            'gateway_transaction_id' => 'pi_guest_test',
+            'amount' => '115.00',
+            'paid_at' => now(),
+        ]);
+
+        $this->actingAs($owner)
+            ->get(route('payment.confirmation', ['booking_id' => $bookingId]))
+            ->assertOk()
+            ->assertSee('UB-GUEST');
+        $this->actingAs($owner)
+            ->get(route('payment.demo-ticket', ['booking_id' => $bookingId]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+    }
+
+    public function test_stripe_payment_rejects_unpaid_incomplete_and_mismatched_sessions(): void
+    {
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB202', now()->addDay()->toDateString());
+        $user = User::factory()->create();
+        $bookingData = $this->createCustomerBooking($flight, $user);
+        $bookingId = (int) $bookingData['booking']->getKey();
+        $this->createBookingSeatForPassenger($flight, $bookingData['passenger']);
+        $this->createStripePaymentMasterData();
+
+        $cases = [
+            'unpaid' => $this->createStripeSession($bookingId, $user, 11500, 'usd', 'unpaid'),
+            'amount' => $this->createStripeSession($bookingId, $user, 1, 'usd'),
+            'currency' => $this->createStripeSession($bookingId, $user, 11500, 'eur'),
+        ];
+
+        foreach ($cases as $case => $session) {
+            $stripeCheckout = \Mockery::mock(StripeCheckout::class);
+            $stripeCheckout->shouldReceive('retrieveSession')
+                ->once()
+                ->with('cs_test_123')
+                ->andReturn($session);
+            $this->app->instance(StripeCheckout::class, $stripeCheckout);
+
+            $this->actingAs($user)
+                ->withSession([
+                    'stripe_test_payment' => [
+                        'booking_id' => $bookingId,
+                        'session_id' => 'cs_test_123',
+                    ],
+                ])
+                ->get(route('payment.success', [
+                    'gateway' => 'stripe',
+                    'session_id' => 'cs_test_123',
+                ]))
+                ->assertRedirect($case === 'unpaid'
+                    ? route('payment.select')
+                    : route('payment.select', ['booking_id' => $bookingId]))
+                ->assertSessionHasErrors($case === 'unpaid' ? 'payment' : $case);
+
+            $this->assertDatabaseCount('payments', 0);
+            $this->assertDatabaseCount('tickets', 0);
+        }
+    }
+
+    public function test_stripe_callback_cannot_confirm_an_existing_pending_payment(): void
+    {
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-PENDING', now()->addDay()->toDateString());
+        $user = User::factory()->create();
+        $bookingData = $this->createCustomerBooking($flight, $user);
+        $bookingId = (int) $bookingData['booking']->getKey();
+        $this->createBookingSeatForPassenger($flight, $bookingData['passenger']);
+        $this->createStripePaymentMasterData();
+        $pendingStatus = $this->createMasterDataItem('payment-status', 'pending', 'Pending');
+        Payment::create([
+            'booking_id' => $bookingId,
+            'payment_method_id' => MasterDataItem::query()
+                ->where('key', 'stripe-card')
+                ->firstOrFail()
+                ->getKey(),
+            'payment_status_id' => $pendingStatus->getKey(),
+            'currency_id' => $this->usdCurrency->getKey(),
+            'transaction_reference' => 'cs_test_123',
+            'gateway_name' => 'stripe',
+            'gateway_transaction_id' => 'pi_test_123',
+            'amount' => '115.00',
+        ]);
+        $session = $this->createStripeSession($bookingId, $user, 11500, 'usd');
+        $stripeCheckout = \Mockery::mock(StripeCheckout::class);
+        $stripeCheckout->shouldReceive('retrieveSession')
+            ->once()
+            ->with('cs_test_123')
+            ->andReturn($session);
+        $this->app->instance(StripeCheckout::class, $stripeCheckout);
+
+        $this->actingAs($user)
+            ->withSession([
+                'stripe_test_payment' => [
+                    'booking_id' => $bookingId,
+                    'session_id' => 'cs_test_123',
+                ],
+            ])
+            ->get(route('payment.success', [
+                'gateway' => 'stripe',
+                'session_id' => 'cs_test_123',
+            ]))
+            ->assertRedirect(route('payment.select', ['booking_id' => $bookingId]))
+            ->assertSessionHasErrors('payment');
+
+        $this->assertDatabaseCount('payments', 1);
+        $this->assertDatabaseCount('tickets', 0);
+        $this->assertDatabaseHas('bookings', [
+            'id' => $bookingId,
+            'status_id' => MasterDataItem::query()
+                ->where('key', 'pending')
+                ->firstOrFail()
+                ->getKey(),
+        ]);
+    }
+
+    public function test_stripe_webhook_signature_and_repeated_event_are_safe(): void
+    {
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB203', now()->addDay()->toDateString());
+        $user = User::factory()->create();
+        $bookingData = $this->createCustomerBooking($flight, $user);
+        $bookingId = (int) $bookingData['booking']->getKey();
+        $this->createBookingSeatForPassenger($flight, $bookingData['passenger']);
+        $this->createStripePaymentMasterData();
+        config(['services.stripe.webhook_secret' => 'whsec_test']);
+
+        $payload = [
+            'id' => 'evt_test',
+            'type' => 'checkout.session.completed',
+            'data' => ['object' => ['id' => 'cs_test_123']],
+        ];
+        $encodedPayload = json_encode($payload);
+        $timestamp = time();
+        $signature = 't='.$timestamp.',v1='.hash_hmac('sha256', $timestamp.'.'.$encodedPayload, 'whsec_test');
+
+        $this->postJson(route('payment.stripe.webhook'), $payload, [
+            'Stripe-Signature' => 't='.$timestamp.',v1=invalid',
+        ])->assertStatus(400);
+
+        $session = $this->createStripeSession($bookingId, $user, 11500, 'usd');
+        $stripeCheckout = \Mockery::mock(StripeCheckout::class)->makePartial();
+        $stripeCheckout->shouldReceive('retrieveSession')
+            ->twice()
+            ->with('cs_test_123')
+            ->andReturn($session);
+        $this->app->instance(StripeCheckout::class, $stripeCheckout);
+
+        $this->postJson(route('payment.stripe.webhook'), $payload, [
+            'Stripe-Signature' => $signature,
+        ])->assertOk()->assertJson(['received' => true]);
+        $this->postJson(route('payment.stripe.webhook'), $payload, [
+            'Stripe-Signature' => $signature,
+        ])->assertOk()->assertJson(['received' => true]);
+
+        $this->assertDatabaseCount('payments', 1);
+        $this->assertDatabaseCount('tickets', 1);
+        $this->assertDatabaseHas('payments', [
+            'booking_id' => $bookingId,
+            'transaction_reference' => 'cs_test_123',
+            'gateway_transaction_id' => 'pi_test_123',
+        ]);
+    }
+
+    public function test_customer_seat_hold_persists_the_fare_upgrade_and_requires_exact_seats(): void
     {
         $flight = $this->createBookableFlight(
             'RGN',
@@ -681,14 +1262,93 @@ class FlightSearchTest extends TestCase
 
         $this->post(route('flights.seats.store'), [
             'booking_id' => $bookingId,
-            'skip_seats' => '1',
+            'selections' => [],
         ])
-            ->assertRedirect(route('flights.add-ons', ['booking_id' => $bookingId]))
-            ->assertSessionHasNoErrors();
-        $this->assertDatabaseMissing('seat_holds', [
+            ->assertRedirect()
+            ->assertSessionHasErrors('selections');
+        $this->assertDatabaseHas('seat_holds', [
             'flight_seat_id' => $businessFlightSeat->getKey(),
         ]);
-        $this->assertSame('115.00', $bookingData['booking']->fresh()->total_amount);
+        $this->assertSame('160.00', $bookingData['booking']->fresh()->total_amount);
+    }
+
+    public function test_seat_selection_requires_exact_passenger_count_for_two_through_four_passengers(): void
+    {
+        foreach ([2, 3, 4] as $passengerCount) {
+            $flight = $this->createBookableFlight(
+                'RGN',
+                'NPT',
+                'UB',
+                'UB'.(100 + $passengerCount),
+                now()->addDay()->toDateString(),
+                $passengerCount
+            );
+            $user = User::factory()->create();
+            $bookingData = $this->createCustomerBooking($flight, $user);
+
+            for ($index = 1; $index < $passengerCount; $index++) {
+                $this->addPassengerToCustomerBooking($bookingData, $flight, $index);
+            }
+
+            $bookingId = (int) $bookingData['booking']->getKey();
+            $legId = (int) $bookingData['leg']->getKey();
+            $passengerIds = BookingPassenger::query()
+                ->where('booking_id', $bookingId)
+                ->orderBy('id')
+                ->pluck('id')
+                ->all();
+            $flightSeatIds = FlightSeat::query()
+                ->where('flight_id', $flight->getKey())
+                ->orderBy('id')
+                ->limit($passengerCount)
+                ->pluck('id')
+                ->all();
+
+            $response = $this->actingAs($user)
+                ->get(route('flights.seats', ['booking_id' => $bookingId]))
+                ->assertOk()
+                ->assertSee('requiredSeats: '.$passengerCount, false)
+                ->assertSee('seats selected', false)
+                ->assertSee('aria-live="polite"', false)
+                ->assertSee("border-blue-300 bg-blue-50 text-blue-800", false);
+            $response->assertSee('currentSelections(activeLeg)', false)
+                ->assertSee('x-for="selection in currentSelections(activeLeg)"', false)
+                ->assertSee('x-text="selection.label"', false)
+                ->assertSee('passengerIds:', false)
+                ->assertSee('nextPassengerId(legId)', false)
+                ->assertSee('isSeatSelected(legId, seatId)', false)
+                ->assertSee('border-blue-700 bg-blue-600', false)
+                ->assertSee('data-current-selection', false);
+
+            $partialSelections = [];
+            foreach (array_slice($passengerIds, 0, $passengerCount - 1) as $index => $passengerId) {
+                $partialSelections[$passengerId] = $flightSeatIds[$index];
+            }
+
+            $this->post(route('flights.seats.store'), [
+                'booking_id' => $bookingId,
+                'selections' => [$legId => $partialSelections],
+            ])
+                ->assertRedirect()
+                ->assertSessionHasErrors('selections');
+
+            $exactSelections = [];
+            foreach ($passengerIds as $index => $passengerId) {
+                $exactSelections[$passengerId] = $flightSeatIds[$index];
+            }
+
+            $this->post(route('flights.seats.store'), [
+                'booking_id' => $bookingId,
+                'selections' => [$legId => $exactSelections],
+            ])
+                ->assertRedirect(route('flights.add-ons', ['booking_id' => $bookingId]))
+                ->assertSessionHasNoErrors();
+
+            $this->assertSame(
+                $passengerCount,
+                SeatHold::query()->whereIn('booking_passenger_id', $passengerIds)->count()
+            );
+        }
     }
 
     public function test_customer_booking_seat_records_charge_only_the_fare_upgrade(): void
@@ -846,6 +1506,86 @@ class FlightSearchTest extends TestCase
         $this->get(route('flights.booking-review', ['booking_id' => 999999]))->assertNotFound();
     }
 
+    public function test_booking_review_displays_actual_round_trip_flights_and_passenger_name(): void
+    {
+        $departDate = now()->addDay()->toDateString();
+        $returnDate = now()->addDays(3)->toDateString();
+        $outbound = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-REVIEW-OUT', $departDate);
+        $return = $this->createBookableFlight('NPT', 'RGN', 'UB', 'UB-REVIEW-RETURN', $returnDate);
+        $user = User::factory()->create();
+        $bookingData = $this->createCustomerBooking($outbound, $user);
+        $returnFare = Fare::query()
+            ->where('flight_id', $return->getKey())
+            ->where('seat_class_id', $this->economyClass->getKey())
+            ->firstOrFail();
+        $returnLeg = BookingLeg::create([
+            'booking_id' => $bookingData['booking']->getKey(),
+            'flight_id' => $return->getKey(),
+            'direction' => 'return',
+            'sequence' => 2,
+        ]);
+        BookingLegFare::create([
+            'booking_leg_id' => $returnLeg->getKey(),
+            'booking_passenger_id' => $bookingData['passenger']->getKey(),
+            'fare_id' => $returnFare->getKey(),
+            'currency_id' => $returnFare->currency_id,
+            'base_fare' => $returnFare->base_fare,
+            'tax_amount' => $returnFare->tax_amount,
+            'service_fee' => $returnFare->service_fee,
+            'total_fare' => $returnFare->total_fare,
+        ]);
+        $bookingData['booking']->update(['total_amount' => '230.00']);
+        $this->createBookingSeatForPassenger($outbound, $bookingData['passenger']);
+        $this->createBookingSeatForPassenger($return, $bookingData['passenger']);
+        $this->createStripePaymentMasterData();
+
+        $this->actingAs($user)
+            ->get(route('flights.booking-review', [
+                'booking_id' => $bookingData['booking']->getKey(),
+            ]))
+            ->assertOk()
+            ->assertSee('UB-REVIEW-OUT')
+            ->assertSee('UB-REVIEW-RETURN')
+            ->assertSee('Seat Passenger')
+            ->assertSee('Yangon')
+            ->assertSee('Nay Pyi Taw');
+
+        $bookingData['booking']->update([
+            'status_id' => MasterDataItem::query()
+                ->where('key', 'confirmed')
+                ->firstOrFail()
+                ->getKey(),
+        ]);
+        Payment::create([
+            'booking_id' => $bookingData['booking']->getKey(),
+            'payment_method_id' => MasterDataItem::query()
+                ->where('key', 'stripe-card')
+                ->firstOrFail()
+                ->getKey(),
+            'payment_status_id' => MasterDataItem::query()
+                ->where('key', 'paid')
+                ->firstOrFail()
+                ->getKey(),
+            'currency_id' => $this->usdCurrency->getKey(),
+            'transaction_reference' => 'cs_round_trip_review',
+            'gateway_name' => 'stripe',
+            'gateway_transaction_id' => 'pi_round_trip_review',
+            'amount' => '230.00',
+            'paid_at' => now(),
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('payment.confirmation', [
+                'booking_id' => $bookingData['booking']->getKey(),
+            ]))
+            ->assertOk()
+            ->assertSee('UB-REVIEW-OUT')
+            ->assertSee('UB-REVIEW-RETURN')
+            ->assertSee('Seat Passenger')
+            ->assertSee('pi_round_trip_review')
+            ->assertSee('230.00');
+    }
+
     public function test_customer_cannot_save_an_add_on_that_is_not_in_database_for_the_booking(): void
     {
         $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-ADDON-INVALID', now()->addDays(2)->toDateString());
@@ -962,6 +1702,61 @@ class FlightSearchTest extends TestCase
         return compact('booking', 'leg', 'passenger');
     }
 
+    private function createBookingSeatForPassenger(
+        Flight $flight,
+        BookingPassenger $passenger
+    ): BookingSeat {
+        $fare = Fare::query()
+            ->where('flight_id', $flight->getKey())
+            ->where('seat_class_id', $this->economyClass->getKey())
+            ->firstOrFail();
+        $flightSeat = FlightSeat::query()
+            ->where('flight_id', $flight->getKey())
+            ->firstOrFail();
+
+        return BookingSeat::create([
+            'booking_passenger_id' => $passenger->getKey(),
+            'flight_seat_id' => $flightSeat->getKey(),
+            'fare_id' => $fare->getKey(),
+            'currency_id' => $fare->currency_id,
+            'base_fare' => $fare->base_fare,
+            'tax_amount' => $fare->tax_amount,
+            'service_fee' => $fare->service_fee,
+            'seat_price' => $fare->total_fare,
+        ]);
+    }
+
+    private function addPassengerToCustomerBooking(
+        array $bookingData,
+        Flight $flight,
+        int $index
+    ): BookingPassenger
+    {
+        $fare = Fare::query()
+            ->where('flight_id', $flight->getKey())
+            ->where('seat_class_id', $this->economyClass->getKey())
+            ->firstOrFail();
+        $passenger = BookingPassenger::create([
+            'booking_id' => $bookingData['booking']->getKey(),
+            'gender_id' => $this->maleGender->getKey(),
+            'first_name' => 'Passenger '.$index,
+            'last_name' => 'Seat',
+            'date_of_birth' => '1990-01-01',
+        ]);
+        BookingLegFare::create([
+            'booking_leg_id' => $bookingData['leg']->getKey(),
+            'booking_passenger_id' => $passenger->getKey(),
+            'fare_id' => $fare->getKey(),
+            'currency_id' => $fare->currency_id,
+            'base_fare' => $fare->base_fare,
+            'tax_amount' => $fare->tax_amount,
+            'service_fee' => $fare->service_fee,
+            'total_fare' => $fare->total_fare,
+        ]);
+
+        return $passenger;
+    }
+
     private function createAirport(
         MasterDataItem $status,
         Country $country,
@@ -1013,6 +1808,36 @@ class FlightSearchTest extends TestCase
             'label' => $value,
             'is_active' => true,
         ]);
+    }
+
+    private function createStripePaymentMasterData(): void
+    {
+        $this->createMasterDataItem('payment-status', 'paid', 'Paid');
+        $this->createMasterDataItem('payment-method', 'stripe-card', 'Stripe Card');
+        $this->createMasterDataItem('booking-status', 'confirmed', 'Confirmed');
+        $this->createMasterDataItem('ticket-status', 'issued', 'Issued');
+    }
+
+    private function createStripeSession(
+        int $bookingId,
+        User $user,
+        int $amountTotal,
+        string $currency,
+        string $paymentStatus = 'paid'
+    ): \Stripe\Checkout\Session {
+        $session = new \Stripe\Checkout\Session('cs_test_123');
+        $session->status = 'complete';
+        $session->payment_status = $paymentStatus;
+        $session->payment_intent = 'pi_test_123';
+        $session->amount_total = $amountTotal;
+        $session->currency = $currency;
+        $session->client_reference_id = (string) $bookingId;
+        $session->metadata = [
+            'booking_id' => (string) $bookingId,
+            'customer_id' => (string) $user->getKey(),
+        ];
+
+        return $session;
     }
 
     private function createBookableFlight(

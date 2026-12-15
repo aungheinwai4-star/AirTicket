@@ -61,4 +61,9 @@ class BookingPassenger extends BaseModel
     {
         return $this->hasMany(SeatHold::class);
     }
+
+    public function cancellationRecords(): HasMany
+    {
+        return $this->hasMany(BookingCancellationPassenger::class);
+    }
 }

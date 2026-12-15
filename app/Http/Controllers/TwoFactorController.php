@@ -182,7 +182,7 @@ class TwoFactorController extends Controller
             $request->session()->regenerate();
         }
 
-        return redirect()->to(AdminDashboardAccess::dashboardUrlFor($user));
+        return redirect()->intended(AdminDashboardAccess::dashboardUrlFor($user));
     }
 
     private function redirectToActiveRoleRoute(Request $request, string $action): ?RedirectResponse

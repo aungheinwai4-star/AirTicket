@@ -49,9 +49,18 @@ class PassengerDetailsController extends Controller
         CustomerBookingIntake $customerBookingIntake
     ): RedirectResponse {
         $user = $request->user();
-        abort_unless($user instanceof User, 403);
-
-        $booking = $customerBookingIntake->create($user, $request->validated());
+        $guestToken = $user instanceof User ? null : Str::random(64);
+        $booking = $customerBookingIntake->create(
+            $user instanceof User ? $user : null,
+            $request->validated(),
+            $guestToken
+        );
+        $request->session()->put('customer_booking_id', $booking->getKey());
+        if ($guestToken) {
+            $request->session()->put('customer_booking_token', $guestToken);
+        } else {
+            $request->session()->forget('customer_booking_token');
+        }
         $search = array_diff_key($request->validated(), [
             'passengers' => true,
             'contact' => true,

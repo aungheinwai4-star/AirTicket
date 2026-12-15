@@ -4,7 +4,6 @@ namespace App\Http\Requests;
 
 use App\Models\User;
 use App\Services\CustomerSeatSelection;
-use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Http\FormRequest;
 
 class CustomerSeatSelectionRequest extends FormRequest
@@ -14,30 +13,33 @@ class CustomerSeatSelectionRequest extends FormRequest
         $user = $this->user();
         $bookingId = $this->input('booking_id');
 
-        return $user instanceof User
-            && is_numeric($bookingId)
-            && $customerSeatSelection->canAccessBooking($user, (int) $bookingId);
+        return is_numeric($bookingId)
+            && $customerSeatSelection->canAccessBooking(
+                $user instanceof User ? $user : null,
+                (int) $bookingId,
+                $this->session()->get('customer_booking_token')
+            );
     }
 
     public function rules(): array
     {
         return [
             'booking_id' => ['required', 'integer', 'min:1'],
-            'skip_seats' => ['sometimes', 'boolean'],
             'selections' => ['sometimes', 'array'],
             'selections.*' => ['array'],
             'selections.*.*' => ['nullable', 'integer', 'min:1'],
         ];
     }
 
-    public function customer(): User
+    public function customer(): ?User
     {
         $user = $this->user();
+        return $user instanceof User ? $user : null;
+    }
 
-        if (! $user instanceof User) {
-            throw new AuthorizationException;
-        }
-
-        return $user;
+    public function guestToken(): ?string
+    {
+        $token = $this->session()->get('customer_booking_token');
+        return is_string($token) ? $token : null;
     }
 }

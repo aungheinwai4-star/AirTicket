@@ -131,6 +131,54 @@ class BookingSeats extends Common
         });
     }
 
+    public function releaseForPassengers(array $passengerIds): void
+    {
+        DB::transaction(function () use ($passengerIds): void {
+            $flightSeatIds = BookingSeat::query()
+                ->whereIn('booking_passenger_id', $passengerIds)
+                ->whereNull('released_at')
+                ->orderBy('flight_seat_id')
+                ->pluck('flight_seat_id')
+                ->unique()
+                ->all();
+            $holdFlightSeatIds = SeatHold::query()
+                ->whereIn('booking_passenger_id', $passengerIds)
+                ->pluck('flight_seat_id')
+                ->all();
+            $flightSeatIds = array_values(array_unique(array_merge($flightSeatIds, $holdFlightSeatIds)));
+
+            $flightSeats = FlightSeat::query()
+                ->whereIn('id', $flightSeatIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            $bookingSeats = BookingSeat::query()
+                ->whereIn('booking_passenger_id', $passengerIds)
+                ->whereNull('released_at')
+                ->orderBy('flight_seat_id')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($bookingSeats as $bookingSeat) {
+                $bookingSeat->forceFill(['released_at' => now()])->save();
+            }
+
+            SeatHold::query()->whereIn('booking_passenger_id', $passengerIds)->delete();
+
+            foreach ($flightSeats as $flightSeat) {
+                if (
+                    ! $flightSeat->bookingSeats()->exists()
+                    && ! $flightSeat->seatHold()->where('expires_at', '>', now())->exists()
+                ) {
+                    $this->setFlightSeatStatus($flightSeat, 'available');
+                }
+            }
+        }, 3);
+    }
+
     public function update(int $id, array $data): Model
     {
         return DB::transaction(function () use ($id, $data): Model {

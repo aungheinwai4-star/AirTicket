@@ -43,6 +43,11 @@ class FlightSeat extends BaseModel
 
     public function bookingSeats(): HasMany
     {
+        return $this->hasMany(BookingSeat::class)->whereNull('released_at');
+    }
+
+    public function historicalBookingSeats(): HasMany
+    {
         return $this->hasMany(BookingSeat::class);
     }
 

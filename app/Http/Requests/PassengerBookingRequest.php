@@ -41,7 +41,6 @@ class PassengerBookingRequest extends FlightSelectionRequest
             'passengers.*.passport_issue_place' => ['nullable', 'string', 'max:100'],
             'passengers.*.passport_expiry' => ['nullable', 'date', 'after:today'],
             'contact' => ['required', 'array'],
-            'contact.email' => ['nullable', 'email', 'max:150'],
             'contact.phone_country_code' => ['nullable', 'string', 'max:10'],
             'contact.phone' => ['nullable', 'string', 'max:30'],
             'contact.no_mobile' => ['sometimes', 'boolean'],

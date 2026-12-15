@@ -87,7 +87,7 @@ class MasterDataItemSeeder extends Seeder
             // ==========================================
 
             'payment-method' => [
-                ['key' => 'stripe-card', 'value' => 'Stripe Card', 'label' => 'Credit / Debit Card'],
+                ['key' => 'stripe-card', 'value' => 'Stripe', 'label' => 'Stripe'],
                 ['key' => 'bank-transfer', 'value' => 'Bank Transfer', 'label' => 'Bank Transfer'],
                 ['key' => 'mobile-wallet', 'value' => 'Mobile Wallet', 'label' => 'Mobile Wallet'],
             ],
@@ -98,8 +98,26 @@ class MasterDataItemSeeder extends Seeder
 
             'ticket-status' => [
                 ['key' => 'issued', 'value' => 'Issued', 'label' => 'Issued'],
+                ['key' => 'used', 'value' => 'Used', 'label' => 'Used'],
                 ['key' => 'cancelled', 'value' => 'Cancelled', 'label' => 'Cancelled'],
                 ['key' => 'refunded', 'value' => 'Refunded', 'label' => 'Refunded'],
+            ],
+
+            'refund-status' => [
+                ['key' => 'pending-review', 'value' => 'Pending Review', 'label' => 'Pending Review'],
+                ['key' => 'pending', 'value' => 'Pending', 'label' => 'Pending'],
+                ['key' => 'processing', 'value' => 'Processing', 'label' => 'Processing'],
+                ['key' => 'completed', 'value' => 'Completed', 'label' => 'Completed'],
+                ['key' => 'failed', 'value' => 'Failed', 'label' => 'Failed'],
+                ['key' => 'cancelled', 'value' => 'Cancelled', 'label' => 'Cancelled'],
+                ['key' => 'rejected', 'value' => 'Rejected', 'label' => 'Rejected'],
+            ],
+
+            'cancellation-status' => [
+                ['key' => 'pending-review', 'value' => 'Pending Review', 'label' => 'Pending Review'],
+                ['key' => 'approved', 'value' => 'Approved', 'label' => 'Approved'],
+                ['key' => 'rejected', 'value' => 'Rejected', 'label' => 'Rejected'],
+                ['key' => 'completed', 'value' => 'Completed', 'label' => 'Completed'],
             ],
 
             // ==========================================
@@ -144,8 +162,6 @@ class MasterDataItemSeeder extends Seeder
             'gender' => [
                 ['key' => 'male', 'value' => 'Male', 'label' => 'Male'],
                 ['key' => 'female', 'value' => 'Female', 'label' => 'Female'],
-                ['key' => 'other', 'value' => 'Other', 'label' => 'Other'],
-                ['key' => 'prefer-not-to-say', 'value' => 'Prefer not to say', 'label' => 'Prefer not to say'],
             ],
 
             'passenger-title' => [

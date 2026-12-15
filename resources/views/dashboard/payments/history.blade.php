@@ -43,6 +43,28 @@
         </div>
         <a href="{{ route('role.payments.export', request()->query()) }}" class="inline-flex min-h-9 items-center gap-2 text-sm font-semibold text-blue-700 hover:text-blue-800"><x-icon name="download" class="h-4 w-4" />Export History</a>
     </div>
-    @include('dashboard.payments.partials.table', ['payments' => $payments])
+    <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div class="overflow-x-auto">
+            <table class="w-full min-w-[900px] border-collapse text-left text-sm">
+                <thead class="bg-blue-50 text-xs font-bold uppercase tracking-wide text-[#31476d]">
+                    <tr><th class="px-4 py-3">Payment ID</th><th class="px-4 py-3">Action</th><th class="px-4 py-3">Old Status</th><th class="px-4 py-3">New Status</th><th class="px-4 py-3">Admin</th><th class="px-4 py-3">Date / Time</th></tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @forelse ($history as $record)
+                        <tr class="text-slate-700 hover:bg-slate-50">
+                            <td class="whitespace-nowrap px-4 py-3.5 font-semibold text-[#18315d]">{{ $record['payment_id'] }}</td>
+                            <td class="px-4 py-3.5">{{ $record['remarks'] !== '' ? 'Verification updated' : 'Status updated' }}</td>
+                            <td class="px-4 py-3.5">{{ $record['previous_status'] }}</td>
+                            <td class="px-4 py-3.5">{{ $record['status'] }}</td>
+                            <td class="px-4 py-3.5">{{ $record['user'] }}</td>
+                            <td class="whitespace-nowrap px-4 py-3.5">{{ \Illuminate\Support\Carbon::parse($record['date'])->format('M d, Y · h:i A') }}</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="6" class="px-4 py-12 text-center text-sm text-slate-500">No payment history records match these filters.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
 </section>
 @endsection

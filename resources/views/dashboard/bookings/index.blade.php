@@ -124,12 +124,6 @@
                                 @can('manage flights')
                                     <a href="{{ route('role.bookings.edit', ['id' => $booking['id']]) }}" class="inline-flex h-8 items-center rounded-md border border-slate-200 px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Edit</a>
                                 @endcan
-                                @can('manage flights')
-                                    <form method="POST" action="{{ route('role.bookings.destroy', ['id' => $booking['id']]) }}" onsubmit="return confirm('Delete this booking? Bookings with passengers or payments cannot be deleted.');">
-                                        @csrf @method('DELETE')
-                                        <button type="submit" class="inline-flex h-8 items-center rounded-md border border-rose-200 px-2 text-xs font-semibold text-rose-700 hover:bg-rose-50">Delete</button>
-                                    </form>
-                                @endcan
                                 </div>
                             </td>
                         </tr>

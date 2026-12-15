@@ -19,7 +19,9 @@
             </h1>
             <p class="mt-1 text-sm text-slate-500">Review payment transactions, check verification, and open payment details.</p>
         </div>
-        <a href="{{ route('role.payments.export', request()->query()) }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"><x-icon name="download" class="h-4 w-4" />Export Report</a>
+        <div class="flex flex-wrap gap-2">
+            <a href="{{ route('role.payments.export', request()->query()) }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50"><x-icon name="download" class="h-4 w-4" />Export Report</a>
+        </div>
     </header>
 
     <form method="GET" action="{{ route('role.payments.index') }}" class="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 xl:grid-cols-[180px_170px_minmax(250px,1fr)_auto_auto]">
@@ -27,7 +29,7 @@
             <select name="method" class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500">
                 <option value="">All Methods</option>
                 @foreach ($methods as $method)
-                    <option value="{{ $method }}" @selected(($filters['method'] ?? '') === $method)>{{ $method }}</option>
+                    <option value="{{ $method->key }}" @selected(($filters['method'] ?? '') === $method->key)>{{ $method->label ?: $method->value }}</option>
                 @endforeach
             </select>
         </label>

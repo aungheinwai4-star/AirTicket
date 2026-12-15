@@ -19,7 +19,7 @@
                         <td class="px-4 py-3.5 text-slate-500">{{ ($payments->firstItem() ?? 1) + $index }}</td>
                         <td class="whitespace-nowrap px-4 py-3.5 font-semibold text-[#18315d]">{{ $payment['payment_id'] }}</td>
                         <td class="whitespace-nowrap px-4 py-3.5">{{ $payment['customer'] }}</td>
-                        <td class="whitespace-nowrap px-4 py-3.5 font-semibold">${{ number_format($payment['amount'], 2) }}</td>
+                        <td class="whitespace-nowrap px-4 py-3.5 font-semibold">{{ $payment['currency'] }} {{ number_format($payment['amount'], 2) }}</td>
                         <td class="whitespace-nowrap px-4 py-3.5">{{ $payment['method'] }}</td>
                         <td class="px-4 py-3.5">
                             <span @class([
@@ -32,9 +32,11 @@
                         </td>
                         <td class="whitespace-nowrap px-4 py-3.5">{{ \Illuminate\Support\Carbon::parse($payment['date'])->format('M d, Y') }}</td>
                         <td class="px-4 py-3.5 text-right">
-                            <a href="{{ route('role.payments.show', ['payment' => $payment['payment_id']]) }}" class="inline-flex h-8 w-8 items-center justify-center rounded-md bg-blue-50 text-blue-700 transition hover:bg-blue-100" aria-label="View payment {{ $payment['payment_id'] }}" title="View details">
-                                <x-icon name="arrow-up-right" class="h-4 w-4" />
-                            </a>
+                            <div class="inline-flex items-center gap-1.5">
+                                <a href="{{ route('role.payments.show', ['payment' => $payment['payment_id']]) }}" class="inline-flex h-8 w-8 items-center justify-center rounded-md bg-blue-50 text-blue-700 transition hover:bg-blue-100" aria-label="View payment {{ $payment['payment_id'] }}" title="View details">
+                                    <x-icon name="arrow-up-right" class="h-4 w-4" />
+                                </a>
+                            </div>
                         </td>
                     </tr>
                 @empty
