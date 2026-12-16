@@ -7,22 +7,23 @@
     @include('flights.search-results')
 @else
 <div class="overflow-hidden bg-[#eff6fc]">
-    <section class="relative bg-gradient-to-b from-sky-300 via-sky-400 to-blue-700 pb-14 pt-12 sm:pt-16 lg:pb-16">
-        <div class="mx-auto grid max-w-[1344px] items-center gap-10 px-6 lg:grid-cols-[1.05fr_0.95fr] lg:px-10">
+    <section
+        class="relative bg-cover bg-center bg-no-repeat pb-14 pt-12 sm:pt-16 lg:pb-16"
+        style="background-position: center 58%; background-image: linear-gradient(90deg, rgba(219, 239, 255, 0.78) 0%, rgba(219, 239, 255, 0.24) 52%, rgba(8, 39, 78, 0.08) 100%), url('{{ asset('images/airliner-golden-sunrise.png') }}');"
+    >
+        <div class="mx-auto grid w-[90%] max-w-[1344px] items-center gap-10 lg:grid-cols-[1.05fr_0.95fr]">
             <div class="max-w-2xl">
-                <h1 class="text-4xl font-extrabold leading-[1.05] tracking-tight text-[#082c59] sm:text-5xl lg:text-[3.8rem]">
-                    Book Your Next Flight<br class="hidden sm:block"> with Ease
+                <p class="flex items-center gap-4 text-xs font-bold uppercase tracking-[0.3em] text-[#0b3c83] sm:text-sm">
+                    Fly beyond borders
+                    <span class="h-px w-20 bg-blue-700/50" aria-hidden="true"></span>
+                </p>
+                <h1 class="text-3xl font-extrabold leading-[1.05] tracking-tight text-[#082c59] sm:text-4xl lg:text-[3.5rem]">
+                    Book Your Next Flight
+                    <span class="sm:mt-1 sm:block">with <span class="text-blue-700">AIRNOVA</span></span>
                 </h1>
                 <p class="mt-5 max-w-xl text-base leading-7 text-[#173c65] sm:text-lg sm:leading-[1.75rem]">
                     Discover the world with our multi-airline booking platform. Compare fares, manage trips, and fly seamlessly with leading global carriers.
                 </p>
-            </div>
-            <div class="overflow-hidden rounded-[26px] border-4 border-white/60 shadow-xl">
-                <img
-                    src="https://images.unsplash.com/photo-1436491865332-7a61a109cc05?auto=format&fit=crop&w=1400&q=85"
-                    alt="Passenger airplane flying above the clouds"
-                    class="h-56 w-full object-cover sm:h-72 lg:h-[320px]"
-                >
             </div>
         </div>
 
@@ -69,7 +70,7 @@
             swapAirports() { const current = this.from; this.from = this.to; this.to = current },
             totalPassengers() { return this.adults + this.children + this.infants }
         }"
-        class="relative z-10 mx-auto -mb-28 mt-10 max-w-[1232px] scroll-mt-[76px] px-4 sm:px-6 lg:-mb-28 lg:px-0"
+        class="relative z-10 mx-auto -mb-28 mt-10 w-[90%] max-w-[1232px] scroll-mt-[76px] lg:-mb-28"
     >
             <div class="flex w-fit rounded-t-2xl bg-white/90 p-1.5 pb-0">
                 <button type="button" @click="roundTrip = false; returnDate = ''" :aria-pressed="!roundTrip" class="rounded-xl px-5 py-2.5 text-sm font-bold transition" :class="roundTrip ? 'text-slate-600' : 'bg-white text-blue-700 shadow-sm'">One Way</button>
@@ -232,8 +233,61 @@
         </div>
     </section>
 
-    <section aria-label="Available airlines" class="mx-auto max-w-[1232px] px-4 pb-14 pt-36 sm:px-6 lg:px-0">
-        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 lg:gap-4">
+    <section aria-label="Popular Airlines" class="relative isolate overflow-hidden bg-gradient-to-b from-[#c7e2ff] via-[#eef6ff] to-[#dceeff] pb-14 pt-10 sm:pt-12">
+        <div aria-hidden="true" class="pointer-events-none absolute inset-0" style="background-image: radial-gradient(ellipse 38% 52% at 8% 0%, rgba(255,255,255,.95) 0%, rgba(255,255,255,0) 100%), radial-gradient(ellipse 35% 50% at 52% -5%, rgba(255,255,255,.75) 0%, rgba(255,255,255,0) 100%), radial-gradient(ellipse 42% 55% at 95% 0%, rgba(255,255,255,.9) 0%, rgba(255,255,255,0) 100%);"></div>
+        <div class="relative z-10 mx-auto w-[90%] max-w-[1344px]">
+            <div class="mb-4 text-center sm:mb-5">
+                <div class="mx-auto flex items-center justify-center gap-4 sm:gap-6">
+                    <span aria-hidden="true" class="h-px w-12 bg-blue-500 sm:w-16 lg:w-24"></span>
+                    <h2 class="whitespace-nowrap text-xl font-extrabold leading-tight tracking-tight text-blue-700 sm:text-2xl lg:text-3xl">
+                        Popular Airlines
+                    </h2>
+                    <span aria-hidden="true" class="h-px w-12 bg-blue-500 sm:w-16 lg:w-24"></span>
+                </div>
+                <p class="mx-auto mt-1 max-w-lg text-base font-medium leading-7 text-blue-800 sm:text-lg">
+                    Choose from the world’s leading airlines
+                </p>
+            </div>
+        @php
+            $showAirlineCarousel = $availableAirlines->count() > 5;
+        @endphp
+        <div
+            x-data="{
+                scrollAirlines(direction) {
+                    const track = this.$refs.airlineTrack;
+                    const card = track.firstElementChild;
+                    const gap = parseFloat(getComputedStyle(track).columnGap) || 0;
+                    track.scrollBy({ left: direction * (card.getBoundingClientRect().width + gap), behavior: 'smooth' });
+                }
+            }"
+            class="relative"
+        >
+            @if ($showAirlineCarousel)
+                <button
+                    type="button"
+                    @click="scrollAirlines(-1)"
+                    aria-label="Previous airlines"
+                    class="absolute left-0 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white text-blue-700 shadow-md ring-1 ring-blue-100 transition hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                >
+                    <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="m15 18-6-6 6-6"/>
+                    </svg>
+                </button>
+                <button
+                    type="button"
+                    @click="scrollAirlines(1)"
+                    aria-label="Next airlines"
+                    class="absolute right-0 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white text-blue-700 shadow-md ring-1 ring-blue-100 transition hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                >
+                    <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="m9 18 6-6-6-6"/>
+                    </svg>
+                </button>
+            @endif
+            <div
+                x-ref="airlineTrack"
+                class="{{ $showAirlineCarousel ? 'grid grid-flow-col auto-cols-[85%] gap-3 overflow-hidden px-10 scroll-smooth sm:auto-cols-[calc((100%_-_1rem)/2)] lg:auto-cols-[calc((100%_-_4rem)/5)] lg:gap-4' : 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 lg:gap-4' }}"
+            >
             @forelse ($availableAirlines as $airline)
                 @php
                     $media = $airline->media->first();
@@ -248,37 +302,38 @@
                         );
                     }
                 @endphp
-                <div class="flex min-h-[128px] flex-col items-center justify-center rounded-2xl bg-white px-4 py-4 text-center shadow-sm">
+                <div class="flex min-h-[96px] flex-col items-center justify-center rounded-2xl border border-white/80 bg-white/90 px-3 py-3 text-center shadow-sm backdrop-blur-sm">
                     @if ($logoDataUri)
                         <img
                             src="{{ $logoDataUri }}"
                             alt="{{ $airline->name }} logo"
-                            class="mb-2 h-12 w-12 object-contain"
+                            class="h-12 w-full max-w-[150px] object-contain"
                             loading="lazy"
                         >
                     @else
-                        <span class="mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-400" aria-label="No airline logo">
+                        <span class="mb-1 flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-400" aria-label="No airline logo">
                             {{ $airline->airline_code }}
                         </span>
                     @endif
-                    <span class="text-sm font-bold text-slate-700">{{ $airline->name }}</span>
-                    <span class="mt-1 text-xs font-semibold tracking-wider text-slate-400">{{ $airline->airline_code }}</span>
+                    <span class="mt-1 text-sm font-bold leading-4 text-slate-800">{{ $airline->name }}</span>
                 </div>
             @empty
                 <p class="col-span-full rounded-2xl bg-white px-4 py-6 text-center text-sm text-slate-500 shadow-sm">
                     No active airlines are available right now.
                 </p>
             @endforelse
+            </div>
+        </div>
         </div>
     </section>
 
-    <section id="flights" class="mx-auto max-w-[1232px] scroll-mt-[76px] px-4 pb-16 sm:px-6 lg:px-0">
+    <section id="flights" class="mx-auto w-[90%] max-w-[1232px] scroll-mt-[76px] pb-16">
         <p class="text-xs font-bold uppercase tracking-[0.16em] text-sky-600">Curated Routes</p>
-        <h2 class="mt-2 text-3xl font-extrabold tracking-tight text-[#102f58] sm:text-[2.4rem]">
-        Popular Destinations from {{ $airportLabels[$defaultFrom] ?? 'our airports' }}
+        <h2 class="mt-2 text-2xl font-extrabold tracking-tight text-[#102f58] sm:text-3xl">
+        Popular Airports in Myanmar
         </h2>
         @php
-            $destinationImages = [
+            $airportImages = [
                 'photo-1525625293386-3f8f99389edd',
                 'photo-1537996194471-e657df975ab4',
                 'photo-1596422846543-75c6fc197f07',
@@ -288,39 +343,65 @@
                 'photo-1518509562904-e7ef99cdcc86',
                 'photo-1530789253388-582c481c54b0',
             ];
-            $destinations = $airports
-                ->reject(fn ($airport) => $airport->airport_code === $defaultFrom)
-                ->take(8)
-                ->values()
-                ->map(fn ($airport, $index) => [
-                    'name' => $airport->display_name,
-                    'code' => $airport->airport_code,
-                    'image' => $destinationImages[$index % count($destinationImages)],
-                ])
-                ->all();
+            $airportCards = [
+                ['name' => 'Yangon', 'airport' => 'Yangon International Airport', 'subtitle' => 'International Airport'],
+                ['name' => 'Mandalay', 'airport' => 'Mandalay International Airport', 'subtitle' => 'International Airport'],
+                ['name' => 'Nay Pyi Taw', 'airport' => 'Nay Pyi Taw International Airport', 'subtitle' => 'International Airport'],
+                ['name' => 'Bagan (Nyaung-U)', 'airport' => 'Nyaung U Airport', 'subtitle' => 'International Airport'],
+                ['name' => 'Heho (Inle Lake)', 'airport' => 'Heho Airport', 'subtitle' => 'International Airport'],
+                ['name' => 'Mawlamyine', 'airport' => 'Mawlamyine Airport', 'subtitle' => 'International Airport'],
+                ['name' => 'Pathein', 'airport' => 'Pathein Airport', 'subtitle' => 'International Airport'],
+                ['name' => 'Myitkyina', 'airport' => 'Myitkyina Airport', 'subtitle' => 'International Airport'],
+                ['name' => 'Sittwe', 'airport' => 'Sittwe Airport', 'subtitle' => 'International Airport'],
+                ['name' => 'Dawei', 'airport' => 'Dawei Airport', 'subtitle' => 'International Airport'],
+            ];
         @endphp
-        @if (count($destinations))
-            <div class="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-                @foreach ($destinations as $destination)
-                    @php($destinationName = $airportLabels[$destination['code']] ?? $destination['name'])
+        @if (count($airportCards))
+            <div class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5 lg:gap-4">
+                @foreach ($airportCards as $index => $airportCard)
+                    @php
+                        $matchingAirport = $airports->first(fn ($airport) => strcasecmp($airport->display_name, $airportCard['airport']) === 0);
+                        $canSearchAirport = $matchingAirport && $matchingAirport->airport_code !== $defaultFrom;
+                        $airportCardClasses = 'group relative isolate flex min-h-[220px] overflow-hidden rounded-2xl bg-slate-800 text-left shadow-lg transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-500 focus-visible:ring-offset-2';
+                        $airportImageUrl = $index === 0
+                            ? asset('images/yangon-international-airport.png')
+                            : 'https://images.unsplash.com/' . $airportImages[$index % count($airportImages)] . '?auto=format&fit=crop&w=900&q=85';
+                    @endphp
+                    @if ($canSearchAirport)
                 <a
-                    href="{{ route('home', ['destination' => $destination['code']]) }}#flight-search"
-                    aria-label="Search flights from {{ $airportLabels[$defaultFrom] ?? 'airport' }} to {{ $destinationName }}"
-                    class="group relative isolate flex min-h-[330px] overflow-hidden rounded-xl bg-slate-800 text-left shadow-lg transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-500 focus-visible:ring-offset-2 sm:min-h-[390px]"
+                    href="{{ route('home', ['destination' => $matchingAirport->airport_code]) }}#flight-search"
+                    aria-label="Search flights from {{ $airportLabels[$defaultFrom] ?? 'airport' }} to {{ $airportCard['airport'] }}"
+                    class="{{ $airportCardClasses }}"
                 >
+                    @else
+                <div class="{{ $airportCardClasses }}">
+                    @endif
                     <img
-                        src="https://images.unsplash.com/{{ $destination['image'] }}?auto=format&fit=crop&w=900&q=85"
-                        alt="{{ $destinationName }} city view"
+                        src="{{ $airportImageUrl }}"
+                        alt="{{ $airportCard['airport'] }} view"
                         loading="lazy"
                         class="absolute inset-0 -z-20 h-full w-full object-cover transition duration-500 group-hover:scale-105"
                     >
                     <div class="absolute inset-0 -z-10 bg-gradient-to-t from-slate-950/90 via-slate-950/15 to-transparent"></div>
-                    <div class="mt-auto p-6 text-white">
-                        <h3 class="text-2xl font-extrabold">{{ $destinationName }}</h3>
-                        <p class="mt-1 font-medium">{{ $seatClasses->first()?->label ?? 'Cabin options' }}</p>
-                        <p class="mt-2 text-sm font-semibold">Search available fares</p>
+                    <div class="mt-auto p-4 text-white sm:p-5">
+                        <div class="flex items-start gap-2">
+                            <svg class="mt-1 h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>
+                            </svg>
+                            <h3 class="text-lg font-extrabold leading-tight sm:text-xl">{{ $airportCard['name'] }}</h3>
+                        </div>
+                        <p class="mt-1 pl-7 text-sm font-medium">{{ $airportCard['subtitle'] }}</p>
+                        @if ($canSearchAirport)
+                            <p class="mt-2 pl-7 text-xs font-semibold sm:text-sm">Search available fares</p>
+                        @else
+                            <p class="mt-2 pl-7 text-xs font-semibold sm:text-sm">Airport information</p>
+                        @endif
                     </div>
+                    @if ($canSearchAirport)
                 </a>
+                    @else
+                </div>
+                    @endif
                 @endforeach
             </div>
         @else
@@ -328,19 +409,116 @@
         @endif
     </section>
 
-    <section id="benefits" class="mx-auto max-w-[1232px] px-4 pb-14 sm:px-6 lg:px-0">
-        <div class="grid gap-8 rounded-[28px] border border-sky-100 bg-white px-7 py-9 shadow-sm sm:grid-cols-2 sm:px-10 lg:grid-cols-3 lg:gap-10">
-            <div>
-                <h2 class="text-lg font-bold tracking-tight text-slate-900">Multi-Airline Flexibility</h2>
-                <p class="mt-1 text-base leading-6 text-slate-500">Compare leading carriers in one unified search.</p>
+    <section id="benefits" class="scroll-mt-[76px] mx-auto w-[90%] max-w-[1344px] pb-14">
+        <div class="overflow-hidden rounded-[30px] border border-sky-100 bg-white shadow-sm">
+            <div class="grid gap-6 p-5 sm:p-7 lg:grid-cols-[1.05fr_1.05fr_0.95fr] lg:gap-6 lg:p-6">
+                <div class="relative min-h-[220px] overflow-hidden rounded-[22px] bg-sky-100 sm:min-h-[260px] lg:min-h-[270px]">
+                    <img
+                        src="{{ asset('images/yangon-international-airport.png') }}"
+                        alt="Yangon International Airport at sunset"
+                        loading="lazy"
+                        class="absolute inset-0 h-full w-full object-cover object-left"
+                    >
+                    <div class="absolute inset-0 bg-gradient-to-t from-slate-950/25 via-transparent to-transparent"></div>
+                </div>
+
+                <div class="flex flex-col justify-center py-1 lg:px-1">
+                    <h2 class="flex items-center gap-3 text-2xl font-extrabold tracking-tight text-[#0b3c83]">
+                        <svg class="h-7 w-7 shrink-0 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M22 2 11.2 12.8"/><path d="M22 2 15 22l-4-9-9-4Z"/>
+                        </svg>
+                        Our Story
+                    </h2>
+                    <p class="mt-4 text-sm leading-6 text-slate-700 sm:text-[15px]">
+                        AIRNOVA was created with a simple goal: make planning a trip easier. Compare available flights from multiple airlines, choose an option that works for you, and manage your booking in one place.
+                    </p>
+                    <p class="mt-3 text-sm leading-6 text-slate-700 sm:text-[15px]">
+                        Whether you’re traveling for work, exploring somewhere new, or visiting loved ones, we’re here to help you get on your way.
+                    </p>
+                    <a href="#flights" class="mt-5 inline-flex min-h-10 w-fit items-center gap-2 rounded-full bg-blue-600 px-5 text-sm font-bold text-white transition hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2">
+                        Learn More
+                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>
+                        </svg>
+                    </a>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 lg:border-l lg:border-sky-200 lg:pl-6">
+                    <article class="flex min-h-[112px] flex-col items-center justify-center rounded-2xl bg-[#eff6ff] p-3 text-center">
+                        <svg class="h-8 w-8 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M22 2 11.2 12.8"/><path d="M22 2 15 22l-4-9-9-4Z"/>
+                        </svg>
+                        <h3 class="mt-2 text-sm font-bold text-[#103b79]">Multiple Airlines</h3>
+                        <p class="mt-1 text-xs leading-4 text-slate-600">Choose from available carriers</p>
+                    </article>
+                    <article class="flex min-h-[112px] flex-col items-center justify-center rounded-2xl bg-[#eff6ff] p-3 text-center">
+                        <svg class="h-8 w-8 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/>
+                        </svg>
+                        <h3 class="mt-2 text-sm font-bold text-[#103b79]">Secure &amp; Reliable</h3>
+                        <p class="mt-1 text-xs leading-4 text-slate-600">Secure booking and payment</p>
+                    </article>
+                    <article class="flex min-h-[112px] flex-col items-center justify-center rounded-2xl bg-[#eff6ff] p-3 text-center">
+                        <svg class="h-8 w-8 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="m13 2-3 8h7l-6 12 1-9H5l8-11Z"/>
+                        </svg>
+                        <h3 class="mt-2 text-sm font-bold text-[#103b79]">Simple Booking</h3>
+                        <p class="mt-1 text-xs leading-4 text-slate-600">Book in just a few steps</p>
+                    </article>
+                    <article class="flex min-h-[112px] flex-col items-center justify-center rounded-2xl bg-[#eff6ff] p-3 text-center">
+                        <svg class="h-8 w-8 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M4 13a8 8 0 0 1 16 0"/><path d="M4 13v4a2 2 0 0 0 2 2h2v-7H6a2 2 0 0 0-2 2ZM20 13v4a2 2 0 0 1-2 2h-2v-7h2a2 2 0 0 1 2 2ZM16 19c-.5 1.2-1.8 2-4 2"/>
+                        </svg>
+                        <h3 class="mt-2 text-sm font-bold text-[#103b79]">24/7 Support</h3>
+                        <p class="mt-1 text-xs leading-4 text-slate-600">Help whenever you need it</p>
+                    </article>
+                </div>
             </div>
-            <div>
-                <h2 class="text-lg font-bold tracking-tight text-slate-900">Gold Member Rewards</h2>
-                <p class="mt-1 text-base leading-6 text-slate-500">Earn AIRNOVA Miles on every booking.</p>
-            </div>
-            <div>
-                <h2 class="text-lg font-bold tracking-tight text-slate-900">24/7 Concierge Support</h2>
-                <p class="mt-1 text-base leading-6 text-slate-500">Travel specialists are available around the clock.</p>
+
+            <div class="relative overflow-hidden border-t border-sky-100 bg-gradient-to-r from-blue-50 via-sky-50 to-white px-5 py-7 sm:px-8 sm:py-9">
+                <div class="pointer-events-none absolute -right-12 -top-24 h-64 w-64 rounded-full bg-sky-100/70"></div>
+                <div class="relative">
+                    <div class="mb-6 flex items-center justify-center gap-3 sm:mb-8 sm:gap-5">
+                        <span class="hidden h-px w-12 bg-blue-500 sm:block"></span>
+                        <h2 class="text-center text-lg font-extrabold tracking-tight text-[#0b3c83] sm:text-2xl">Our Mission, Vision &amp; Values</h2>
+                        <span class="hidden h-px w-12 bg-blue-500 sm:block"></span>
+                    </div>
+                    <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 lg:gap-0">
+                        <article class="flex items-center gap-4 lg:border-r lg:border-blue-300 lg:px-6 lg:first:pl-2">
+                            <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-600 sm:h-16 sm:w-16">
+                                <svg class="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M5 16 3 21l5-2"/><path d="M12 3c4.5-2 8-1 9-1 0 1 1 4.5-1 9-1.2 2.8-4 5-7 6l-4-4c1-3 3.2-5.8 6-7"/><path d="m9 15-3 3M14 10h.01"/>
+                                </svg>
+                            </span>
+                            <div>
+                                <h3 class="font-bold text-blue-700">Our Mission</h3>
+                                <p class="mt-1 text-sm leading-5 text-slate-700">Make air travel simple, reliable, and enjoyable for everyone.</p>
+                            </div>
+                        </article>
+                        <article class="flex items-center gap-4 lg:border-r lg:border-blue-300 lg:px-6">
+                            <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-600 sm:h-16 sm:w-16">
+                                <svg class="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>
+                                </svg>
+                            </span>
+                            <div>
+                                <h3 class="font-bold text-blue-700">Our Vision</h3>
+                                <p class="mt-1 text-sm leading-5 text-slate-700">Be a trusted place to compare and book journeys worldwide.</p>
+                            </div>
+                        </article>
+                        <article class="flex items-center gap-4 lg:px-6 lg:pr-2">
+                            <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-600 sm:h-16 sm:w-16">
+                                <svg class="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="m8 12 2.5 2.5a2 2 0 0 0 2.8 0l4.2-4.2"/><path d="m2 12 5-5 4 4"/><path d="m22 12-5-5-3 3"/><path d="m7 17-2 2M4 14l-2 2M17 17l2 2M20 14l2 2"/>
+                                </svg>
+                            </span>
+                            <div>
+                                <h3 class="font-bold text-blue-700">Our Values</h3>
+                                <p class="mt-1 text-sm leading-5 text-slate-700">Customer first, transparency, and continuous improvement.</p>
+                            </div>
+                        </article>
+                    </div>
+                </div>
             </div>
         </div>
     </section>

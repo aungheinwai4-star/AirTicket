@@ -54,16 +54,7 @@
             <div>
                 <h1 class="text-3xl font-semibold tracking-tight text-[#0b315f] sm:text-4xl">Passenger details</h1>
                 <p class="mt-2 text-sm text-slate-500">Enter each passenger's details exactly as shown on their travel documents.</p>
-                <p class="mt-2 text-sm font-medium text-slate-700">
-                    {{ $selectedFlights['outbound']->flight_number }}
-                    @if (isset($selectedFlights['return']))
-                        · Return {{ $selectedFlights['return']->flight_number }}
-                    @endif
-                    · {{ $outboundFare?->currency?->value ?? 'Fare unavailable' }}
-                    {{ $outboundFare ? number_format((float) $outboundFare->total_fare, 2) : '' }} per passenger, per leg
-                </p>
             </div>
-            <span class="rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5 text-[11px] font-bold tracking-wider text-[#1265d8]">STEP 2 OF 5</span>
         </header>
 
         <div class="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">

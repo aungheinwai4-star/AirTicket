@@ -108,6 +108,14 @@
                 </div>
             @endif
 
+            <a
+                href="{{ route('home') }}"
+                onclick="if (document.referrer && new URL(document.referrer).origin === window.location.origin) { window.history.back(); return false; }"
+                class="mb-4 inline-flex items-center gap-2 text-sm font-bold text-[#1265d8] hover:underline"
+            >
+                <span aria-hidden="true">‹</span> Back
+            </a>
+
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 class="text-2xl font-extrabold text-[#0b315f] sm:text-3xl">Select your seats</h1>
@@ -118,9 +126,9 @@
     </section>
 
     <section class="min-h-[calc(100vh-250px)] bg-[#eff6fc] px-4 pb-12 pt-5 sm:px-6 lg:px-8">
-        <div class="mx-auto max-w-[1180px] space-y-5">
-            <article class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+        <div class="mx-auto max-w-[1440px] space-y-5">
+            <article class="overflow-visible rounded-3xl border-0 bg-transparent shadow-none">
+                <div class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-100 bg-white px-5 py-4 shadow-[0_8px_24px_rgba(27,72,125,0.06)]">
                     <div class="flex flex-wrap gap-2" role="tablist" aria-label="Itinerary legs">
                         @foreach ($legs as $leg)
                             <button
@@ -150,18 +158,21 @@
                     </div>
                 </div>
 
-                <div class="grid gap-5 p-4 sm:p-5 lg:grid-cols-[280px_minmax(0,1fr)]">
+                <div class="grid items-start gap-4 lg:grid-cols-[220px_minmax(0,1fr)_300px]">
                     <aside class="space-y-4">
-                        <section class="rounded-xl border border-blue-100 bg-gradient-to-br from-white to-blue-50/50 p-4">
-                            <h2 class="text-[10px] font-extrabold uppercase tracking-wide text-slate-500">Assigning seat to</h2>
+                        <section class="rounded-3xl border border-blue-100 bg-white p-5 shadow-[0_8px_24px_rgba(27,72,125,0.08)]">
+                            <h2 class="flex items-center gap-3 text-sm font-extrabold text-[#142f72]">
+                                <svg class="h-6 w-6 shrink-0 text-blue-600" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21a8 8 0 0 1 16 0H4Z"/></svg>
+                                Assigning Seat To
+                            </h2>
                             <div class="mt-3 flex flex-wrap gap-2">
                                 @foreach ($passengers as $passenger)
                                     <button
                                         type="button"
                                         @click="activePassenger = {{ $passenger->getKey() }}"
                                         :aria-pressed="Number(activePassenger) === {{ $passenger->getKey() }}"
-                                        :class="Number(activePassenger) === {{ $passenger->getKey() }} ? 'border-blue-700 bg-blue-600 text-white ring-2 ring-blue-200' : 'border-blue-300 bg-blue-50 text-blue-800'"
-                                        class="rounded-lg border px-2.5 py-2 text-[10px] font-semibold transition"
+                                        :class="Number(activePassenger) === {{ $passenger->getKey() }} ? 'border-blue-600 bg-blue-600 text-white shadow-lg shadow-blue-600/20' : 'border-blue-200 bg-blue-50 text-blue-800'"
+                                        class="rounded-2xl border px-4 py-3 text-sm font-bold transition"
                                     >
                                         {{ $passenger->first_name ?: $passenger->last_name }}
                                         {{ $passenger->first_name ? $passenger->last_name : '' }}
@@ -169,11 +180,14 @@
                                 @endforeach
                             </div>
                             <div class="mt-4">
-                                <h2 class="text-[10px] font-extrabold uppercase tracking-wide text-slate-500">Current selection</h2>
+                                <h2 class="flex items-center gap-2 text-sm font-extrabold text-[#142f72]">
+                                    <svg class="h-5 w-5 shrink-0 text-blue-600" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 3h3v6H6V5a2 2 0 0 1 1-2ZM5 11h14v4a2 2 0 0 1-2 2h-1v4h-2v-4h-4v4H8v-4H7a2 2 0 0 1-2-2v-4Z"/></svg>
+                                    Current Selection
+                                </h2>
                                 <div class="mt-2 space-y-2" aria-live="polite">
                                     <p
                                         x-show="selectionCount(activeLeg) === 0"
-                                        class="rounded-lg border border-dashed border-blue-200 px-3 py-2 text-[10px] text-slate-500"
+                                        class="rounded-xl border border-dashed border-blue-200 bg-blue-50/50 px-4 py-3 text-xs text-slate-500"
                                     >No seats selected</p>
                                     <template x-for="selection in currentSelections(activeLeg)" :key="selection.passengerId">
                                         <button
@@ -182,7 +196,7 @@
                                             :aria-label="`Seat ${selection.label} for ${passengerLabels[selection.passengerId] || 'passenger'}`"
                                             @click="activePassenger = Number(selection.passengerId)"
                                             :class="Number(activePassenger) === Number(selection.passengerId) ? 'ring-2 ring-blue-200' : ''"
-                                            class="flex w-full items-center justify-center rounded-lg border border-blue-700 bg-blue-600 px-3 py-2 text-center text-white transition"
+                                            class="flex w-full items-center justify-center rounded-xl border border-blue-700 bg-blue-600 px-3 py-2 text-center text-white transition"
                                         >
                                             <span
                                                 class="text-xs font-bold text-white"
@@ -194,14 +208,36 @@
                             </div>
                         </section>
 
-                        <section class="rounded-xl border border-slate-200 bg-white p-4">
-                            <h2 class="text-[11px] font-extrabold uppercase tracking-wide text-slate-800">Seat prices</h2>
-                            <p class="mt-2 text-[11px] leading-5 text-slate-600">
-                                Prices are calculated from the active fare for each seat class. Any amount shown is the upgrade above your booked fare.
-                            </p>
-                            <p class="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-[10px] font-semibold text-slate-600">
-                                {{ $booking->currency->value }} {{ $booking->currency->label }}
-                            </p>
+                        <section class="rounded-3xl border border-blue-100 bg-white p-5 shadow-[0_8px_24px_rgba(27,72,125,0.08)]">
+                            <h2 class="flex items-center gap-2 text-sm font-extrabold text-[#142f72]">
+                                <svg class="h-5 w-5 shrink-0 text-blue-600" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="10"/>
+                                    <path d="M12 10.5a1 1 0 0 1 1 1V17a1 1 0 1 1-2 0v-5.5a1 1 0 0 1 1-1ZM12 7a1.25 1.25 0 1 1 0 2.5A1.25 1.25 0 0 1 12 7Z" fill="white"/>
+                                </svg>
+                                Seat Legend
+                            </h2>
+                            <ul class="mt-4 space-y-3">
+                                <li class="flex items-center gap-3">
+                                    <span class="h-8 w-11 shrink-0 rounded-lg border border-slate-300 shadow-[0_2px_3px_rgba(15,23,42,0.18)]" style="background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%)" aria-hidden="true"></span>
+                                    <span class="text-sm font-semibold text-[#18315d]">Available</span>
+                                </li>
+                                <li class="flex items-center gap-3">
+                                    <span class="flex h-8 w-11 shrink-0 items-center justify-center rounded-lg border border-blue-700 text-white shadow-[0_2px_3px_rgba(15,23,42,0.2)]" style="background: linear-gradient(180deg, #38bdf8 0%, #2563eb 100%)" aria-hidden="true">
+                                        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>
+                                    </span>
+                                    <span class="text-sm font-semibold text-[#18315d]">Selected</span>
+                                </li>
+                                <li class="flex items-center gap-3">
+                                    <span class="flex h-8 w-11 shrink-0 items-center justify-center rounded-lg border border-slate-400 text-slate-600 shadow-[0_2px_3px_rgba(15,23,42,0.2)]" style="background: linear-gradient(180deg, #cbd5e1 0%, #94a3b8 100%)" aria-hidden="true">
+                                        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+                                    </span>
+                                    <span class="text-sm font-semibold text-[#18315d]">Booked</span>
+                                </li>
+                                <li class="flex items-center gap-3">
+                                    <span class="h-8 w-11 shrink-0 rounded-lg border border-blue-200 shadow-[0_2px_3px_rgba(15,23,42,0.12)]" style="background: repeating-linear-gradient(135deg, #dbeafe 0px, #dbeafe 5px, #bfdbfe 5px, #bfdbfe 10px)" aria-hidden="true"></span>
+                                    <span class="text-sm font-semibold text-blue-800">Blocked<br>(Unavailable)</span>
+                                </li>
+                            </ul>
                         </section>
                     </aside>
 
@@ -209,69 +245,184 @@
                         @foreach ($legs as $leg)
                             @php
                                 $legMap = $seatMaps[$leg->getKey()];
-                                $flight = $leg->flight;
                             @endphp
                             <section
                                 x-show="Number(activeLeg) === {{ $leg->getKey() }}"
                                 role="tabpanel"
-                                class="overflow-hidden rounded-xl border border-slate-200 bg-white"
+                                class="overflow-hidden rounded-3xl border border-blue-100 bg-white shadow-[0_8px_24px_rgba(27,72,125,0.08)]"
                             >
-                                <header class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-gradient-to-r from-white to-blue-50/50 px-4 py-3.5 sm:px-5">
-                                    <div>
-                                        <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{{ ucfirst($leg->direction) }} flight</p>
-                                        <h2 class="mt-1 text-sm font-bold text-slate-900">
-                                            {{ $flight->departureAirport->airport_code }}
-                                            <span class="px-1 text-[#1265d8]">✈</span>
-                                            {{ $flight->arrivalAirport->airport_code }}
-                                        </h2>
-                                        <p class="mt-1 text-[11px] text-slate-500">
-                                            {{ $flight->flight_number }} · {{ $flight->airline->name }} · {{ $flight->departure_datetime->format('d M Y, H:i') }}
-                                        </p>
-                                    </div>
-                                    <span class="rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wide text-blue-800">
-                                        {{ $flight->departureAirport->airport_code }} – {{ $flight->arrivalAirport->airport_code }}
-                                    </span>
-                                </header>
-
                                 @if ($legMap['rows']->isEmpty())
-                                    <p class="p-5 text-sm text-slate-500">No aircraft seats are configured for this flight.</p>
+                                    <p class="p-6 text-sm text-slate-500">No aircraft seats are configured for this flight.</p>
                                 @else
-                                    <div class="max-h-[560px] space-y-3 overflow-auto p-4 sm:p-5">
-                                        <h3 class="text-sm font-bold text-slate-900">Seat map</h3>
-                                        @foreach ($legMap['rows'] as $row)
-                                            <div class="flex flex-wrap items-center gap-2 rounded-lg border border-slate-100 bg-slate-50/50 p-3">
-                                                <span class="w-8 shrink-0 text-center text-xs font-semibold text-slate-500">{{ $row['number'] }}</span>
-                                                @foreach ($row['seats'] as $seat)
-                                                    @php
-                                                        $seatLabel = $seat->aircraftSeat->seat_number;
-                                                        $seatClassLabel = $seat->aircraftSeat->seatClass->label;
-                                                        $seatTypeLabel = $seat->aircraftSeat->seatType?->label;
-                                                    @endphp
-                                                    <button
-                                                        type="button"
-                                                        @click="toggleSeat({{ $leg->getKey() }}, {{ $seat->getKey() }}, @js($seatLabel), @js($seat->customer_seat_prices))"
-                                                        :disabled="{{ $seat->customer_selectable ? 'false' : 'true' }} || !hasPrice(@js($seat->customer_seat_prices)) || (seatTaken({{ $leg->getKey() }}, {{ $seat->getKey() }}) && !isSelected({{ $leg->getKey() }}, activePassenger, {{ $seat->getKey() }}))"
-                                                        :aria-pressed="isSeatSelected({{ $leg->getKey() }}, {{ $seat->getKey() }})"
-                                                        :class="isSeatSelected({{ $leg->getKey() }}, {{ $seat->getKey() }}) ? 'border-blue-700 bg-blue-600 text-white' : ({{ $seat->customer_selectable ? 'true' : 'false' }} ? 'border-emerald-200 bg-emerald-50 text-slate-800 hover:border-emerald-500' : 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400')"
-                                                        class="flex min-w-[78px] flex-col items-center rounded-lg border px-2 py-2 text-[10px] font-semibold transition"
-                                                        aria-label="Seat {{ $seatLabel }}, {{ $seatClassLabel }}{{ $seatTypeLabel ? ', '.$seatTypeLabel : '' }}"
-                                                    >
-                                                        <span>{{ $seatLabel }}</span>
-                                                        <span class="mt-0.5 text-[9px] font-medium opacity-80">{{ $seatClassLabel }}</span>
-                                                        <span class="mt-0.5 text-[9px] font-medium opacity-80">{{ $seatTypeLabel ?: 'Seat' }}</span>
-                                                        <span class="mt-1 text-[9px] font-bold">
-                                                            {{ $booking->currency->value }}
-                                                            <span x-text="hasPrice(@js($seat->customer_seat_prices)) ? priceFor(@js($seat->customer_seat_prices)) : '—'"></span>
-                                                        </span>
-                                                    </button>
+                                    @php
+                                        $seatColumns = $legMap['rows']
+                                            ->flatMap(fn ($row) => $row['seats']->map(fn ($seat) => strtoupper((string) ($seat->aircraftSeat->seat_column ?: preg_replace('/^\d+/', '', $seat->aircraftSeat->seat_number)))))
+                                            ->filter()
+                                            ->unique()
+                                            ->sort()
+                                            ->values();
+                                        $seatColumnCount = $seatColumns->count();
+                                        $aisleAfter = (int) ceil($seatColumnCount / 2);
+                                        $seatGridColumns = $seatColumnCount > 1
+                                            ? "2rem repeat({$aisleAfter}, minmax(0, 1fr)) 1.5rem repeat(" . ($seatColumnCount - $aisleAfter) . ", minmax(0, 1fr))"
+                                            : "2rem repeat({$seatColumnCount}, minmax(0, 1fr))";
+                                    @endphp
+                                    <div class="max-h-[720px] overflow-auto p-3 sm:p-4">
+                                        <div class="relative isolate overflow-hidden rounded-[2rem] border border-blue-100 p-3 shadow-inner sm:p-4" style="background: radial-gradient(ellipse at 50% 4%, #ffffff 0%, #eff6ff 42%, #dbeafe 100%)">
+                                            <div class="pointer-events-none absolute inset-x-0 top-[24%] h-[48%] opacity-70" style="clip-path: polygon(0 24%, 39% 0, 50% 30%, 61% 0, 100% 24%, 100% 70%, 58% 48%, 50% 100%, 42% 48%, 0 70%); background: linear-gradient(90deg, #dbeafe 0%, #bfdbfe 42%, #eff6ff 50%, #bfdbfe 58%, #dbeafe 100%)" aria-hidden="true"></div>
+                                            <div class="relative z-10 mx-auto w-full max-w-[560px]">
+                                                <header class="flex items-center justify-between gap-3 px-2 pb-3 text-[#142f72]">
+                                                    <h3 class="flex items-center gap-2 text-sm font-extrabold">
+                                                        <svg class="h-5 w-5 text-blue-600" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 3h3v7H6V5a2 2 0 0 1 1-2ZM5 11h14v4a2 2 0 0 1-2 2h-1v4h-2v-4h-4v4H8v-4H7a2 2 0 0 1-2-2v-4Z"/></svg>
+                                                        Seat map
+                                                    </h3>
+                                                    <div class="flex flex-col items-center text-[10px] font-bold leading-tight text-blue-900">
+                                                        <svg class="h-5 w-5 text-blue-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 14 7-7 7 7"/></svg>
+                                                        <span>Front of Aircraft</span>
+                                                    </div>
+                                                </header>
+                                                <div class="mx-auto w-full max-w-[520px] border-x-[7px] border-t-[7px] border-blue-100/90 bg-white/65 px-3 pb-3 pt-5 shadow-[inset_0_8px_24px_rgba(59,130,246,0.08)] sm:px-5" style="border-radius: 48% 48% 24px 24px / 10% 10% 24px 24px">
+                                                    <div class="grid items-center gap-y-2" style="grid-template-columns: {{ $seatGridColumns }}">
+                                                <span aria-hidden="true"></span>
+                                                @foreach ($seatColumns as $columnIndex => $column)
+                                                    <span class="text-center text-xs font-extrabold uppercase text-[#142f72]">{{ $column }}</span>
+                                                    @if ($seatColumnCount > 1 && $columnIndex + 1 === $aisleAfter)
+                                                        <span aria-hidden="true"></span>
+                                                    @endif
+                                                @endforeach
+
+                                                @foreach ($legMap['rows'] as $row)
+                                                    <span class="text-center text-xs font-bold text-[#142f72]">{{ $row['number'] }}</span>
+                                                    @foreach ($seatColumns as $columnIndex => $column)
+                                                        @php
+                                                            $seat = $row['seats']->first(fn ($rowSeat) => strtoupper((string) ($rowSeat->aircraftSeat->seat_column ?: preg_replace('/^\d+/', '', $rowSeat->aircraftSeat->seat_number))) === $column);
+                                                        @endphp
+                                                        @if ($seat)
+                                                            @php
+                                                                $seatLabel = $seat->aircraftSeat->seat_number;
+                                                                $seatClassLabel = $seat->aircraftSeat->seatClass->label;
+                                                                $seatTypeLabel = $seat->aircraftSeat->seatType?->label;
+                                                                $seatIsBooked = $seat->status?->key === 'booked' || $seat->bookingSeats->isNotEmpty();
+                                                                $seatStateLabel = $seat->customer_selectable
+                                                                    ? 'Available'
+                                                                    : ($seatIsBooked ? 'Booked' : 'Blocked (Unavailable)');
+                                                            @endphp
+                                                            <button
+                                                                type="button"
+                                                                @click="toggleSeat({{ $leg->getKey() }}, {{ $seat->getKey() }}, @js($seatLabel), @js($seat->customer_seat_prices))"
+                                                                :disabled="{{ $seat->customer_selectable ? 'false' : 'true' }} || !hasPrice(@js($seat->customer_seat_prices)) || (seatTaken({{ $leg->getKey() }}, {{ $seat->getKey() }}) && !isSelected({{ $leg->getKey() }}, activePassenger, {{ $seat->getKey() }}))"
+                                                                :aria-pressed="isSeatSelected({{ $leg->getKey() }}, {{ $seat->getKey() }})"
+                                                                :aria-label="'Seat {{ $seatLabel }}, {{ $seatClassLabel }}{{ $seatTypeLabel ? ', '.$seatTypeLabel : '' }}. ' + (isSeatSelected({{ $leg->getKey() }}, {{ $seat->getKey() }}) ? 'Selected' : @js($seatStateLabel)) + '. {{ $booking->currency->value }} ' + (hasPrice(@js($seat->customer_seat_prices)) ? priceFor(@js($seat->customer_seat_prices)) : 'price unavailable')"
+                                                                :title="'Seat {{ $seatLabel }} · {{ $seatClassLabel }} · {{ $booking->currency->value }} ' + (hasPrice(@js($seat->customer_seat_prices)) ? priceFor(@js($seat->customer_seat_prices)) : '—')"
+                                                                :class="!{{ $seat->customer_selectable ? 'true' : 'false' }} ? 'cursor-not-allowed' : 'hover:border-blue-500'"
+                                                                :style="isSeatSelected({{ $leg->getKey() }}, {{ $seat->getKey() }}) ? 'background: linear-gradient(180deg, #38bdf8 0%, #2563eb 100%); border-color: #1d4ed8; color: #ffffff' : ({{ $seat->customer_selectable ? 'true' : 'false' }} ? 'background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%); border-color: #cbd5e1; color: #1e40af' : (@js($seatIsBooked) ? 'background: linear-gradient(180deg, #cbd5e1 0%, #94a3b8 100%); border-color: #94a3b8; color: #475569' : 'background: repeating-linear-gradient(135deg, #dbeafe 0px, #dbeafe 5px, #bfdbfe 5px, #bfdbfe 10px); border-color: #bfdbfe; color: #3b82f6'))"
+                                                                class="mx-auto flex h-9 w-10 items-center justify-center rounded-lg border shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed"
+                                                            >
+                                                                <svg x-show="isSeatSelected({{ $leg->getKey() }}, {{ $seat->getKey() }})" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
+                                                                <svg x-show="!isSeatSelected({{ $leg->getKey() }}, {{ $seat->getKey() }}) && @js($seatIsBooked)" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+                                                                <svg x-show="!isSeatSelected({{ $leg->getKey() }}, {{ $seat->getKey() }}) && {{ $seat->customer_selectable ? 'true' : 'false' }}" class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v7H7V5ZM5 10h14v5a2 2 0 0 1-2 2h-1v3h-2v-3h-4v3H8v-3H7a2 2 0 0 1-2-2v-5Z"/></svg>
+                                                            </button>
+                                                        @else
+                                                            <span aria-hidden="true"></span>
+                                                        @endif
+                                                        @if ($seatColumnCount > 1 && $columnIndex + 1 === $aisleAfter)
+                                                            <span aria-hidden="true"></span>
+                                                        @endif
+                                                    @endforeach
                                                 @endforeach
                                             </div>
-                                        @endforeach
+                                                </div>
+                                                <footer class="flex items-center justify-center gap-2 pt-3 text-[10px] font-bold text-[#142f72]">
+                                            <svg class="h-4 w-4 text-blue-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+                                            Rear of Aircraft
+                                            <svg class="h-4 w-4 text-blue-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+                                                </footer>
+                                            </div>
+                                        </div>
                                     </div>
                                 @endif
                             </section>
                         @endforeach
                     </div>
+
+                    <aside class="space-y-4 lg:sticky lg:top-24 lg:self-start">
+                        <section class="rounded-3xl border border-blue-100 bg-white p-5 shadow-[0_8px_24px_rgba(27,72,125,0.08)]" aria-labelledby="seat-flight-summary-title">
+                            <h2 id="seat-flight-summary-title" class="flex items-center gap-3 border-b border-blue-100 pb-4 text-base font-extrabold text-[#142f72]">
+                                <svg class="h-7 w-7 shrink-0 text-blue-600" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 3.5a1 1 0 0 0-1.1-.2L3.2 10.7a1 1 0 0 0 .1 1.9l6.3 2.1 2.1 6.3a1 1 0 0 0 1.9.1l7.4-16.7a1 1 0 0 0 0-.9ZM12.3 17.4l-1.2-3.6 6.1-6.1-8 5-3.6-1.2 12.1-5.3-5.4 12.2Z"/></svg>
+                                Flight Summary
+                            </h2>
+
+                            <div class="divide-y divide-blue-100">
+                                @foreach ($legs as $leg)
+                                    @php
+                                        $summaryFlight = $leg->flight;
+                                        $summaryFare = $summaryFlight->fares->first();
+                                        $isReturn = $leg->direction === 'return';
+                                    @endphp
+                                    <article class="py-4 first:pt-4 last:pb-0">
+                                        <div class="flex items-center justify-between gap-3">
+                                            <span class="rounded-full border border-blue-200 bg-blue-50 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide text-[#1265d8]">
+                                                {{ $isReturn ? 'Return flight' : 'Outbound flight' }}
+                                            </span>
+                                            <span class="text-xs font-semibold text-slate-500">{{ $summaryFlight->departure_datetime->format('D, d M, Y') }}</span>
+                                        </div>
+
+                                        <div class="mt-4 flex items-center justify-between gap-2 text-sm font-extrabold text-[#142f72]">
+                                            <span class="min-w-0 truncate">{{ $summaryFlight->departureAirport->airport_code }}</span>
+                                            <svg class="h-4 w-5 shrink-0 text-blue-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
+                                            <span class="min-w-0 truncate text-right">{{ $summaryFlight->arrivalAirport->airport_code }}</span>
+                                        </div>
+
+                                        <div class="mt-3 flex items-center gap-3">
+                                            <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-sm font-extrabold text-[#0757b9]">
+                                                {{ $summaryFlight->airline->airline_code }}
+                                            </span>
+                                            <div class="min-w-0">
+                                                <p class="truncate text-sm font-bold text-slate-900">{{ $summaryFlight->airline->name }}</p>
+                                                <p class="mt-0.5 text-xs text-slate-500">Flight {{ $summaryFlight->flight_number }}</p>
+                                            </div>
+                                        </div>
+
+                                        <div class="mt-4 grid grid-cols-[auto_minmax(72px,1fr)_auto] items-center gap-2">
+                                            <div class="min-w-0">
+                                                <p class="text-xl font-extrabold leading-none tracking-tight text-slate-900">{{ $summaryFlight->departure_datetime->format('H:i') }}</p>
+                                                <p class="mt-2 text-xs font-bold text-[#0b315f]">{{ $summaryFlight->departureAirport->airport_code }}</p>
+                                            </div>
+                                            <div class="flex flex-col items-center">
+                                                <span class="mb-2 whitespace-nowrap text-[10px] font-semibold text-slate-500">{{ $summaryFlight->duration_label }}</span>
+                                                <div class="flex w-full items-center">
+                                                    <span class="h-2 w-2 shrink-0 rounded-full bg-[#1265d8]"></span>
+                                                    <span class="h-px flex-1 bg-sky-300"></span>
+                                                    <svg class="h-4 w-4 shrink-0 text-[#1265d8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m3 12 8-2 8-7 2 2-6 8 2 8-2 1-5-7-5-1z"/></svg>
+                                                </div>
+                                            </div>
+                                            <div class="text-right">
+                                                <p class="text-xl font-extrabold leading-none tracking-tight text-slate-900">{{ $summaryFlight->arrival_datetime->format('H:i') }}</p>
+                                                <p class="mt-2 text-xs font-bold text-[#0b315f]">{{ $summaryFlight->arrivalAirport->airport_code }}</p>
+                                            </div>
+                                        </div>
+
+                                        <div class="mt-5 flex items-center justify-between gap-3 rounded-2xl bg-blue-50 px-3 py-3">
+                                            <div class="min-w-0">
+                                                <p class="flex items-center gap-1.5 text-[10px] font-semibold text-[#1265d8]">
+                                                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 3h3v7H6V5a2 2 0 0 1 1-2ZM5 11h14v4a2 2 0 0 1-2 2h-1v4h-2v-4h-4v4H8v-4H7a2 2 0 0 1-2-2v-4Z"/></svg>
+                                                    Cabin Class
+                                                </p>
+                                                <p class="mt-0.5 text-xs font-bold text-slate-700">{{ $summaryFare?->seatClass?->label ?? $summaryFare?->seatClass?->value ?? 'Standard' }}</p>
+                                            </div>
+                                            <div class="min-w-0 text-right">
+                                                <p class="text-[10px] font-semibold text-[#1265d8]">Fare per Passenger</p>
+                                                <p class="mt-0.5 text-sm font-extrabold text-[#1265d8]">
+                                                    {{ $summaryFare?->currency?->value ?? '' }}
+                                                    {{ $summaryFare ? number_format((float) $summaryFare->total_fare, 2) : 'Unavailable' }}
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </article>
+                                @endforeach
+                            </div>
+                        </section>
+                    </aside>
                 </div>
 
                 <footer class="flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 px-5 py-4 sm:px-6">

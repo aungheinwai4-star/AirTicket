@@ -44,7 +44,7 @@
                 }"
                 x-init="setActiveFromHash()"
                 @hashchange.window="setActiveFromHash()"
-                class="mx-auto flex h-[76px] max-w-[1344px] items-center px-6 lg:px-10"
+                class="mx-auto flex h-[76px] items-center {{ request()->routeIs('home') ? 'w-[90%] max-w-[1344px]' : 'max-w-[1344px] px-6 lg:px-10' }}"
                 aria-label="Main navigation"
             >
                 <a href="{{ route('home') }}" @click="activeNav = 'home'" class="inline-flex items-center gap-3">
@@ -142,7 +142,7 @@
         </main>
 
         <footer id="footer" class="h-[96px] border-t border-slate-200 bg-white">
-            <div class="mx-auto grid h-full max-w-[1344px] grid-cols-1 items-center px-6 text-[15px] lg:grid-cols-3 lg:px-10">
+            <div class="mx-auto grid h-full max-w-[1344px] grid-cols-1 items-center text-[15px] lg:grid-cols-3 {{ request()->routeIs('home') ? 'w-[90%]' : 'px-6 lg:px-10' }}">
                 <p class="text-left text-[20px] font-extrabold text-[#0b4ab4]">AIRNOVA Airlines</p>
                 <p class="text-center font-medium text-[#6b7a99]">&copy; {{ now()->year }} AIRNOVA Airlines Multi-Carrier Booking Platform. All rights reserved.</p>
                 <p class="text-right font-bold text-[#536883]">support@airnova-airlines.com • +95 1 234 5678</p>

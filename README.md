@@ -103,6 +103,11 @@ DB_PASSWORD=
 DB_ROOT_PASSWORD=
 ```
 
+For Artisan commands run directly on your computer, set `DB_HOST` to `127.0.0.1`
+and `DB_PORT` to the published MySQL port (`MYSQL_PUBLISHED_PORT`). The Compose
+app and worker containers use `DOCKER_DB_HOST` and `DOCKER_DB_PORT` instead
+(typically `mysql` and `3306`).
+
 Docker-specific variables:
 
 ```env

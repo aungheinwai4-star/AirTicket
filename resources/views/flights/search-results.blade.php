@@ -40,12 +40,23 @@
         <div class="grid gap-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-center">
             <div class="min-w-0">
                 <p class="text-xs font-bold uppercase tracking-[0.16em] text-[#1265d8]">Flight itinerary</p>
-                <h1 class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xl font-bold leading-tight text-slate-900 sm:text-2xl">
-                    <span class="min-w-0">{{ $airportLabels[$flightSearch['from']] ?? $flightSearch['from'] }} <span class="text-sm font-semibold text-slate-500">({{ $flightSearch['from'] }})</span></span>
-                    <svg class="h-5 w-5 shrink-0 text-[#1265d8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6" />
-                    </svg>
-                    <span class="min-w-0">{{ $airportLabels[$flightSearch['to']] ?? $flightSearch['to'] }} <span class="text-sm font-semibold text-slate-500">({{ $flightSearch['to'] }})</span></span>
+                <h1 class="mt-4 flex items-center gap-2 text-slate-900 sm:gap-3">
+                    <span class="min-w-0">
+                        <span class="block text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">From</span>
+                        <span class="mt-1 block text-2xl font-extrabold tracking-tight text-[#0b3c83] sm:text-3xl">{{ $flightSearch['from'] }}</span>
+                        <span class="mt-1 block break-words text-xs font-medium leading-4 text-slate-600">{{ $airportLabels[$flightSearch['from']] ?? $flightSearch['from'] }}</span>
+                    </span>
+                    <span class="flex w-14 shrink-0 items-center text-[#1265d8]" aria-hidden="true">
+                        <span class="h-px flex-1 bg-blue-200"></span>
+                        <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6" />
+                        </svg>
+                    </span>
+                    <span class="min-w-0">
+                        <span class="block text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">To</span>
+                        <span class="mt-1 block text-2xl font-extrabold tracking-tight text-[#1265d8] sm:text-3xl">{{ $flightSearch['to'] }}</span>
+                        <span class="mt-1 block break-words text-xs font-medium leading-4 text-slate-600">{{ $airportLabels[$flightSearch['to']] ?? $flightSearch['to'] }}</span>
+                    </span>
                 </h1>
                 <div class="mt-4 flex flex-wrap gap-2">
                     <span class="rounded-full bg-slate-50 px-3 py-1.5 text-sm text-slate-600">{{ $departureDate->format('M j, Y') }}</span>

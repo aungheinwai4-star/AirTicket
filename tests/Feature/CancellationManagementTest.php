@@ -78,7 +78,10 @@ class CancellationManagementTest extends TestCase
 
         $this->get(route('role.cancellations.index', $role))
             ->assertOk()
-            ->assertSee('Cancellation Management')
+            ->assertSee('Cancellation Lists')
+            ->assertDontSee('Cancellation Policies')
+            ->assertSee(route('role.cancellation-policies.index'), false)
+            ->assertSee('Manage cancellation policies')
             ->assertSee('Customer requested cancellation')
             ->assertSee('PNR-CANCEL-1001')
             ->assertSee($cancellation->reference);

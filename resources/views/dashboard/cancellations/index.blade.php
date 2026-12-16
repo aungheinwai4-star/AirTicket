@@ -1,31 +1,40 @@
 @extends('layouts.admin-dashboard')
 
-@section('title', 'Cancellation Management')
+@section('title', 'Cancellation Lists')
 
 @section('content')
 <section class="space-y-5" aria-labelledby="cancellations-heading">
     <nav class="text-xs font-medium text-slate-500" aria-label="Breadcrumb">
         <a href="{{ route('role.dashboard') }}" class="hover:text-blue-700">Dashboard</a>
-        <span class="mx-1.5">›</span><span class="text-slate-700">Cancellation Management</span>
+        <span class="mx-1.5">›</span><span class="text-slate-700">Cancellation Lists</span>
     </nav>
 
-    <header>
-        <h1 id="cancellations-heading" class="text-2xl font-bold tracking-tight text-[#122b56]">Cancellation Management</h1>
-        <p class="mt-1 text-sm text-slate-500">Review customer and administrator cancellation requests before changing tickets or releasing seats.</p>
+    <header class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+            <h1 id="cancellations-heading" class="text-2xl font-bold tracking-tight text-[#122b56]">Cancellation Lists</h1>
+            <p class="mt-1 text-sm text-slate-500">Review customer and administrator cancellation requests before changing tickets or releasing seats.</p>
+        </div>
+        <a href="{{ route('role.cancellation-policies.index') }}" class="inline-flex min-h-10 items-center rounded-lg border border-blue-200 bg-white px-4 text-sm font-semibold text-blue-700 shadow-sm hover:bg-blue-50">
+            Manage cancellation policies
+        </a>
     </header>
 
     @if (session('status'))
         <div role="status" class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{{ session('status') }}</div>
     @endif
 
-    <form method="GET" class="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm md:grid-cols-6">
-        <label class="md:col-span-2">
-            <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Search</span>
-            <input name="search" value="{{ $filters['search'] ?? '' }}" placeholder="Cancellation or booking reference" class="mt-1 min-h-10 w-full rounded-lg border-slate-200 text-sm">
+    <form method="GET" class="grid gap-2 rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm sm:grid-cols-2 lg:grid-cols-8">
+        <label class="relative block sm:col-span-2 lg:col-span-2">
+            <span class="sr-only">Search cancellations</span>
+            <svg class="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <circle cx="11" cy="11" r="7"/>
+                <path d="m20 20-4-4"/>
+            </svg>
+            <input name="search" value="{{ $filters['search'] ?? '' }}" placeholder="Cancellation or booking reference" class="min-h-9 w-full rounded-lg border-slate-200 bg-white pl-9 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
         </label>
         <label>
-            <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Status</span>
-            <select name="status" class="mt-1 min-h-10 w-full rounded-lg border-slate-200 text-sm">
+            <span class="sr-only">Status</span>
+            <select name="status" class="min-h-9 w-full rounded-lg border-slate-200 bg-white text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
                 <option value="">All statuses</option>
                 @foreach (['pending-review' => 'Pending Review', 'approved' => 'Approved', 'rejected' => 'Rejected', 'completed' => 'Completed'] as $key => $label)
                     <option value="{{ $key }}" @selected(($filters['status'] ?? '') === $key)>{{ $label }}</option>
@@ -33,8 +42,8 @@
             </select>
         </label>
         <label>
-            <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Airline</span>
-            <select name="airline_id" class="mt-1 min-h-10 w-full rounded-lg border-slate-200 text-sm">
+            <span class="sr-only">Airline</span>
+            <select name="airline_id" class="min-h-9 w-full rounded-lg border-slate-200 bg-white text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
                 <option value="">All airlines</option>
                 @foreach ($airlines as $airline)
                     <option value="{{ $airline->id }}" @selected((string) ($filters['airline_id'] ?? '') === (string) $airline->id)>{{ $airline->name }}</option>
@@ -42,16 +51,16 @@
             </select>
         </label>
         <label>
-            <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">From</span>
-            <input type="date" name="date_from" value="{{ $filters['date_from'] ?? '' }}" class="mt-1 min-h-10 w-full rounded-lg border-slate-200 text-sm">
+            <span class="sr-only">From date</span>
+            <input type="date" name="date_from" value="{{ $filters['date_from'] ?? '' }}" aria-label="From date" class="min-h-9 w-full rounded-lg border-slate-200 bg-white text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
         </label>
         <label>
-            <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">To</span>
-            <input type="date" name="date_to" value="{{ $filters['date_to'] ?? '' }}" class="mt-1 min-h-10 w-full rounded-lg border-slate-200 text-sm">
+            <span class="sr-only">To date</span>
+            <input type="date" name="date_to" value="{{ $filters['date_to'] ?? '' }}" aria-label="To date" class="min-h-9 w-full rounded-lg border-slate-200 bg-white text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
         </label>
-        <div class="flex items-end gap-2 md:col-span-6">
-            <button type="submit" class="inline-flex min-h-10 items-center rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800">Apply filters</button>
-            <a href="{{ route('role.cancellations.index') }}" class="inline-flex min-h-10 items-center rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700">Clear</a>
+        <div class="flex items-center gap-2 sm:col-span-2 lg:col-span-2">
+            <button type="submit" class="inline-flex min-h-9 items-center justify-center rounded-lg bg-blue-700 px-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-800">Apply</button>
+            <a href="{{ route('role.cancellations.index') }}" class="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50">Clear filters</a>
         </div>
     </form>
 
