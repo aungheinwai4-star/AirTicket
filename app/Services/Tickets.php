@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Contracts\TicketInterface;
 use App\Models\Airline;
 use App\Models\Booking;
+use App\Models\BookingLegFare;
 use App\Models\BookingSeat;
 use App\Models\FlightSeat;
 use App\Models\MasterDataItem;
@@ -167,6 +168,7 @@ class Tickets extends Common
                     }
 
                     $this->convertSeatHoldsForBooking($bookingId);
+                    $this->assignAvailableSeatsForPaidBooking($bookingId);
 
                     /** @var \Illuminate\Database\Eloquent\Collection<int, BookingSeat> $bookingSeats */
                     $bookingSeats = BookingSeat::query()
@@ -283,7 +285,18 @@ class Tickets extends Common
 
     public function adminRecord(Ticket $ticket): array
     {
-        $ticket->loadMissing('bookingSeat.passenger.gender');
+        $ticket->loadMissing([
+            'bookingSeat.passenger.gender',
+            'bookingSeat.passenger.booking.flight.airline',
+            'bookingSeat.passenger.booking.flight.departureAirport',
+            'bookingSeat.passenger.booking.flight.arrivalAirport',
+            'bookingSeat.flightSeat.flight.airline',
+            'bookingSeat.flightSeat.flight.departureAirport',
+            'bookingSeat.flightSeat.flight.arrivalAirport',
+            'bookingSeat.flightSeat.aircraftSeat',
+            'bookingSeat.currency',
+            'ticketStatus',
+        ]);
         $bookingSeat = $ticket->bookingSeat;
         $passenger = $bookingSeat?->passenger;
         $booking = $passenger?->booking;
@@ -533,6 +546,86 @@ class Tickets extends Common
             $existingAssignmentKeys->put($assignmentKey, true);
             $processedFlightSeatIds->put($flightSeatId, true);
             $this->setFlightSeatStatus($flightSeatId, 'booked');
+        }
+    }
+
+    private function assignAvailableSeatsForPaidBooking(int $bookingId): void
+    {
+        $booking = Booking::query()
+            ->with(['legs.flight.status', 'passengers'])
+            ->findOrFail($bookingId);
+
+        foreach ($booking->legs as $leg) {
+            if (
+                ! $leg->flight
+                || ! $leg->flight->departure_datetime->isFuture()
+                || $leg->flight->status?->key !== 'scheduled'
+                || ! $leg->flight->status?->is_active
+                || $leg->flight->status?->category?->key !== 'flight-status'
+            ) {
+                continue;
+            }
+
+            foreach ($booking->passengers as $passenger) {
+                $hasAssignment = BookingSeat::query()
+                    ->where('booking_passenger_id', $passenger->getKey())
+                    ->whereNull('released_at')
+                    ->whereHas('flightSeat', fn (Builder $query) => $query
+                        ->where('flight_id', $leg->flight_id))
+                    ->exists();
+
+                if ($hasAssignment) {
+                    continue;
+                }
+
+                $legFare = BookingLegFare::query()
+                    ->with('fare')
+                    ->where('booking_leg_id', $leg->getKey())
+                    ->where('booking_passenger_id', $passenger->getKey())
+                    ->first();
+                $seatClassId = (int) ($legFare?->fare?->seat_class_id ?? 0);
+
+                if ($legFare === null || $seatClassId < 1) {
+                    continue;
+                }
+
+                $flightSeat = FlightSeat::query()
+                    ->where('flight_id', $leg->flight_id)
+                    ->whereHas('status', fn (Builder $query) => $query
+                        ->where('key', 'available')
+                        ->where('is_active', true)
+                        ->whereHas('category', fn (Builder $categoryQuery) => $categoryQuery
+                            ->where('key', 'flight-seat-status')))
+                    ->whereHas('aircraftSeat', fn (Builder $query) => $query
+                        ->where('seat_class_id', $seatClassId)
+                        ->where('is_active', true))
+                    ->whereDoesntHave('bookingSeats')
+                    ->whereDoesntHave('seatHold', fn (Builder $query) => $query
+                        ->where('expires_at', '>', now()))
+                    ->lockForUpdate()
+                    ->orderBy('id')
+                    ->first();
+
+                if ($flightSeat === null) {
+                    continue;
+                }
+
+                $flightSeat->seatHold()
+                    ->where('expires_at', '<=', now())
+                    ->delete();
+
+                BookingSeat::query()->create([
+                    'booking_passenger_id' => $passenger->getKey(),
+                    'flight_seat_id' => $flightSeat->getKey(),
+                    'fare_id' => $legFare->fare_id,
+                    'currency_id' => $legFare->currency_id,
+                    'base_fare' => $legFare->base_fare,
+                    'tax_amount' => $legFare->tax_amount,
+                    'service_fee' => $legFare->service_fee,
+                    'seat_price' => '0.00',
+                ]);
+                $this->setFlightSeatStatus((int) $flightSeat->getKey(), 'booked');
+            }
         }
     }
 

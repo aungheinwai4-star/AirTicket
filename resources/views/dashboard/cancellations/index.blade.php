@@ -1,17 +1,17 @@
 @extends('layouts.admin-dashboard')
 
-@section('title', 'Cancellation Lists')
+@section('title', 'Cancellation Management')
 
 @section('content')
 <section class="space-y-5" aria-labelledby="cancellations-heading">
     <nav class="text-xs font-medium text-slate-500" aria-label="Breadcrumb">
         <a href="{{ route('role.dashboard') }}" class="hover:text-blue-700">Dashboard</a>
-        <span class="mx-1.5">›</span><span class="text-slate-700">Cancellation Lists</span>
+        <span class="mx-1.5">›</span><span class="text-slate-700">Cancellation Management</span>
     </nav>
 
     <header class="flex flex-wrap items-end justify-between gap-3">
         <div>
-            <h1 id="cancellations-heading" class="text-2xl font-bold tracking-tight text-[#122b56]">Cancellation Lists</h1>
+            <h1 id="cancellations-heading" class="text-2xl font-bold tracking-tight text-[#122b56]">Cancellation Management</h1>
             <p class="mt-1 text-sm text-slate-500">Review customer and administrator cancellation requests before changing tickets or releasing seats.</p>
         </div>
         <a href="{{ route('role.cancellation-policies.index') }}" class="inline-flex min-h-10 items-center rounded-lg border border-blue-200 bg-white px-4 text-sm font-semibold text-blue-700 shadow-sm hover:bg-blue-50">

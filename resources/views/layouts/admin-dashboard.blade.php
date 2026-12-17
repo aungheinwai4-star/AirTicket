@@ -134,7 +134,7 @@
                 ['label' => 'Seat Management', 'icon' => 'seat', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.seats.dashboard', $roleRouteParameters) : null],
                 ['label' => 'ADD-ONS Management', 'icon' => 'package-plus', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.addons.dashboard', $roleRouteParameters) : null],
                 ['label' => 'Booking Management', 'icon' => 'ticket', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.bookings.index', $roleRouteParameters) : null],
-                ['label' => 'Cancellation Lists', 'icon' => 'x', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.cancellations.index', $roleRouteParameters) : null],
+                ['label' => 'Cancellation Management', 'icon' => 'x', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.cancellations.index', $roleRouteParameters) : null],
                 ['label' => 'User Management', 'icon' => 'users-round', 'href' => $navigationRoleSlug && $navigationUser->can('manage users') ? route('role.users.index', $roleRouteParameters) : null],
                 ['label' => 'Payment Management', 'icon' => 'credit-card', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.payments.index', $roleRouteParameters) : null],
                 ['label' => 'Refund Management', 'icon' => 'wallet', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.refunds.index', $roleRouteParameters) : null],
@@ -156,13 +156,15 @@
             aria-label="Admin navigation"
         >
             <a href="{{ route('home') }}" class="flex h-[118px] shrink-0 flex-col justify-center border-b border-white/10 px-6">
-                <span class="flex items-center gap-2">
-                    <svg class="h-9 w-9 text-[#1683ff]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                        <path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/>
-                    </svg>
-                    <span class="text-xl font-extrabold tracking-wide">AIRNOVA</span>
-                </span>
-                <span class="ml-10 mt-0.5 text-[10px] tracking-[0.18em] text-blue-200">FLY BEYOND LIMITS</span>
+                <div class="w-fit origin-left scale-50">
+                    <span class="flex items-center gap-2">
+                        <svg class="h-9 w-9 text-[#1683ff]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/>
+                        </svg>
+                        <span class="text-xl font-extrabold tracking-wide">AIRNOVA</span>
+                    </span>
+                    <span class="ml-10 mt-0.5 block text-[10px] tracking-[0.18em] text-blue-200">FLY BEYOND LIMITS</span>
+                </div>
             </a>
 
             <nav class="admin-dashboard-nav flex-1 space-y-1 overflow-y-auto px-2.5 py-4" aria-label="Airline management">
@@ -183,7 +185,7 @@
                                 'Seat Management' => request()->routeIs('role.seats.*'),
                                 'ADD-ONS Management' => request()->routeIs('role.addons.*'),
                                 'Booking Management' => request()->routeIs('role.bookings.*'),
-                                'Cancellation Lists' => request()->routeIs('role.cancellations.*'),
+                                'Cancellation Management' => request()->routeIs('role.cancellations.*'),
                                 'Passenger Management' => request()->routeIs('role.passengers.*'),
                                 'Payment Management' => request()->routeIs('role.payments.*'),
                                 'Refund Management' => request()->routeIs('role.refunds.*'),

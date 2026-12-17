@@ -8,8 +8,10 @@ use App\Contracts\SeatHoldInterface;
 use App\Models\Booking;
 use App\Models\BookingLeg;
 use App\Models\BookingPassenger;
+use App\Models\BookingSeat;
 use App\Models\Fare;
 use App\Models\FlightSeat;
+use App\Models\SeatHold;
 use App\Models\SeatRule;
 use App\Models\User;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -20,6 +22,7 @@ use Illuminate\Validation\ValidationException;
 class CustomerSeatSelection
 {
     private const HOLD_DURATION_MINUTES = 15;
+    private const PAYMENT_HOLD_DURATION_HOURS = 24;
     private ?array $seatRulesByClass = null;
 
     public function __construct(
@@ -229,6 +232,78 @@ class CustomerSeatSelection
             }
 
             return $this->bookingService->refreshTotalAmount($booking);
+        });
+    }
+
+    public function reserveSeatsForPayment(User $user, int $bookingId): void
+    {
+        DB::transaction(function () use ($user, $bookingId): void {
+            $booking = $this->findCustomerBooking($user, $bookingId, null, true);
+            $this->assertBookingEditable($booking);
+            $legs = $this->bookingLegs->forBooking($booking);
+            $passengers = $booking->passengers;
+
+            if ($legs->isEmpty() || $passengers->isEmpty()) {
+                throw ValidationException::withMessages([
+                    'seats' => 'This booking has no passenger seat assignments. Select seats again before payment.',
+                ]);
+            }
+
+            $holdsToExtend = [];
+
+            foreach ($legs as $leg) {
+                foreach ($passengers as $passenger) {
+                    $bookingSeat = BookingSeat::query()
+                        ->where('booking_passenger_id', $passenger->getKey())
+                        ->whereNull('released_at')
+                        ->whereHas('flightSeat', fn ($query) => $query
+                            ->where('flight_id', $leg->flight_id))
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($bookingSeat !== null) {
+                        continue;
+                    }
+
+                    $hold = SeatHold::query()
+                        ->where('booking_passenger_id', $passenger->getKey())
+                        ->whereHas('flightSeat', fn ($query) => $query
+                            ->where('flight_id', $leg->flight_id))
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($hold === null || ! $hold->expires_at->isFuture()) {
+                        throw ValidationException::withMessages([
+                            'seats' => 'Your seat selection has expired. Select seats again before payment.',
+                        ]);
+                    }
+
+                    $flightSeat = FlightSeat::query()
+                        ->with('status')
+                        ->lockForUpdate()
+                        ->find($hold->flight_seat_id);
+
+                    if (
+                        ! $flightSeat
+                        || $flightSeat->status?->key !== 'available'
+                        || ! $flightSeat->status?->is_active
+                        || $flightSeat->status?->category?->key !== 'flight-seat-status'
+                        || $flightSeat->bookingSeats()->exists()
+                    ) {
+                        throw ValidationException::withMessages([
+                            'seats' => 'One of your selected seats is no longer available. Select seats again before payment.',
+                        ]);
+                    }
+
+                    $holdsToExtend[] = $hold;
+                }
+            }
+
+            $expiresAt = now()->addHours(self::PAYMENT_HOLD_DURATION_HOURS);
+
+            foreach ($holdsToExtend as $hold) {
+                $hold->forceFill(['expires_at' => $expiresAt])->save();
+            }
         });
     }
 

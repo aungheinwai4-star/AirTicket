@@ -108,9 +108,17 @@
                 </div>
             @endif
 
+            @php
+                $passengerDetailsParams = request()->except('flight');
+                $outboundLeg = $legs->firstWhere('direction', 'outbound') ?? $legs->first();
+                $returnLeg = $legs->firstWhere('direction', 'return');
+                $passengerDetailsParams['outbound_flight_id'] = $outboundLeg->flight_id;
+                if ($returnLeg) {
+                    $passengerDetailsParams['return_flight_id'] = $returnLeg->flight_id;
+                }
+            @endphp
             <a
-                href="{{ route('home') }}"
-                onclick="if (document.referrer && new URL(document.referrer).origin === window.location.origin) { window.history.back(); return false; }"
+                href="{{ route('flights.passenger-details', $passengerDetailsParams) }}"
                 class="mb-4 inline-flex items-center gap-2 text-sm font-bold text-[#1265d8] hover:underline"
             >
                 <span aria-hidden="true">‹</span> Back

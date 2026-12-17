@@ -9,7 +9,7 @@
     $currency = $payment?->currency?->key ?: $payment?->currency?->value ?: '—';
     $status = $refund->status?->key;
 @endphp
-<section class="space-y-5" aria-labelledby="refund-details-heading">
+<section class="mx-auto max-w-5xl space-y-5" aria-labelledby="refund-details-heading">
     <nav class="text-xs font-medium text-slate-500" aria-label="Breadcrumb">
         <a href="{{ route('role.dashboard') }}" class="hover:text-blue-700">Dashboard</a>
         <span class="mx-1.5">›</span><a href="{{ route('role.refunds.index') }}" class="hover:text-blue-700">Refund Management</a>
@@ -22,7 +22,7 @@
         <div role="alert" class="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{{ $errors->first() }}</div>
     @endif
 
-    <header class="flex flex-wrap items-start justify-between gap-3">
+    <header class="flex flex-wrap items-end justify-between gap-3">
         <div>
             <h1 id="refund-details-heading" class="text-2xl font-bold tracking-tight text-[#122b56]">Refund Details</h1>
             <p class="mt-1 font-mono text-sm text-slate-500">REF{{ str_pad((string) $refund->id, 8, '0', STR_PAD_LEFT) }}</p>
@@ -30,33 +30,59 @@
         <span class="rounded-full bg-blue-100 px-3 py-1 text-xs font-bold text-blue-800">{{ $refund->status?->label ?: 'Unknown' }}</span>
     </header>
 
-    <div class="grid gap-5 lg:grid-cols-2">
-        <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 class="font-bold text-[#18315d]">Original Payment</h2>
-            <dl class="mt-4 space-y-3 text-sm">
-                <div class="flex justify-between gap-3"><dt class="text-slate-500">Booking</dt><dd class="font-semibold">{{ $booking?->pnr ?: $booking?->booking_reference ?: '—' }}</dd></div>
-                <div class="flex justify-between gap-3"><dt class="text-slate-500">Customer</dt><dd class="font-semibold">{{ $booking?->user?->name ?: $booking?->contact_email ?: '—' }}</dd></div>
-                <div class="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3"><dt class="text-slate-500">Payment reference</dt><dd class="min-w-0 break-all text-right font-mono text-xs font-semibold">{{ $payment?->transaction_reference ?: '—' }}</dd></div>
-                <div class="flex flex-col gap-1"><dt class="text-slate-500">Stripe Payment Intent ID</dt><dd class="break-all font-mono text-xs font-semibold">{{ $payment?->gateway_name === 'stripe' ? $payment?->gateway_transaction_id : 'Not a Stripe payment' }}</dd></div>
-                <div class="flex justify-between gap-3"><dt class="text-slate-500">Payment method</dt><dd class="font-semibold">{{ $payment?->display_method ?: '—' }}</dd></div>
-                <div class="flex justify-between gap-3"><dt class="text-slate-500">Original payment amount</dt><dd class="font-semibold">{{ number_format((float) ($payment?->amount ?? 0), 2) }} {{ $currency }}</dd></div>
-            </dl>
-        </article>
-        <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 class="font-bold text-[#18315d]">Refund Transaction</h2>
-            <dl class="mt-4 space-y-3 text-sm">
-                <div class="flex justify-between gap-3"><dt class="text-slate-500">Cancellation reference</dt><dd class="font-mono font-semibold">{{ $refund->bookingCancellation?->reference ?: '—' }}</dd></div>
-                <div class="flex justify-between gap-3"><dt class="text-slate-500">Refund amount</dt><dd class="font-bold text-emerald-700">{{ $refund->amount === null ? 'Awaiting approval' : number_format((float) $refund->amount, 2).' '.$currency }}</dd></div>
-                <div class="flex justify-between gap-3"><dt class="text-slate-500">Method</dt><dd class="font-semibold">{{ $payment?->gateway_name ?: '—' }}</dd></div>
-                <div class="flex flex-col gap-1"><dt class="text-slate-500">Stripe Refund ID</dt><dd class="break-all font-mono text-xs font-semibold">{{ $refund->gateway_refund_id ?: 'Not assigned' }}</dd></div>
-                <div class="flex justify-between gap-3"><dt class="text-slate-500">Stripe status</dt><dd class="font-semibold">{{ $refund->stripe_status ?: '—' }}</dd></div>
-                <div class="flex justify-between gap-3"><dt class="text-slate-500">Requested / processed</dt><dd class="text-right font-semibold">{{ $refund->requested_at?->format('M d, Y H:i') ?: '—' }}<br>{{ $refund->processed_at?->format('M d, Y H:i') ?: 'Not completed' }}</dd></div>
-            </dl>
-            @if ($refund->failure_reason)
-                <div class="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800"><strong>Failure reason:</strong> {{ $refund->failure_reason }}</div>
-            @endif
-        </article>
-    </div>
+    <article class="surface-card overflow-hidden shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-gradient-to-r from-indigo-50 via-white to-sky-50 px-4 py-3.5 sm:px-5">
+            <div>
+                <p class="text-[10px] font-semibold uppercase tracking-[0.14em] text-indigo-600">Transaction overview</p>
+                <p class="mt-0.5 text-sm font-semibold text-slate-800">Original payment &amp; refund transaction</p>
+            </div>
+            <div class="min-w-[11rem] rounded-lg border border-slate-200/80 bg-white/80 px-3 py-2 sm:text-right">
+                <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Refund amount</p>
+                <p class="mt-0.5 text-base font-bold tabular-nums text-slate-900">{{ $refund->amount === null ? 'Awaiting approval' : number_format((float) $refund->amount, 2).' '.$currency }}</p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 divide-y divide-slate-200/80 md:grid-cols-2 md:divide-x md:divide-y-0">
+            <section class="min-w-0 p-4 sm:p-5" aria-labelledby="original-payment-heading">
+                <h2 id="original-payment-heading" class="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-900">
+                    <span class="h-1.5 w-1.5 rounded-full bg-indigo-500" aria-hidden="true"></span>
+                    Original Payment
+                </h2>
+                <dl class="grid grid-cols-1 gap-1.5 text-sm">
+                    <div class="min-w-0 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"><dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Booking</dt><dd class="mt-0.5 break-words text-sm font-medium leading-4 text-slate-800">{{ $booking?->pnr ?: $booking?->booking_reference ?: '—' }}</dd></div>
+                    <div class="min-w-0 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"><dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Customer</dt><dd class="mt-0.5 break-words text-sm font-medium leading-4 text-slate-800">{{ $booking?->user?->name ?: $booking?->contact_email ?: '—' }}</dd></div>
+                    <div class="min-w-0 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"><dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Payment reference</dt><dd class="mt-0.5 break-all font-mono text-xs font-medium leading-4 text-slate-800">{{ $payment?->transaction_reference ?: '—' }}</dd></div>
+                    <div class="min-w-0 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"><dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Stripe Payment Intent ID</dt><dd class="mt-0.5 break-all font-mono text-xs font-medium leading-4 text-slate-800">{{ $payment?->gateway_name === 'stripe' ? $payment?->gateway_transaction_id : 'Not a Stripe payment' }}</dd></div>
+                    <div class="min-w-0 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"><dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Payment method</dt><dd class="mt-0.5 text-sm font-medium leading-4 text-slate-800">{{ $payment?->display_method ?: '—' }}</dd></div>
+                    <div class="min-w-0 rounded-lg border border-indigo-100 bg-indigo-50/70 px-3 py-2"><dt class="text-[10px] font-semibold uppercase tracking-wide text-indigo-700">Original amount</dt><dd class="mt-0.5 text-sm font-semibold tabular-nums leading-4 text-slate-900">{{ number_format((float) ($payment?->amount ?? 0), 2) }} {{ $currency }}</dd></div>
+                </dl>
+            </section>
+
+            <section class="min-w-0 p-4 sm:p-5" aria-labelledby="refund-transaction-heading">
+                <h2 id="refund-transaction-heading" class="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-900">
+                    <span class="h-1.5 w-1.5 rounded-full bg-sky-500" aria-hidden="true"></span>
+                    Refund Transaction
+                </h2>
+                <dl class="grid grid-cols-1 gap-1.5 text-sm">
+                    <div class="min-w-0 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"><dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Cancellation ref.</dt><dd class="mt-0.5 break-all font-mono text-xs font-medium leading-4 text-slate-800">{{ $refund->bookingCancellation?->reference ?: '—' }}</dd></div>
+                    <div class="min-w-0 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"><dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Refund status</dt><dd class="mt-0.5 text-sm font-medium leading-4 text-slate-800">{{ $refund->status?->label ?: 'Unknown' }}</dd></div>
+                    <div class="min-w-0 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"><dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Method</dt><dd class="mt-0.5 text-sm font-medium leading-4 text-slate-800">{{ $payment?->gateway_name ?: '—' }}</dd></div>
+                    <div class="min-w-0 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"><dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Stripe Refund ID</dt><dd class="mt-0.5 break-all font-mono text-xs font-medium leading-4 text-slate-800">{{ $refund->gateway_refund_id ?: 'Not assigned' }}</dd></div>
+                    <div class="min-w-0 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"><dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Stripe status</dt><dd class="mt-0.5 text-sm font-medium leading-4 text-slate-800">{{ $refund->stripe_status ?: '—' }}</dd></div>
+                    <div class="min-w-0 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2">
+                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Requested / processed</dt>
+                        <dd class="mt-0.5 text-xs font-medium leading-4 text-slate-800">
+                            {{ $refund->requested_at?->format('M d, Y H:i') ?: '—' }}<br>
+                            <span class="text-slate-500">{{ $refund->processed_at?->format('M d, Y H:i') ?: 'Not completed' }}</span>
+                        </dd>
+                    </div>
+                </dl>
+                @if ($refund->failure_reason)
+                    <p class="mt-3 border-l-2 border-rose-400 pl-3 text-xs text-rose-700"><strong>Failure reason:</strong> {{ $refund->failure_reason }}</p>
+                @endif
+            </section>
+        </div>
+    </article>
 
     <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-3">

@@ -24,6 +24,13 @@ class AirportManagementTest extends TestCase
         $user = $this->createAirportManager();
         $status = $this->createAirportStatus();
         $address = $this->createAirportAddress();
+        $address->forceFill([
+            'address_line_2' => 'International Terminal',
+            'building_name' => 'Main Terminal',
+            'unit_number' => 'Suite 10',
+            'postal_code' => '11021',
+            'landmark' => 'Near Airport Road',
+        ])->save();
         $airport = Airport::create([
             'status_id' => $status->id,
             'address_id' => $address->id,
@@ -53,7 +60,12 @@ class AirportManagementTest extends TestCase
             ->assertOk()
             ->assertSee('Airport details')
             ->assertSee('Yangon International Airport')
-            ->assertSee('Airport Road');
+            ->assertSee('Airport Road')
+            ->assertSee('International Terminal')
+            ->assertSee('Main Terminal')
+            ->assertSee('Suite 10')
+            ->assertSee('11021')
+            ->assertSee('Near Airport Road');
 
         $this->get(route('role.airports.create', ['roleSlug' => 'airport-manager']))
             ->assertOk()

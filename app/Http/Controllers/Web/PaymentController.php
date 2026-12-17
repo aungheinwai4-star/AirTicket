@@ -8,6 +8,7 @@ use App\Services\Payments;
 use App\Services\Refunds;
 use App\Services\StripeCheckout;
 use App\Services\Tickets;
+use App\Services\CustomerSeatSelection;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
@@ -52,7 +53,8 @@ class PaymentController
     public function confirmDemoBooking(
         Request $request,
         CustomerAddOnSelection $customerAddOns,
-        Payments $payments
+        Payments $payments,
+        CustomerSeatSelection $customerSeatSelection
     ): RedirectResponse
     {
         $data = $request->validate([
@@ -62,6 +64,12 @@ class PaymentController
         $user = $request->user();
         abort_unless($user instanceof User, 403);
         $booking = $customerAddOns->checkoutDataForCustomer($user, (int) $data['booking_id']);
+        try {
+            $customerSeatSelection->reserveSeatsForPayment($user, (int) $booking['id']);
+        } catch (ValidationException $exception) {
+            return redirect()->route('flights.seats', ['booking_id' => $booking['id']])
+                ->withErrors($exception->errors());
+        }
         $payment = $payments->processTestPayment(
             (int) $booking['id'],
             (int) $user->getKey(),
@@ -144,6 +152,9 @@ class PaymentController
             return redirect()->route('payment.confirmation', ['booking_id' => $bookingId])
                 ->withErrors($exception->errors());
         }
+        if ($issuedTickets->isEmpty()) {
+            return redirect()->route('payment.confirmation', ['booking_id' => $bookingId]);
+        }
 
         return Pdf::loadView('payment.eticket', [
             'booking' => $booking,
@@ -181,6 +192,9 @@ class PaymentController
             return redirect()->route('payment.confirmation', ['booking_id' => $bookingId])
                 ->withErrors($exception->errors());
         }
+        if ($issuedTickets->isEmpty()) {
+            return redirect()->route('payment.confirmation', ['booking_id' => $bookingId]);
+        }
 
         $ticket = $issuedTickets
             ->first(fn ($issuedTicket): bool => (int) $issuedTicket->getKey() === $ticketId);
@@ -199,7 +213,8 @@ class PaymentController
         Request $request,
         CustomerAddOnSelection $customerAddOns,
         StripeCheckout $stripeCheckout,
-        Payments $payments
+        Payments $payments,
+        CustomerSeatSelection $customerSeatSelection
     ): RedirectResponse
     {
         $user = $request->user();
@@ -212,11 +227,18 @@ class PaymentController
         $bookingId = (int) $data['booking_id'];
         if ($bookingId < 1) return redirect()->route('payment.select')->withErrors(['message' => 'No booking was found to pay for.']);
         $booking = $customerAddOns->checkoutDataForCustomer($user, $bookingId);
+        try {
+            $customerSeatSelection->reserveSeatsForPayment($user, $bookingId);
+        } catch (ValidationException $exception) {
+            return redirect()->route('flights.seats', ['booking_id' => $bookingId])
+                ->withErrors($exception->errors());
+        }
 
         if ($data['gateway'] === 'stripe') {
             try {
                 $session = $stripeCheckout->createSession([
                     'mode' => 'payment',
+                    'expires_at' => now()->addHours(23)->timestamp,
                     'payment_method_types' => ['card'],
                     'line_items' => [[
                         'quantity' => 1,

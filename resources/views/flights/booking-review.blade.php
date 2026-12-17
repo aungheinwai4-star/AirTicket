@@ -29,6 +29,15 @@
                 </summary>
                 <div class="border-t border-slate-100 px-5 py-5 sm:px-7">
                     @foreach ($booking['itinerary'] as $leg)
+                        @php
+                            $departureTime = \Illuminate\Support\Carbon::createFromFormat('H:i', $leg['departure']);
+                            $arrivalTime = \Illuminate\Support\Carbon::createFromFormat('H:i', $leg['arrival']);
+                            if ($arrivalTime->lessThan($departureTime)) {
+                                $arrivalTime->addDay();
+                            }
+                            $durationMinutes = $departureTime->diffInMinutes($arrivalTime);
+                            $durationLabel = intdiv($durationMinutes, 60).':'.str_pad((string) ($durationMinutes % 60), 2, '0', STR_PAD_LEFT);
+                        @endphp
                         <div @class(['mt-5 border-t border-slate-100 pt-5' => ! $loop->first])>
                             <div class="flex flex-wrap items-center justify-between gap-3 text-sm">
                                 <div>
@@ -45,7 +54,7 @@
                                 </div>
                                 <div class="text-center text-xs text-slate-500">
                                     <svg class="mx-auto h-5 w-5 text-[#1265d8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
-                                    <span class="mt-1 block">{{ $leg['duration'] }}</span>
+                                    <span class="mt-1 block">{{ $durationLabel }}</span>
                                 </div>
                                 <div class="text-right">
                                     <p class="text-2xl font-bold text-[#0b315f]">{{ $leg['to'] }}</p>

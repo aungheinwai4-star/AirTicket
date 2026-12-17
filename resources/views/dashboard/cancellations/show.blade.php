@@ -11,7 +11,7 @@
 <section class="space-y-5" aria-labelledby="cancellation-details-heading">
     <nav class="text-xs font-medium text-slate-500" aria-label="Breadcrumb">
         <a href="{{ route('role.dashboard') }}" class="hover:text-blue-700">Dashboard</a>
-        <span class="mx-1.5">›</span><a href="{{ route('role.cancellations.index') }}" class="hover:text-blue-700">Cancellation Lists</a>
+        <span class="mx-1.5">›</span><a href="{{ route('role.cancellations.index') }}" class="hover:text-blue-700">Cancellation Management</a>
         <span class="mx-1.5">›</span><span class="text-slate-700">Details</span>
     </nav>
 
@@ -30,35 +30,35 @@
         <span class="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">{{ $cancellation->status?->label ?: 'Legacy record' }}</span>
     </header>
 
-    <div class="grid gap-5 lg:grid-cols-2">
-        <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div class="grid gap-4 lg:grid-cols-2">
+        <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
             <h2 class="font-bold text-[#18315d]">Booking and Request</h2>
-            <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2">
-                <div><dt class="text-slate-500">Booking reference</dt><dd class="mt-1 font-semibold">{{ $booking->pnr ?: $booking->booking_reference }}</dd></div>
-                <div><dt class="text-slate-500">Customer</dt><dd class="mt-1 font-semibold">{{ $booking->user?->name ?: $booking->contact_email ?: '—' }}</dd></div>
-                <div><dt class="text-slate-500">Requested by</dt><dd class="mt-1 font-semibold">{{ $cancellation->cancelledBy?->name ?: $cancellation->cancelledBy?->email ?: '—' }}</dd></div>
-                <div><dt class="text-slate-500">Source</dt><dd class="mt-1 font-semibold">{{ ucfirst($cancellation->source ?: 'customer') }}</dd></div>
-                <div><dt class="text-slate-500">Requested</dt><dd class="mt-1 font-semibold">{{ $cancellation->requested_at?->format('M d, Y H:i') ?: '—' }}</dd></div>
-                <div class="sm:col-span-2"><dt class="text-slate-500">Customer reason</dt><dd class="mt-1 whitespace-pre-wrap font-medium">{{ $cancellation->reason }}</dd></div>
+            <dl class="mt-4 grid min-w-0 gap-2.5 text-sm sm:grid-cols-2">
+                <div class="min-w-0 rounded-lg bg-slate-50 px-3 py-2.5 ring-1 ring-slate-100"><dt class="text-xs text-slate-500">Booking reference</dt><dd class="mt-1 break-all font-mono text-xs font-semibold leading-5 text-slate-900">{{ $booking->pnr ?: $booking->booking_reference }}</dd></div>
+                <div class="min-w-0 rounded-lg bg-slate-50 px-3 py-2.5 ring-1 ring-slate-100"><dt class="text-xs text-slate-500">Customer</dt><dd class="mt-1 break-words font-semibold leading-5 text-slate-900">{{ $booking->user?->name ?: $booking->contact_email ?: '—' }}</dd></div>
+                <div class="min-w-0 rounded-lg bg-slate-50 px-3 py-2.5 ring-1 ring-slate-100"><dt class="text-xs text-slate-500">Requested by</dt><dd class="mt-1 break-words font-semibold leading-5 text-slate-900">{{ $cancellation->cancelledBy?->name ?: $cancellation->cancelledBy?->email ?: '—' }}</dd></div>
+                <div class="min-w-0 rounded-lg bg-slate-50 px-3 py-2.5 ring-1 ring-slate-100"><dt class="text-xs text-slate-500">Source</dt><dd class="mt-1 break-words font-semibold leading-5 text-slate-900">{{ ucfirst($cancellation->source ?: 'customer') }}</dd></div>
+                <div class="min-w-0 rounded-lg bg-slate-50 px-3 py-2.5 ring-1 ring-slate-100"><dt class="text-xs text-slate-500">Requested</dt><dd class="mt-1 break-words font-semibold leading-5 text-slate-900">{{ $cancellation->requested_at?->format('M d, Y H:i') ?: '—' }}</dd></div>
+                <div class="min-w-0 rounded-lg bg-slate-50 px-3 py-2.5 ring-1 ring-slate-100 sm:col-span-2"><dt class="text-xs text-slate-500">Customer reason</dt><dd class="mt-1 whitespace-pre-wrap break-words font-medium leading-5 text-slate-900">{{ $cancellation->reason }}</dd></div>
                 @if ($cancellation->rejection_reason)
-                    <div class="sm:col-span-2"><dt class="text-slate-500">Administrative rejection reason</dt><dd class="mt-1 whitespace-pre-wrap font-medium text-rose-700">{{ $cancellation->rejection_reason }}</dd></div>
+                    <div class="min-w-0 rounded-lg border border-rose-100 bg-rose-50/70 px-3 py-2.5 sm:col-span-2"><dt class="text-xs text-rose-700">Administrative rejection reason</dt><dd class="mt-1 whitespace-pre-wrap break-words font-medium leading-5 text-rose-800">{{ $cancellation->rejection_reason }}</dd></div>
                 @endif
             </dl>
         </article>
 
-        <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
             <h2 class="font-bold text-[#18315d]">Cancellation Calculation</h2>
-            <dl class="mt-4 space-y-3 text-sm">
-                <div class="flex justify-between gap-3"><dt class="text-slate-500">Currency</dt><dd class="font-semibold">{{ $currency }}</dd></div>
-                <div class="flex justify-between gap-3"><dt class="text-slate-500">Cancellation fee</dt><dd class="font-semibold">{{ number_format((float) $cancellation->cancellation_fee, 2) }} {{ $currency }}</dd></div>
-                <div class="flex justify-between gap-3"><dt class="text-slate-500">Estimated refundable amount</dt><dd class="font-bold text-emerald-700">{{ number_format((float) $cancellation->refund_amount, 2) }} {{ $currency }}</dd></div>
+            <dl class="mt-4 space-y-2.5 text-sm">
+                <div class="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2.5"><dt class="text-slate-500">Currency</dt><dd class="min-w-0 break-words text-right font-semibold text-slate-900">{{ $currency }}</dd></div>
+                <div class="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2.5"><dt class="text-slate-500">Cancellation fee</dt><dd class="min-w-0 break-words text-right font-semibold tabular-nums text-slate-900">{{ number_format((float) $cancellation->cancellation_fee, 2) }} {{ $currency }}</dd></div>
+                <div class="flex items-center justify-between gap-3 rounded-lg border border-emerald-100 bg-emerald-50/70 px-3 py-2.5"><dt class="text-slate-600">Estimated refundable amount</dt><dd class="min-w-0 break-words text-right font-bold tabular-nums text-emerald-700">{{ number_format((float) $cancellation->refund_amount, 2) }} {{ $currency }}</dd></div>
                 <div class="border-t border-slate-100 pt-3">
                     <p class="font-semibold text-slate-700">Passenger allocation</p>
-                    <ul class="mt-2 space-y-2">
+                    <ul class="mt-2 space-y-1.5">
                         @foreach ($cancellation->passengers as $item)
-                            <li class="flex justify-between gap-3">
-                                <span>{{ trim(($item->passenger?->first_name ?? '').' '.($item->passenger?->last_name ?? '')) ?: 'Passenger '.$item->booking_passenger_id }}</span>
-                                <span class="whitespace-nowrap">{{ number_format((float) $item->refund_amount, 2) }} {{ $currency }} refund</span>
+                            <li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg bg-slate-50 px-3 py-2">
+                                <span class="min-w-0 break-words">{{ trim(($item->passenger?->first_name ?? '').' '.($item->passenger?->last_name ?? '')) ?: 'Passenger '.$item->booking_passenger_id }}</span>
+                                <span class="min-w-0 break-words text-right tabular-nums">{{ number_format((float) $item->refund_amount, 2) }} {{ $currency }} refund</span>
                             </li>
                         @endforeach
                     </ul>

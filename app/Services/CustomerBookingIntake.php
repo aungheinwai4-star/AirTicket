@@ -134,6 +134,71 @@ class CustomerBookingIntake
         });
     }
 
+    public function updatePassengerDetails(Booking $booking, array $data): Booking
+    {
+        return DB::transaction(function () use ($booking, $data): Booking {
+            $passengers = $booking->passengers()->orderBy('id')->get();
+            $this->validatePassengerCount($data, $data['passengers']);
+
+            if ($passengers->count() !== \count($data['passengers'])) {
+                throw ValidationException::withMessages([
+                    'passengers' => 'The booking passenger list no longer matches this form.',
+                ]);
+            }
+
+            $contact = $data['contact'];
+            $hasNoMobile = filter_var($contact['no_mobile'] ?? false, FILTER_VALIDATE_BOOLEAN);
+            $booking->forceFill([
+                'contact_phone_country_code' => $hasNoMobile ? null : ($contact['phone_country_code'] ?? null),
+                'contact_phone' => $hasNoMobile ? null : ($contact['phone'] ?? null),
+                'contact_updates' => $contact['updates'],
+                'marketing_opt_in' => filter_var($contact['marketing'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                'has_no_mobile' => $hasNoMobile,
+            ])->save();
+
+            foreach (array_values($data['passengers']) as $index => $passengerData) {
+                $passenger = $passengers->get($index);
+                $passengerType = $this->passengerTypeForIndex($data, $index);
+                if ($passenger->passenger_type !== $passengerType) {
+                    throw ValidationException::withMessages([
+                        'passengers' => 'The booking passenger types no longer match this form.',
+                    ]);
+                }
+                $this->validatePassengerAge($passengerData, $passengerType, $data['depart_date']);
+                $gender = $this->masterDataItems->findActiveByCategoryAndKey(
+                    'gender',
+                    $passengerData['gender']
+                );
+
+                if (! $gender) {
+                    throw ValidationException::withMessages([
+                        "passengers.{$index}.gender" => 'The selected passenger gender is no longer available.',
+                    ]);
+                }
+
+                $hasNoGivenName = filter_var(
+                    $passengerData['has_no_given_name'] ?? false,
+                    FILTER_VALIDATE_BOOLEAN
+                );
+                $passenger->forceFill([
+                    'gender_id' => $gender->getKey(),
+                    'title' => $passengerData['title'] ?? null,
+                    'has_no_given_name' => $hasNoGivenName,
+                    'passenger_type' => $passengerType,
+                    'first_name' => $hasNoGivenName ? '' : trim((string) $passengerData['first_name']),
+                    'last_name' => trim($passengerData['last_name']),
+                    'date_of_birth' => $passengerData['date_of_birth'],
+                    'passport_number' => $passengerData['passport_number'] ?? null,
+                    'passport_issue_place' => $passengerData['passport_issue_place'] ?? null,
+                    'passport_expiry' => $passengerData['passport_expiry'] ?? null,
+                    'nationality' => $passengerData['nationality'] ?? null,
+                ])->save();
+            }
+
+            return $booking->load(['flight', 'legs.flight', 'passengers']);
+        });
+    }
+
     private function validatePassengerCount(array $data, array $passengers): void
     {
         $expected = (int) $data['adults'] + (int) $data['children'] + (int) $data['infants'];

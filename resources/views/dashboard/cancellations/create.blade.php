@@ -6,7 +6,7 @@
 <section class="space-y-5" aria-labelledby="cancel-booking-heading">
     <nav class="text-xs font-medium text-slate-500" aria-label="Breadcrumb">
         <a href="{{ route('role.dashboard') }}" class="hover:text-blue-700">Dashboard</a>
-        <span class="mx-1.5">›</span><a href="{{ route('role.cancellations.index') }}" class="hover:text-blue-700">Cancellation Lists</a>
+        <span class="mx-1.5">›</span><a href="{{ route('role.cancellations.index') }}" class="hover:text-blue-700">Cancellation Management</a>
         <span class="mx-1.5">›</span><span class="text-slate-700">New request</span>
     </nav>
 

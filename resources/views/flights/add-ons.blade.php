@@ -4,7 +4,6 @@
 
 @section('content')
 @php
-    $departureDate = \Illuminate\Support\Carbon::parse($booking['flightSearch']['depart_date']);
     $selectedAddOns = [];
     foreach ($booking['passengers'] as $passenger) {
         $selectedAddOns[$passenger['id']] = collect($passenger['addons'])->mapWithKeys(fn ($addon) => [$addon['id'] => true])->all();
@@ -54,7 +53,6 @@
                             <div>
                                 <h1 class="text-2xl font-extrabold tracking-tight text-[#0b2470] sm:text-3xl">Choose your add-ons</h1>
                                 <p class="mt-1 text-sm text-slate-600">Personalize your trip for each passenger.</p>
-                                <p class="mt-1 text-xs font-semibold text-slate-500">{{ $booking['flightSearch']['from'] }} → {{ $booking['flightSearch']['to'] }} <span class="px-1">·</span> {{ $booking['flight']['flight_number'] }} <span class="px-1">·</span> {{ $departureDate->format('d M Y') }}</p>
                             </div>
                             <button type="button" @click="privilegesOpen = !privilegesOpen" :aria-expanded="privilegesOpen" class="inline-flex min-h-10 items-center gap-2 rounded-xl border border-blue-200 bg-white px-4 text-sm font-bold text-[#1265d8] transition hover:bg-blue-50">Travel benefits</button>
                         </header>

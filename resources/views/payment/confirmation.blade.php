@@ -26,6 +26,11 @@
             @if ($errors->any())
                 <div role="alert" class="mt-5 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{{ $errors->first() }}</div>
             @endif
+            @if ($tickets->isEmpty())
+                <div role="status" class="mt-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                    No e-tickets could be issued because no active seat assignments were found for this booking. Please contact support for help.
+                </div>
+            @endif
 
             <section class="mt-6 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-4" aria-labelledby="payment-confirmation-title">
                 <h2 id="payment-confirmation-title" class="font-bold text-emerald-900">Verified payment</h2>

@@ -21,12 +21,12 @@
                 <span class="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">{{ $refund->status?->label ?: 'Pending Review' }}</span>
             </div>
 
-            <div class="mt-6 grid gap-8 md:grid-cols-[1.2fr_0.8fr]">
-                <dl class="grid gap-4 text-sm sm:grid-cols-2">
-                    <div><dt class="text-slate-500">Booking Reference</dt><dd class="mt-1 font-semibold text-slate-900">{{ $booking?->pnr ?: $booking?->booking_reference ?: '—' }}</dd></div>
-                    <div><dt class="text-slate-500">Payment Reference</dt><dd class="mt-1 break-all font-mono text-xs font-semibold text-slate-900">{{ $payment?->transaction_reference ?: 'PAY'.str_pad((string) ($payment?->getKey() ?? 0), 6, '0', STR_PAD_LEFT) }}</dd></div>
-                    <div><dt class="text-slate-500">Refund Method</dt><dd class="mt-1 font-semibold text-slate-900">{{ $payment?->display_method ?: '—' }}</dd></div>
-                    <div><dt class="text-slate-500">Original Payment</dt><dd class="mt-1 font-semibold text-slate-900">{{ $payment?->currency?->value ?? '—' }} {{ number_format((float) ($payment?->amount ?? 0), 2) }}</dd></div>
+            <div class="mt-6 grid min-w-0 gap-8 md:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
+                <dl class="grid min-w-0 gap-4 text-sm sm:grid-cols-2">
+                    <div class="min-w-0"><dt class="text-slate-500">Booking Reference</dt><dd class="mt-1 break-all font-semibold leading-5 text-slate-900 [overflow-wrap:anywhere]">{{ $booking?->pnr ?: $booking?->booking_reference ?: '—' }}</dd></div>
+                    <div class="min-w-0"><dt class="text-slate-500">Payment Reference</dt><dd class="mt-1 min-w-0 break-all font-mono text-xs font-semibold leading-5 text-slate-900 [overflow-wrap:anywhere]">{{ $payment?->transaction_reference ?: 'PAY'.str_pad((string) ($payment?->getKey() ?? 0), 6, '0', STR_PAD_LEFT) }}</dd></div>
+                    <div class="min-w-0"><dt class="text-slate-500">Refund Method</dt><dd class="mt-1 font-semibold text-slate-900">{{ $payment?->display_method ?: '—' }}</dd></div>
+                    <div class="min-w-0"><dt class="text-slate-500">Original Payment</dt><dd class="mt-1 font-semibold text-slate-900">{{ $payment?->currency?->value ?? '—' }} {{ number_format((float) ($payment?->amount ?? 0), 2) }}</dd></div>
                     <div>
                         <dt class="text-slate-500">Refund Amount</dt>
                         <dd class="mt-1 inline-flex min-w-36 flex-col items-start rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
