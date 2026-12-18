@@ -24,9 +24,9 @@
         .admin-dashboard-search { background: #f0f3f9; }
         .seat-map-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .seat-map-workspace { grid-template-columns: minmax(0, 1fr); }
-        .seat-map-grid { display: grid; grid-template-columns: 6rem repeat(3, 2rem) 5.5rem repeat(3, 2rem); column-gap: .5rem; row-gap: .5rem; }
-        .seat-map-scroll { max-height: 300px; overflow: auto; scrollbar-width: none; }
-        .seat-map-scroll::-webkit-scrollbar { display: none; }
+        .seat-map-workspace > aside { order: 1; }
+        .seat-map-workspace > .seat-map-panel { order: 2; }
+        .seat-map-grid { display: grid; grid-template-columns: 2.5rem repeat(3, 2.5rem) 1.5rem repeat(3, 2.5rem); column-gap: .5rem; row-gap: .5rem; }
         .seat-map-stat-card {
             border-color: #e2e8f0;
             background: linear-gradient(140deg, #fff 20%, #f8fbff);
@@ -39,24 +39,79 @@
             box-shadow: 0 8px 18px rgb(37 99 235 / 0.09);
         }
         .seat-map-panel {
+            overflow: hidden;
             border-color: #dce7f5;
             background: linear-gradient(145deg, #fff, #f8fbff);
             box-shadow: 0 12px 28px rgb(30 64 175 / 0.07);
         }
+        .seat-map-aircraft-shell {
+            border: 1px solid #dbeafe;
+            background: radial-gradient(ellipse at 50% 4%, #fff 0%, #eff6ff 42%, #dbeafe 100%);
+        }
+        .seat-map-wing-overlay {
+            clip-path: polygon(0 24%, 39% 0, 50% 30%, 61% 0, 100% 24%, 100% 70%, 58% 48%, 50% 100%, 42% 48%, 0 70%);
+            background: linear-gradient(90deg, #dbeafe 0%, #bfdbfe 42%, #eff6ff 50%, #bfdbfe 58%, #dbeafe 100%);
+            opacity: .7;
+        }
+        .seat-map-cabin-shell {
+            border-color: rgb(219 234 254 / .9);
+            border-radius: 48% 48% 24px 24px / 10% 10% 24px 24px;
+            background: rgb(255 255 255 / .65);
+        }
+        .seat-map-cabin-scroll { max-height: min(68vh, 720px); overflow: auto; scrollbar-width: thin; }
         .seat-map-seat {
-            height: 2rem;
-            width: 2rem;
-            border: 1px solid rgb(255 255 255 / 0.45);
-            box-shadow: 0 3px 7px rgb(15 23 42 / 0.16), inset 0 1px 1px rgb(255 255 255 / 0.35);
-            transition: filter 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+            height: 2.5rem;
+            width: 2.5rem;
+            border: 1px solid #cbd5e1;
+            background: linear-gradient(180deg, #fff, #f8fafc);
+            color: #1e40af;
+            box-shadow: 0 2px 5px rgb(15 23 42 / 0.1);
+            transition: filter 140ms ease, box-shadow 140ms ease, transform 140ms ease, border-color 140ms ease;
         }
         .seat-map-seat:hover { transform: translateY(-2px); filter: brightness(1.05); }
         .seat-map-seat:active { transform: scale(.94); }
-        .seat-map-seat[data-seat-type="Economy"] { background: linear-gradient(145deg, #60a5fa, #2563eb); color: #fff; }
-        .seat-map-seat[data-seat-type="Business"] { background: linear-gradient(145deg, #a78bfa, #6d28d9); color: #fff; }
-        .seat-map-seat[data-seat-type="First Class"] { background: linear-gradient(145deg, #fcd34d, #f59e0b); color: #451a03; }
-        .seat-map-seat[data-seat-type="Unavailable"] { background: linear-gradient(145deg, #e2e8f0, #94a3b8); color: #475569; }
-        .seat-map-seat[data-seat-type="Exit Row"] { background: linear-gradient(145deg, #fb7185, #dc2626); color: #fff; }
+        .seat-map-seat[data-seat-state="held"] {
+            border-color: #1d4ed8;
+            background: linear-gradient(180deg, #38bdf8, #2563eb);
+            color: #fff;
+            box-shadow: 0 2px 5px rgb(15 23 42 / 0.2);
+        }
+        .seat-map-seat[data-seat-state="booked"] {
+            border-color: #94a3b8;
+            background: linear-gradient(180deg, #cbd5e1, #94a3b8);
+            color: #475569;
+            box-shadow: 0 2px 5px rgb(15 23 42 / 0.14);
+        }
+        .seat-map-seat[data-seat-state="blocked"] {
+            border-color: #bfdbfe;
+            background: repeating-linear-gradient(135deg, #dbeafe 0, #dbeafe 6px, #bfdbfe 6px, #bfdbfe 12px);
+            color: #3b82f6;
+            box-shadow: none;
+        }
+        .seat-map-unavailable-swatch {
+            background: repeating-linear-gradient(135deg, #dbeafe 0, #dbeafe 4px, #bfdbfe 4px, #bfdbfe 8px);
+        }
+        .seat-map-status-swatch {
+            display: flex;
+            height: 2rem;
+            width: 2.75rem;
+            flex: 0 0 auto;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid #cbd5e1;
+            border-radius: .5rem;
+            background: linear-gradient(180deg, #fff, #f8fafc);
+            color: #1e40af;
+            box-shadow: 0 2px 5px rgb(15 23 42 / 0.1);
+        }
+        .seat-map-status-available {
+            height: 2.75rem;
+            width: 2.75rem;
+            color: #1e40af;
+        }
+        .seat-map-status-held { border-color: #1d4ed8; background: linear-gradient(180deg, #38bdf8, #2563eb); color: #fff; }
+        .seat-map-status-booked { border-color: #94a3b8; background: linear-gradient(180deg, #cbd5e1, #94a3b8); color: #475569; }
+        .seat-map-status-blocked { border-color: #bfdbfe; background: repeating-linear-gradient(135deg, #dbeafe 0, #dbeafe 6px, #bfdbfe 6px, #bfdbfe 12px); box-shadow: none; }
         .seat-map-legend-option[aria-pressed="true"] {
             border-color: #93c5fd;
             background: linear-gradient(100deg, #eff6ff, #f8fbff);
@@ -65,11 +120,13 @@
         .seat-map-primary-action { box-shadow: 0 6px 14px rgb(37 99 235 / 0.24); }
         @media (min-width: 560px) {
             .seat-map-summary-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-            .seat-map-workspace { grid-template-columns: minmax(0, 1.5fr) minmax(220px, .8fr); }
+        }
+        @media (min-width: 1024px) {
+            .seat-map-workspace { grid-template-columns: 280px minmax(0, 1fr); }
         }
         @media (max-width: 559px) {
-            .seat-map-grid { grid-template-columns: 3rem repeat(3, 1.5rem) 1.5rem repeat(3, 1.5rem); column-gap: .25rem; row-gap: .25rem; }
-            .seat-map-seat { height: 1.5rem; width: 1.5rem; }
+            .seat-map-grid { grid-template-columns: 1.65rem repeat(3, 2.25rem) 1.1rem repeat(3, 2.25rem); column-gap: .25rem; row-gap: .35rem; }
+            .seat-map-seat { height: 2rem; width: 2.1rem; }
         }
         .admin-dashboard-nav {
             min-height: 0;

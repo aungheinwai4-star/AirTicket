@@ -52,6 +52,8 @@ Route::post('/flights/seats', [SeatSelectionController::class, 'saveSeats'])->na
 Route::get('/flights/add-ons', AddOnsController::class)->name('flights.add-ons');
 Route::post('/flights/add-ons', [AddOnsController::class, 'saveSelection'])->name('flights.add-ons.store');
 Route::get('/flights/booking-review', BookingReviewController::class)->name('flights.booking-review');
+Route::post('/flights/booking-review/cancel', [BookingReviewController::class, 'cancel'])
+    ->name('flights.booking-review.cancel');
 Route::get('/flights/seat-hold-expired', [PaymentController::class, 'seatHoldExpired'])
     ->name('flights.seat-hold-expired');
 
@@ -94,6 +96,9 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
                 Route::get('/layouts/create', 'create')->name('create');
                 Route::post('/layouts', 'store')->name('store');
                 Route::get('/layouts/{layout}/map', 'map')->name('map');
+                Route::get('/layouts/{layout}/map/seats/{seat}/details', 'seatDetails')
+                    ->where('seat', '[A-Za-z0-9]+')
+                    ->name('map.seat-details');
                 Route::put('/layouts/{layout}/map', 'saveMap')->name('map.save');
                 Route::get('/layouts/{layout}/edit', 'edit')->name('edit');
                 Route::put('/layouts/{layout}', 'update')->name('update');

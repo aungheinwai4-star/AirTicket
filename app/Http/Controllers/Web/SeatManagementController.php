@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Services\SeatManagement;
 use Illuminate\Http\Request;
+use Illuminate\Http\JsonResponse;
 use Illuminate\View\View;
 use Illuminate\Http\RedirectResponse;
 
@@ -52,9 +53,29 @@ class SeatManagementController
         return redirect()->route('role.seats.show', ['layout' => $layout])->with('status', 'Seat layout updated.');
     }
 
-    public function map(): View
+    public function map(Request $request): View
     {
-        return view('dashboard.seats.map', $this->seats->mapData($this->layoutId()));
+        $filters = $request->validate([
+            'flight_id' => ['nullable', 'integer', 'min:1'],
+        ]);
+
+        return view('dashboard.seats.map', $this->seats->mapData(
+            $this->layoutId(),
+            isset($filters['flight_id']) ? (int) $filters['flight_id'] : null
+        ));
+    }
+
+    public function seatDetails(Request $request): JsonResponse
+    {
+        $filters = $request->validate([
+            'flight_id' => ['required', 'integer', 'min:1'],
+        ]);
+
+        return response()->json($this->seats->seatDetail(
+            $this->layoutId(),
+            (int) $filters['flight_id'],
+            (string) request()->route('seat')
+        ));
     }
 
     public function saveMap(Request $request): RedirectResponse

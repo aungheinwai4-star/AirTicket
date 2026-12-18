@@ -2398,6 +2398,122 @@ class FlightSearchTest extends TestCase
         $this->get(route('flights.booking-review', ['booking_id' => 999999]))->assertNotFound();
     }
 
+    public function test_customer_can_cancel_an_unpaid_booking_from_review_and_release_held_seats(): void
+    {
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-REVIEW-CANCEL', now()->addDays(2)->toDateString());
+        $user = User::factory()->create();
+        $bookingData = $this->createCustomerBooking($flight, $user);
+        $booking = $bookingData['booking'];
+        $flightSeat = FlightSeat::query()->where('flight_id', $flight->getKey())->firstOrFail();
+        $fare = Fare::query()
+            ->where('flight_id', $flight->getKey())
+            ->where('seat_class_id', $this->economyClass->getKey())
+            ->firstOrFail();
+        $heldStatus = $this->createMasterDataItem('flight-seat-status', 'held', 'Held');
+        $cancelledStatus = $this->createMasterDataItem('booking-status', 'cancelled', 'Cancelled');
+        $flightSeat->update(['status_id' => $heldStatus->getKey()]);
+        $hold = SeatHold::create([
+            'flight_seat_id' => $flightSeat->getKey(),
+            'user_id' => $user->getKey(),
+            'booking_passenger_id' => $bookingData['passenger']->getKey(),
+            'fare_id' => $fare->getKey(),
+            'currency_id' => $fare->currency_id,
+            'base_fare' => $fare->base_fare,
+            'tax_amount' => $fare->tax_amount,
+            'service_fee' => $fare->service_fee,
+            'seat_price' => '0.00',
+            'expires_at' => now()->addMinute(),
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('flights.booking-review', ['booking_id' => $booking->getKey()]))
+            ->assertOk()
+            ->assertSee('CANCEL BOOKING')
+            ->assertSee(route('flights.booking-review.cancel'), false);
+
+        $this->post(route('flights.booking-review.cancel'), ['booking_id' => $booking->getKey()])
+            ->assertRedirect(route('home'))
+            ->assertSessionHas('success', 'Your unpaid booking was cancelled.');
+
+        $this->assertDatabaseHas('bookings', [
+            'id' => $booking->getKey(),
+            'status_id' => $cancelledStatus->getKey(),
+        ]);
+        $this->assertNotNull($booking->fresh()->cancelled_at);
+        $this->assertDatabaseMissing('seat_holds', ['id' => $hold->getKey()]);
+        $this->assertSame('available', $flightSeat->fresh()->status->key);
+    }
+
+    public function test_guest_can_cancel_own_unpaid_booking_with_the_booking_session_token(): void
+    {
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-GUEST-REVIEW-CANCEL', now()->addDays(2)->toDateString());
+        $bookingData = $this->createCustomerBooking($flight, User::factory()->create());
+        $booking = $bookingData['booking'];
+        $guestToken = 'guest-review-cancellation-token';
+        $cancelledStatus = $this->createMasterDataItem('booking-status', 'cancelled', 'Cancelled');
+        $booking->update([
+            'user_id' => null,
+            'guest_access_token' => hash('sha256', $guestToken),
+        ]);
+
+        $this->withSession(['customer_booking_token' => $guestToken])
+            ->post(route('flights.booking-review.cancel'), ['booking_id' => $booking->getKey()])
+            ->assertRedirect(route('home'))
+            ->assertSessionHas('success');
+
+        $this->assertSame($cancelledStatus->getKey(), $booking->fresh()->status_id);
+    }
+
+    public function test_customer_cannot_cancel_another_customers_booking_from_review(): void
+    {
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-REVIEW-CANCEL-OWNER', now()->addDays(2)->toDateString());
+        $owner = User::factory()->create();
+        $otherCustomer = User::factory()->create();
+        $bookingData = $this->createCustomerBooking($flight, $owner);
+
+        $this->actingAs($otherCustomer)
+            ->post(route('flights.booking-review.cancel'), [
+                'booking_id' => $bookingData['booking']->getKey(),
+            ])
+            ->assertNotFound();
+
+        $this->assertSame('pending', $bookingData['booking']->fresh()->status->key);
+    }
+
+    public function test_booking_review_cancellation_rejects_bookings_that_are_confirmed_or_have_payments(): void
+    {
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-REVIEW-CANCEL-ELIGIBILITY', now()->addDays(2)->toDateString());
+        $user = User::factory()->create();
+        $confirmedBookingData = $this->createCustomerBooking($flight, $user);
+        $confirmedStatus = $this->createMasterDataItem('booking-status', 'confirmed', 'Confirmed');
+        $confirmedBookingData['booking']->update(['status_id' => $confirmedStatus->getKey()]);
+
+        $this->actingAs($user)
+            ->post(route('flights.booking-review.cancel'), [
+                'booking_id' => $confirmedBookingData['booking']->getKey(),
+            ])
+            ->assertSessionHasErrors('booking');
+        $this->assertSame($confirmedStatus->getKey(), $confirmedBookingData['booking']->fresh()->status_id);
+
+        $paymentBookingData = $this->createCustomerBooking($flight, $user);
+        $pendingPaymentStatus = $this->createMasterDataItem('payment-status', 'pending', 'Pending');
+        $paymentMethod = $this->createMasterDataItem('payment-method', 'stripe-card', 'Stripe Card');
+        Payment::create([
+            'booking_id' => $paymentBookingData['booking']->getKey(),
+            'payment_method_id' => $paymentMethod->getKey(),
+            'payment_status_id' => $pendingPaymentStatus->getKey(),
+            'currency_id' => $this->usdCurrency->getKey(),
+            'transaction_reference' => 'review-cancel-payment-'.uniqid(),
+            'gateway_name' => 'stripe',
+            'amount' => $paymentBookingData['booking']->total_amount,
+        ]);
+
+        $this->post(route('flights.booking-review.cancel'), [
+            'booking_id' => $paymentBookingData['booking']->getKey(),
+        ])->assertSessionHasErrors('booking');
+        $this->assertSame('pending', $paymentBookingData['booking']->fresh()->status->key);
+    }
+
     public function test_booking_review_displays_actual_round_trip_flights_and_passenger_name(): void
     {
         $departDate = now()->addDay()->toDateString();

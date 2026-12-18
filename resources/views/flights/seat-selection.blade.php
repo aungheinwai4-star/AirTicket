@@ -235,7 +235,9 @@
                             </h2>
                             <ul class="mt-4 space-y-3">
                                 <li class="flex items-center gap-3">
-                                    <span class="h-8 w-11 shrink-0 rounded-lg border border-slate-300 shadow-[0_2px_3px_rgba(15,23,42,0.18)]" style="background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%)" aria-hidden="true"></span>
+                                    <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-slate-300 text-[#1e40af] shadow-[0_2px_3px_rgba(15,23,42,0.18)]" style="background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%)" aria-hidden="true">
+                                        <svg class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v7H7V5ZM5 10h14v5a2 2 0 0 1-2 2h-1v3h-2v-3h-4v3H8v-3H7a2 2 0 0 1-2-2v-5Z"/></svg>
+                                    </span>
                                     <span class="text-sm font-semibold text-[#18315d]">Available</span>
                                 </li>
                                 <li class="flex items-center gap-3">

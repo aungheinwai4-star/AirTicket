@@ -12,6 +12,7 @@ use App\Models\SeatManagementHistory;
 use App\Models\SeatRule;
 use App\Models\MasterDataItem;
 use App\Repositories\SeatManagementRepository;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -134,11 +135,69 @@ class SeatManagement
         return $this->serializeLayout($this->repository->layouts()->findOrFail($id));
     }
 
-    public function mapData(int $id): array
+    public function mapData(int $id, ?int $flightId = null): array
     {
         $layout = $this->repository->layouts()->findOrFail($id);
         $data = $this->serializeLayout($layout);
         $map = $data['seat_map'];
+        /** @var \Illuminate\Database\Eloquent\Collection<int, Flight> $flights */
+        $flights = Flight::query()
+            ->where('aircraft_id', $layout->aircraft_id)
+            ->where('departure_datetime', '>', now())
+            ->whereHas('status', fn ($query) => $query
+                ->where('key', 'scheduled')
+                ->where('is_active', true)
+                ->whereHas('category', fn ($category) => $category
+                    ->where('key', 'flight-status')))
+            ->with([
+                'departureAirport:id,airport_code',
+                'arrivalAirport:id,airport_code',
+            ])
+            ->orderBy('departure_datetime')
+            ->get(['id', 'flight_number', 'departure_airport_id', 'arrival_airport_id', 'departure_datetime']);
+        /** @var Flight|null $selectedFlight */
+        $selectedFlight = $flightId === null
+            ? $flights->first()
+            : $flights->firstWhere('id', $flightId);
+
+        abort_unless($flightId === null || $selectedFlight !== null, 404);
+
+        $flightSeats = [];
+        if ($selectedFlight !== null) {
+            /** @var \Illuminate\Database\Eloquent\Collection<int, FlightSeat> $flightSeatRows */
+            $flightSeatRows = $this->flightSeatQuery($selectedFlight->getKey())->get();
+
+            foreach ($flightSeatRows as $flightSeat) {
+                $seatNumber = $flightSeat->aircraftSeat?->seat_number;
+                if (is_string($seatNumber)) {
+                    $flightSeats[$seatNumber] = $flightSeat;
+                }
+            }
+        }
+        $seatStates = [];
+        $now = now();
+
+        foreach ($map as $seatNumber => $seatType) {
+            $flightSeat = $flightSeats[$seatNumber] ?? null;
+
+            if ($seatType === 'Unavailable') {
+                $seatStates[$seatNumber] = 'blocked';
+                continue;
+            }
+
+            if ($selectedFlight === null) {
+                $seatStates[$seatNumber] = 'available';
+                continue;
+            }
+
+            if ($flightSeat === null) {
+                $seatStates[$seatNumber] = 'blocked';
+                continue;
+            }
+
+            $seatStates[$seatNumber] = $this->seatState($flightSeat, $now);
+        }
+
         return [
             'layout' => $data,
             'seatRows' => array_chunk(array_keys($map), 6),
@@ -147,7 +206,88 @@ class SeatManagement
             'seatTypeColors' => $this->seatTypeColors($data['cabin_ids']),
             'emergencyExitRows' => $data['total_seats'] > 24 ? [12, 13] : [],
             'initialSeatType' => in_array('Economy', $data['cabins'], true) ? 'Economy' : ($data['cabins'][0] ?? 'Unavailable'),
+            'flights' => $flights,
+            'selectedFlight' => $selectedFlight,
+            'selectedFlightId' => $selectedFlight?->getKey(),
+            'seatStates' => $seatStates,
         ];
+    }
+
+    public function seatDetail(int $layoutId, int $flightId, string $seatNumber): array
+    {
+        $layout = $this->repository->layouts()->findOrFail($layoutId);
+        $map = $this->serializeLayout($layout)['seat_map'];
+        abort_unless(array_key_exists($seatNumber, $map), 404);
+
+        $flight = Flight::query()
+            ->whereKey($flightId)
+            ->where('aircraft_id', $layout->aircraft_id)
+            ->where('departure_datetime', '>', now())
+            ->whereHas('status', fn ($query) => $query
+                ->where('key', 'scheduled')
+                ->where('is_active', true)
+                ->whereHas('category', fn ($category) => $category
+                    ->where('key', 'flight-status')))
+            ->first();
+        abort_unless($flight !== null, 404);
+
+        if ($map[$seatNumber] === 'Unavailable') {
+            return ['seat_number' => $seatNumber, 'status' => 'blocked'];
+        }
+
+        $flightSeat = $this->flightSeatQuery($flight->getKey())
+            ->whereHas('aircraftSeat', fn ($query) => $query
+                ->where('seat_number', $seatNumber))
+            ->first();
+
+        if ($flightSeat === null) {
+            return ['seat_number' => $seatNumber, 'status' => 'blocked'];
+        }
+
+        $status = $this->seatState($flightSeat, now());
+        if ($status === 'available' || $status === 'blocked') {
+            return ['seat_number' => $seatNumber, 'status' => $status];
+        }
+
+        $detail = [
+            'seat_number' => $seatNumber,
+            'status' => $status,
+            'cabin' => $flightSeat->aircraftSeat?->seatClass?->label
+                ?: $flightSeat->aircraftSeat?->seatClass?->value,
+        ];
+
+        if ($status === 'held') {
+            $hold = $flightSeat->seatHold;
+            $holdUser = $hold?->user;
+            $passenger = $hold?->bookingPassenger;
+            $booking = $passenger?->booking;
+
+            return array_merge($detail, [
+                'customer_name' => $holdUser !== null
+                    ? $this->fullName($holdUser)
+                    : $this->fullName($passenger),
+                'customer_email' => $holdUser?->email
+                    ?: $passenger?->email
+                    ?: $booking?->contact_email,
+                'customer_phone' => $passenger?->phone
+                    ?: $this->bookingPhone($booking),
+            ]);
+        }
+
+        $bookingSeat = $flightSeat->bookingSeats->first();
+        $passenger = $bookingSeat?->passenger;
+        $booking = $passenger?->booking;
+
+        return array_merge($detail, [
+            'passenger_name' => $this->fullName($passenger),
+            'booking_customer_name' => $booking?->user !== null
+                ? $this->fullName($booking->user)
+                : null,
+            'customer_email' => $booking?->contact_email
+                ?: $passenger?->email,
+            'customer_phone' => $this->bookingPhone($booking)
+                ?: $passenger?->phone,
+        ]);
     }
 
     public function saveMap(int $id, array $submitted): void
@@ -320,6 +460,67 @@ class SeatManagement
             'total_seats' => (int) $data['total_seats'], 'cabins' => array_values(array_unique(array_map('intval', $data['cabins']))),
             'status' => $data['status'],
         ];
+    }
+
+    private function flightSeatQuery(int $flightId): Builder
+    {
+        return FlightSeat::query()
+            ->with([
+                'aircraftSeat:id,seat_number,is_active,seat_class_id',
+                'aircraftSeat.seatClass:id,value,label',
+                'status:id,key,is_active,master_data_category_id',
+                'status.category:id,key',
+                'seatHold:id,flight_seat_id,user_id,booking_passenger_id,expires_at',
+                'seatHold.user:id,first_name,middle_name,last_name,email',
+                'seatHold.bookingPassenger:id,booking_id,first_name,last_name,email,phone',
+                'seatHold.bookingPassenger.booking:id,user_id,contact_email,contact_phone_country_code,contact_phone',
+                'bookingSeats:id,flight_seat_id,booking_passenger_id,released_at',
+                'bookingSeats.passenger:id,booking_id,first_name,last_name,email,phone',
+                'bookingSeats.passenger.booking:id,user_id,contact_email,contact_phone_country_code,contact_phone',
+                'bookingSeats.passenger.booking.user:id,first_name,middle_name,last_name,email',
+            ])
+            ->where('flight_id', $flightId);
+    }
+
+    private function seatState(FlightSeat $flightSeat, $now): string
+    {
+        $status = $flightSeat->status;
+        $hasActiveHold = $flightSeat->seatHold?->expires_at?->isAfter($now) ?? false;
+        $isBooked = $status?->key === 'booked' || $flightSeat->bookingSeats->isNotEmpty();
+        $isAvailable = $status?->key === 'available'
+            && $status?->is_active
+            && $status?->category?->key === 'flight-seat-status'
+            && $flightSeat->aircraftSeat?->is_active;
+
+        return $isBooked
+            ? 'booked'
+            : ($hasActiveHold ? 'held' : ($isAvailable ? 'available' : 'blocked'));
+    }
+
+    private function fullName($model): ?string
+    {
+        if ($model === null) {
+            return null;
+        }
+
+        $name = trim(implode(' ', array_filter([
+            $model->first_name ?? null,
+            $model->middle_name ?? null,
+            $model->last_name ?? null,
+        ])));
+
+        return $name !== '' ? $name : null;
+    }
+
+    private function bookingPhone($booking): ?string
+    {
+        if ($booking === null) {
+            return null;
+        }
+
+        $phone = trim(($booking->contact_phone_country_code ?? '').' '.($booking->contact_phone ?? ''));
+
+        return $phone !== '' ? $phone : null;
     }
 
     private function normalizeRule(array $data): array

@@ -28,11 +28,94 @@
         </div>
     </header>
 
-    <div class="mx-auto w-full max-w-[1100px]">
+    <div class="mx-auto w-full max-w-[1280px]">
+        @if ($flights->isNotEmpty())
+            <form method="GET" action="{{ route('role.seats.map', ['layout' => $layout['id']]) }}" class="mb-3 flex flex-wrap items-end gap-3 rounded-xl border border-blue-100 bg-white p-3 shadow-sm">
+                <label for="seat-map-flight" class="min-w-[220px] flex-1 text-xs font-bold text-slate-600">
+                    Live flight seat status
+                    <select id="seat-map-flight" name="flight_id" class="mt-1 min-h-10 w-full rounded-lg border-slate-300 text-sm font-semibold text-slate-800 focus:border-blue-500 focus:ring-blue-500">
+                        @foreach ($flights as $flight)
+                            <option value="{{ $flight->getKey() }}" @selected((int) $selectedFlightId === (int) $flight->getKey())>
+                                {{ $flight->flight_number }} · {{ $flight->departureAirport?->airport_code }} → {{ $flight->arrivalAirport?->airport_code }} · {{ $flight->departure_datetime->format('d M Y H:i') }}
+                            </option>
+                        @endforeach
+                    </select>
+                </label>
+                <button type="submit" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 text-sm font-semibold text-blue-800 transition hover:bg-blue-100">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.6-2L20 12M4 12l2.8 5a7 7 0 0 0 11.6-2"/></svg>
+                    Refresh Seat Status
+                </button>
+            </form>
+        @else
+            <p role="status" class="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                No upcoming scheduled flights use this aircraft. The map shows the saved layout preview.
+            </p>
+        @endif
+
         <form
             method="POST"
             action="{{ route('role.seats.map.save', ['layout' => $layout['id']]) }}"
-            x-data="{ currentSeatType: @js($initialSeatType), seatMap: @js($layout['seat_map']), seatTypeColors: @js($seatTypeColors), seatCount(type) { return Object.values(this.seatMap).filter(value => value === type).length; }, seatColor(type) { return this.seatTypeColors[type] || this.seatTypeColors['Unavailable']; } }"
+            x-data="{
+                currentSeatType: @js($initialSeatType),
+                seatMap: @js($layout['seat_map']),
+                seatStates: @js($seatStates),
+                hasSelectedFlight: @js($selectedFlight !== null),
+                selectedFlightId: @js($selectedFlightId),
+                detailsUrl: @js(route('role.seats.map.seat-details', ['layout' => $layout['id'], 'seat' => '__SEAT__'])),
+                activeSeat: null,
+                detail: null,
+                detailLoading: false,
+                detailError: null,
+                detailRequestId: 0,
+                closeTimer: null,
+                popoverStyle: {},
+                seatCount(type) { return Object.values(this.seatMap).filter(value => value === type).length; },
+                seatState(seat) { if (this.seatMap[seat] === 'Unavailable') return 'blocked'; return this.hasSelectedFlight ? (this.seatStates[seat] || 'blocked') : 'available'; },
+                cancelClose() { clearTimeout(this.closeTimer); this.closeTimer = null; },
+                scheduleClose() { this.cancelClose(); this.closeTimer = setTimeout(() => this.closeSeatDetails(), 150); },
+                closeSeatDetails() {
+                    this.cancelClose();
+                    this.detailRequestId++;
+                    this.activeSeat = null;
+                    this.detail = null;
+                    this.detailLoading = false;
+                    this.detailError = null;
+                },
+                positionPopover(target) {
+                    const rect = target.getBoundingClientRect();
+                    const width = 288;
+                    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+                    const below = rect.bottom + 8;
+                    const fitsBelow = below + 260 < window.innerHeight;
+                    this.popoverStyle = {
+                        left: left + 'px',
+                        top: (fitsBelow ? below : Math.max(8, rect.top - 8)) + 'px',
+                        transform: fitsBelow ? 'none' : 'translateY(-100%)'
+                    };
+                },
+                async showSeatDetails(seat, event) {
+                    const state = this.seatState(seat);
+                    if (!['held', 'booked'].includes(state) || !this.selectedFlightId) return;
+                    this.cancelClose();
+                    this.activeSeat = seat;
+                    this.detail = null;
+                    this.detailError = null;
+                    this.detailLoading = true;
+                    this.positionPopover(event.currentTarget);
+                    const requestId = ++this.detailRequestId;
+                    const url = this.detailsUrl.replace('__SEAT__', encodeURIComponent(seat)) + '?flight_id=' + encodeURIComponent(this.selectedFlightId);
+                    try {
+                        const response = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+                        if (!response.ok) throw new Error('Request failed');
+                        const payload = await response.json();
+                        if (requestId === this.detailRequestId) this.detail = payload;
+                    } catch (error) {
+                        if (requestId === this.detailRequestId) this.detailError = 'Unable to load seat details.';
+                    } finally {
+                        if (requestId === this.detailRequestId) this.detailLoading = false;
+                    }
+                }
+            }"
             class="space-y-2"
         >
             @csrf
@@ -59,74 +142,188 @@
             </div>
 
             <div class="seat-map-workspace grid gap-3">
-                <div class="seat-map-scroll seat-map-panel rounded-2xl border p-5">
-                    <div class="w-fit" role="grid" aria-label="Seat layout map">
-                        <div class="seat-map-grid">
-                                <span aria-hidden="true"></span>
-                                @foreach ($seatColumns as $column)
-                                    @if ($column === 'D')
-                                        <span class="seat-map-aisle" aria-hidden="true"></span>
-                                    @endif
-                                    <span class="pb-1 text-center text-sm font-bold text-slate-500">{{ $column }}</span>
-                                @endforeach
-                                @foreach ($seatRows as $rowIndex => $rowSeats)
-                                    @php($rowNumber = $rowIndex + 1)
-                                    <span @class([
-                                        'flex items-center justify-center rounded text-sm font-semibold',
-                                        'bg-emerald-100 text-emerald-700' => in_array($rowNumber, $emergencyExitRows, true),
-                                        'text-slate-500' => !in_array($rowNumber, $emergencyExitRows, true),
-                                    ]) aria-label="Row {{ $rowNumber }}{{ in_array($rowNumber, $emergencyExitRows, true) ? ', emergency exit row' : '' }}">{{ $rowNumber }}</span>
-                                    @foreach ($rowSeats as $seat)
-                                        @if (str_ends_with($seat, 'D'))
-                                            <span class="seat-map-aisle" aria-hidden="true"></span>
-                                        @endif
-                                        <div class="relative">
-                                            @php($seatColor = $seatTypeColors[$layout['seat_map'][$seat]] ?? $seatTypeColors['Unavailable'])
-                                            <button
-                                                type="button"
-                                                @click="seatMap['{{ $seat }}'] = currentSeatType"
-                                                data-seat-type="{{ $layout['seat_map'][$seat] }}"
-                                                :data-seat-type="seatMap['{{ $seat }}']"
-                                                style="background: {{ $seatColor['background'] }}; color: {{ $seatColor['color'] }}"
-                                                :style="{ background: seatColor(seatMap['{{ $seat }}']).background, color: seatColor(seatMap['{{ $seat }}']).color }"
-                                                :aria-label="'Seat {{ $seat }}: ' + seatMap['{{ $seat }}']"
-                                                :title="'Seat {{ $seat }} · ' + seatMap['{{ $seat }}']"
-                                                class="seat-map-seat flex items-center justify-center rounded-md shadow-sm transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                                            >
-                                                <span x-show="seatMap['{{ $seat }}'] === 'Exit Row'" aria-hidden="true">×</span>
-                                            </button>
-                                            <input type="hidden" name="seat_map[{{ $seat }}]" x-model="seatMap['{{ $seat }}']">
-                                        </div>
-                                    @endforeach
-                                @endforeach
+                <div class="seat-map-panel rounded-3xl border p-2 sm:p-4">
+                    <div class="seat-map-aircraft-shell relative isolate overflow-hidden rounded-[2rem] p-3 sm:p-5">
+                        <div class="seat-map-wing-overlay pointer-events-none absolute inset-x-0 top-[24%] h-[48%]" aria-hidden="true"></div>
+                        <div class="seat-map-aircraft-content relative z-10 mx-auto w-full max-w-[760px]">
+                            <header class="flex items-center justify-between gap-3 px-2 pb-3 text-[#142f72]">
+                                <h2 class="flex items-center gap-2 text-sm font-extrabold">
+                                    <svg class="h-5 w-5 text-blue-600" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 3h3v7H6V5a2 2 0 0 1 1-2ZM5 11h14v4a2 2 0 0 1-2 2h-1v4h-2v-4h-4v4H8v-4H7a2 2 0 0 1-2-2v-4Z"/></svg>
+                                    Seat Map
+                                </h2>
+                                <div class="flex flex-col items-center text-[10px] font-bold leading-tight text-blue-900">
+                                    <svg class="h-5 w-5 text-blue-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 14 7-7 7 7"/></svg>
+                                    <span>Front of Aircraft</span>
+                                </div>
+                            </header>
+                            <div class="seat-map-cabin-shell mx-auto w-full max-w-[520px] border-x-[7px] border-t-[7px] px-3 pb-4 pt-5 shadow-[inset_0_8px_24px_rgba(59,130,246,0.08)] sm:px-5">
+                                <div class="seat-map-cabin-scroll">
+                                    <div class="seat-map-grid mx-auto" role="grid" aria-label="Seat layout map">
+                                        <span aria-hidden="true"></span>
+                                        @foreach ($seatColumns as $column)
+                                            @if ($column === 'D')
+                                                <span class="seat-map-aisle" aria-hidden="true"></span>
+                                            @endif
+                                            <span class="pb-1 text-center text-xs font-extrabold uppercase text-[#142f72]">{{ $column }}</span>
+                                        @endforeach
+                                        @foreach ($seatRows as $rowIndex => $rowSeats)
+                                            @php($rowNumber = $rowIndex + 1)
+                                            <span @class([
+                                                'flex items-center justify-center rounded text-xs font-bold',
+                                                'bg-emerald-100 text-emerald-700' => in_array($rowNumber, $emergencyExitRows, true),
+                                                'text-[#142f72]' => !in_array($rowNumber, $emergencyExitRows, true),
+                                            ]) aria-label="Row {{ $rowNumber }}{{ in_array($rowNumber, $emergencyExitRows, true) ? ', emergency exit row' : '' }}">{{ $rowNumber }}</span>
+                                            @foreach ($rowSeats as $seat)
+                                                @if (str_ends_with($seat, 'D'))
+                                                    <span class="seat-map-aisle" aria-hidden="true"></span>
+                                                @endif
+                                                <div class="relative">
+                                                    <button
+                                                        type="button"
+                                                        @click="seatMap['{{ $seat }}'] = currentSeatType"
+                                                        @mouseenter="showSeatDetails('{{ $seat }}', $event)"
+                                                        @mouseleave="scheduleClose()"
+                                                        data-seat="{{ $seat }}"
+                                                        data-seat-type="{{ $layout['seat_map'][$seat] }}"
+                                                        :data-seat-type="seatMap['{{ $seat }}']"
+                                                        data-seat-state="{{ $seatStates[$seat] ?? 'blocked' }}"
+                                                        :data-seat-state="seatState('{{ $seat }}')"
+                                                        :aria-label="'Seat {{ $seat }}: ' + seatMap['{{ $seat }}'] + ', ' + seatState('{{ $seat }}')"
+                                                        :aria-describedby="activeSeat === '{{ $seat }}' ? 'seat-detail-tooltip' : null"
+                                                        :title="'Seat {{ $seat }} · ' + seatMap['{{ $seat }}'] + ' · ' + seatState('{{ $seat }}')"
+                                                        class="seat-map-seat flex items-center justify-center rounded-lg transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+                                                    >
+                                                        <svg x-show="seatState('{{ $seat }}') === 'available'" class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v7H7V5ZM5 10h14v5a2 2 0 0 1-2 2h-1v3h-2v-3h-4v3H8v-3H7a2 2 0 0 1-2-2v-5Z"/></svg>
+                                                        <svg x-show="seatState('{{ $seat }}') === 'held'" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
+                                                        <svg x-show="seatState('{{ $seat }}') === 'booked'" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+                                                    </button>
+                                                    <input type="hidden" name="seat_map[{{ $seat }}]" x-model="seatMap['{{ $seat }}']">
+                                                </div>
+                                            @endforeach
+                                        @endforeach
+                                    </div>
+                                </div>
+                            </div>
+                            <footer class="flex items-center justify-center gap-2 pt-3 text-[10px] font-bold text-[#142f72]">
+                                <svg class="h-4 w-4 text-blue-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+                                Rear of Aircraft
+                                <svg class="h-4 w-4 text-blue-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+                            </footer>
                         </div>
                     </div>
                 </div>
 
-                <aside class="seat-map-panel rounded-2xl border p-5">
-                    <h2 class="text-base font-bold tracking-tight text-[#18315d]">Seat Legend</h2>
-                    <ul class="mt-3 space-y-1.5 text-sm text-slate-700">
-                        @foreach ($seatTypes as $type)
-                            <li>
-                                <button
-                                    type="button"
-                                    @click="currentSeatType = @js($type)"
-                                    :aria-pressed="currentSeatType === @js($type)"
-                                    :class="currentSeatType === @js($type) ? 'border-blue-300 bg-blue-50' : 'border-transparent hover:bg-slate-50'"
-                                    class="seat-map-legend-option flex min-h-9 w-full items-center gap-3 rounded-lg border border-transparent px-2 text-left transition"
-                                >
-                                    @if ($type === 'Exit Row')
-                                        <span class="flex h-5 w-5 items-center justify-center rounded-sm bg-red-500 text-[10px] font-bold text-white">×</span>
-                                    @else
-                                        <span class="h-5 w-5 rounded" style="background: {{ ($seatTypeColors[$type] ?? $seatTypeColors['Unavailable'])['background'] }}"></span>
-                                    @endif
-                                    {{ in_array($type, ['Unavailable', 'Exit Row'], true) ? $type : $type.' Seat' }}
-                                </button>
-                            </li>
-                        @endforeach
-                        <li class="flex items-center gap-3 px-2"><span class="flex h-5 w-5 items-center justify-center rounded-sm bg-emerald-500 text-[10px] font-bold text-white">E</span>Emergency Exit</li>
-                    </ul>
+                <aside class="space-y-4 lg:sticky lg:top-24 lg:self-start">
+                    <section class="rounded-3xl border border-blue-100 bg-white p-5 shadow-[0_8px_24px_rgba(27,72,125,0.08)]">
+                        <h2 class="flex items-center gap-3 text-sm font-extrabold text-[#142f72]">
+                            <svg class="h-6 w-6 shrink-0 text-blue-600" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 3h3v7H6V5a2 2 0 0 1 1-2ZM5 11h14v4a2 2 0 0 1-2 2h-1v4h-2v-4h-4v4H8v-4H7a2 2 0 0 1-2-2v-4Z"/></svg>
+                            Seat Type
+                        </h2>
+                        <p class="mt-1 text-xs text-slate-500">Choose a type, then select seats on the map.</p>
+                        <ul class="mt-3 space-y-1.5 text-sm text-slate-700">
+                            @foreach ($seatTypes as $type)
+                                <li>
+                                    <button
+                                        type="button"
+                                        @click="currentSeatType = @js($type)"
+                                        :aria-pressed="currentSeatType === @js($type)"
+                                        :class="currentSeatType === @js($type) ? 'border-blue-300 bg-blue-50' : 'border-transparent hover:bg-slate-50'"
+                                        class="seat-map-legend-option flex min-h-9 w-full items-center gap-3 rounded-lg border border-transparent px-2 text-left transition"
+                                    >
+                                        @if ($type === 'Exit Row')
+                                            <span class="flex h-5 w-5 items-center justify-center rounded-md bg-slate-400 text-[10px] font-bold text-white">×</span>
+                                        @elseif ($type === 'Unavailable')
+                                            <span class="seat-map-unavailable-swatch h-5 w-5 rounded-md border border-blue-200"></span>
+                                        @else
+                                            <svg class="h-5 w-5 text-blue-800" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v7H7V5ZM5 10h14v5a2 2 0 0 1-2 2h-1v3h-2v-3h-4v3H8v-3H7a2 2 0 0 1-2-2v-5Z"/></svg>
+                                        @endif
+                                        {{ in_array($type, ['Unavailable', 'Exit Row'], true) ? $type : $type.' Seat' }}
+                                    </button>
+                                </li>
+                            @endforeach
+                            <li class="flex items-center gap-3 px-2"><span class="flex h-5 w-5 items-center justify-center rounded-sm bg-emerald-500 text-[10px] font-bold text-white">E</span>Emergency Exit</li>
+                        </ul>
+                    </section>
+
+                    <section class="rounded-3xl border border-blue-100 bg-white p-5 shadow-[0_8px_24px_rgba(27,72,125,0.08)]">
+                        <h2 class="flex items-center gap-2 text-sm font-extrabold text-[#142f72]">
+                            <svg class="h-5 w-5 shrink-0 text-blue-600" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 10.5a1 1 0 0 1 1 1V17a1 1 0 1 1-2 0v-5.5a1 1 0 0 1 1-1ZM12 7a1.25 1.25 0 1 1 0 2.5A1.25 1.25 0 0 1 12 7Z" fill="white"/></svg>
+                            Seat Legend
+                            <span class="sr-only">Live Seat Status</span>
+                        </h2>
+                        <ul class="mt-4 space-y-3 text-sm text-slate-700">
+                        <li class="flex items-center gap-3">
+                            <span class="seat-map-status-swatch seat-map-status-available">
+                                <svg class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v7H7V5ZM5 10h14v5a2 2 0 0 1-2 2h-1v3h-2v-3h-4v3H8v-3H7a2 2 0 0 1-2-2v-5Z"/></svg>
+                            </span>
+                            Available
+                        </li>
+                        <li class="flex items-center gap-3">
+                            <span class="seat-map-status-swatch seat-map-status-held">
+                                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
+                            </span>
+                            Held
+                        </li>
+                        <li class="flex items-center gap-3">
+                            <span class="seat-map-status-swatch seat-map-status-booked">
+                                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+                            </span>
+                            Booked
+                        </li>
+                        <li class="flex items-center gap-3">
+                            <span class="seat-map-status-swatch seat-map-status-blocked"></span>
+                            Unavailable
+                        </li>
+                        </ul>
+                    </section>
                 </aside>
+            </div>
+
+            <div
+                id="seat-detail-tooltip"
+                x-show="activeSeat !== null"
+                x-bind:style="popoverStyle"
+                @mouseenter="cancelClose()"
+                @mouseleave="scheduleClose()"
+                @keydown.escape.window="closeSeatDetails()"
+                role="tooltip"
+                aria-live="polite"
+                class="fixed z-[80] w-72 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700 shadow-xl"
+            >
+                <p x-show="detailLoading" role="status" class="text-slate-500">Loading seat details…</p>
+                <p x-show="detailError" role="alert" x-text="detailError" class="text-rose-700"></p>
+                <div x-show="detail !== null && !detailLoading">
+                    <div class="mb-3 flex items-start justify-between gap-3 border-b border-slate-100 pb-2">
+                        <p class="text-base font-bold text-slate-900">Seat <span x-text="detail?.seat_number"></span></p>
+                        <span x-text="detail?.status === 'held' ? 'Held' : 'Booked'" class="rounded-full bg-blue-50 px-2 py-1 text-xs font-bold text-blue-700"></span>
+                    </div>
+                    <dl class="space-y-2">
+                        <div x-show="detail?.customer_name">
+                            <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Customer Name</dt>
+                            <dd x-text="detail?.customer_name" class="font-medium text-slate-900"></dd>
+                        </div>
+                        <div x-show="detail?.passenger_name">
+                            <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Passenger Name</dt>
+                            <dd x-text="detail?.passenger_name" class="font-medium text-slate-900"></dd>
+                        </div>
+                        <div x-show="detail?.booking_customer_name">
+                            <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Booking Customer</dt>
+                            <dd x-text="detail?.booking_customer_name" class="font-medium text-slate-900"></dd>
+                        </div>
+                        <div x-show="detail?.customer_email">
+                            <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Customer Email</dt>
+                            <dd x-text="detail?.customer_email" class="break-all font-medium text-slate-900"></dd>
+                        </div>
+                        <div x-show="detail?.customer_phone">
+                            <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Customer Phone</dt>
+                            <dd x-text="detail?.customer_phone" class="font-medium text-slate-900"></dd>
+                        </div>
+                        <div x-show="detail?.cabin">
+                            <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Cabin/Class</dt>
+                            <dd x-text="detail?.cabin" class="font-medium text-slate-900"></dd>
+                        </div>
+                    </dl>
+                </div>
             </div>
 
             <div class="flex flex-wrap items-center justify-end gap-2">

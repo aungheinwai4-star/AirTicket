@@ -20,6 +20,16 @@
             <p class="mt-3 text-sm text-slate-600 sm:text-base">Check your itinerary and passenger details before continuing to payment.</p>
         </header>
 
+        @if ($errors->any())
+            <div role="alert" class="mb-6 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+                <ul class="list-inside list-disc space-y-1">
+                    @foreach ($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
         <div
             data-seat-hold-countdown
             data-hold-expires-at="{{ $booking['seatHoldExpiresAt'] ?? '' }}"
@@ -139,7 +149,18 @@
             </details>
         </div>
 
-        <div class="mt-8 flex justify-end">
+        <div class="mt-8 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <form
+                method="POST"
+                action="{{ route('flights.booking-review.cancel') }}"
+                onsubmit="return confirm('Cancel this pending booking and release its held seats?')"
+            >
+                @csrf
+                <input type="hidden" name="booking_id" value="{{ $booking['id'] }}">
+                <button type="submit" class="inline-flex min-h-12 w-full items-center justify-center rounded border border-rose-300 bg-white px-7 text-sm font-bold tracking-widest text-rose-700 transition hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-2 sm:w-auto">
+                    CANCEL BOOKING
+                </button>
+            </form>
             <a href="{{ route('payment.select', $bookingQuery) }}" class="inline-flex min-h-12 w-full items-center justify-center rounded bg-[#176ae4] px-7 text-sm font-bold tracking-widest text-white shadow-sm transition hover:bg-[#1256bd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 sm:w-auto">
                 CONTINUE TO PAYMENT
             </a>
