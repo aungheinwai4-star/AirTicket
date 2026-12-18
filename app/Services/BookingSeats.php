@@ -131,6 +131,30 @@ class BookingSeats extends Common
         });
     }
 
+    public function validateSeatHoldsForPayment(Booking $booking): void
+    {
+        $this->processSeatHoldsForPayment($booking, false);
+    }
+
+    public function confirmSeatHoldsForPayment(Booking $booking): void
+    {
+        $this->processSeatHoldsForPayment($booking, true);
+    }
+
+    public function restoreFlightSeatIfUnreserved(FlightSeat $flightSeat): void
+    {
+        if (
+            $flightSeat->status?->key !== 'held'
+            || $flightSeat->status?->category?->key !== 'flight-seat-status'
+            || $flightSeat->bookingSeats()->exists()
+            || $flightSeat->seatHold()->where('expires_at', '>', now())->exists()
+        ) {
+            return;
+        }
+
+        $this->setFlightSeatStatus($flightSeat, 'available');
+    }
+
     public function releaseForPassengers(array $passengerIds): void
     {
         DB::transaction(function () use ($passengerIds): void {
@@ -177,6 +201,150 @@ class BookingSeats extends Common
                 }
             }
         }, 3);
+    }
+
+    private function processSeatHoldsForPayment(Booking $booking, bool $confirm): void
+    {
+        $booking->loadMissing(['passengers', 'status.category']);
+
+        if (
+            $booking->status?->key !== 'pending'
+            || $booking->status?->category?->key !== 'booking-status'
+            || $booking->payments()->exists()
+        ) {
+            throw ValidationException::withMessages([
+                'booking' => 'Seat reservations can only be paid for on an unpaid pending booking.',
+            ]);
+        }
+
+        $legs = $this->bookingLegs->forBooking($booking);
+        $passengers = $booking->passengers;
+
+        if ($legs->isEmpty() || $passengers->isEmpty()) {
+            throw ValidationException::withMessages([
+                'seats' => 'This booking has no passenger seat assignments. Select seats again before payment.',
+            ]);
+        }
+
+        $passengerIds = $passengers->modelKeys();
+        $seatIds = SeatHold::query()
+            ->whereIn('booking_passenger_id', $passengerIds)
+            ->pluck('flight_seat_id')
+            ->merge(BookingSeat::query()
+                ->whereIn('booking_passenger_id', $passengerIds)
+                ->whereNull('released_at')
+                ->pluck('flight_seat_id'))
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+
+        if ($seatIds === []) {
+            throw ValidationException::withMessages([
+                $confirm ? 'seat_hold_expired' : 'seats' => $confirm
+                    ? 'Your seat selection has expired. Select seats again before payment.'
+                    : 'This booking has no passenger seat assignments. Select seats again before payment.',
+            ]);
+        }
+
+        $flightSeats = FlightSeat::query()
+            ->with('status.category')
+            ->whereIn('id', $seatIds)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get()
+            ->keyBy(fn (FlightSeat $seat): int => (int) $seat->getKey());
+
+        $assignments = BookingSeat::query()
+            ->with(['passenger:id,booking_id', 'flightSeat:id,flight_id'])
+            ->whereIn('booking_passenger_id', $passengerIds)
+            ->whereNull('released_at')
+            ->orderBy('flight_seat_id')
+            ->lockForUpdate()
+            ->get();
+        $holds = SeatHold::query()
+            ->with(['bookingPassenger:id,booking_id', 'flightSeat:id,flight_id'])
+            ->whereIn('flight_seat_id', $seatIds)
+            ->orderBy('flight_seat_id')
+            ->lockForUpdate()
+            ->get();
+
+        $holdsToConfirm = [];
+
+        foreach ($legs as $leg) {
+            foreach ($passengers as $passenger) {
+                $assignment = $assignments->first(
+                    fn (BookingSeat $seat): bool => (int) $seat->booking_passenger_id === (int) $passenger->getKey()
+                        && (int) $seat->flightSeat?->flight_id === (int) $leg->flight_id
+                );
+                $hold = $holds->first(
+                    fn (SeatHold $seatHold): bool => (int) $seatHold->booking_passenger_id === (int) $passenger->getKey()
+                        && (int) $seatHold->bookingPassenger?->booking_id === (int) $booking->getKey()
+                        && (int) $seatHold->flightSeat?->flight_id === (int) $leg->flight_id
+                );
+
+                if ($assignment !== null) {
+                    if ($confirm && $hold !== null) {
+                        $hold->delete();
+                    }
+
+                    continue;
+                }
+
+                if ($hold === null) {
+                    throw ValidationException::withMessages([
+                        $confirm || $holds->isNotEmpty() ? 'seat_hold_expired' : 'seats' =>
+                            'Your selected seats are no longer reserved. Please select your seats again to continue your booking.',
+                    ]);
+                }
+
+                $flightSeat = $flightSeats->get((int) $hold->flight_seat_id);
+                $hasAssignment = $assignments->contains(
+                    fn (BookingSeat $seat): bool => (int) $seat->flight_seat_id === (int) $hold->flight_seat_id
+                );
+
+                if (
+                    ! $flightSeat
+                    || (int) $flightSeat->flight_id !== (int) $leg->flight_id
+                    || $flightSeat->status?->key !== 'available'
+                    || ! $flightSeat->status?->is_active
+                    || $flightSeat->status?->category?->key !== 'flight-seat-status'
+                    || $hasAssignment
+                ) {
+                    throw ValidationException::withMessages([
+                        'seats' => 'One of your selected seats is no longer available. Select seats again before payment.',
+                    ]);
+                }
+
+                if (! $hold->expires_at->isFuture()) {
+                    throw ValidationException::withMessages([
+                        'seat_hold_expired' => 'Your selected seats are no longer reserved. Please select your seats again to continue your booking.',
+                    ]);
+                }
+
+                $holdsToConfirm[] = [$hold, $flightSeat];
+            }
+        }
+
+        if (! $confirm) {
+            return;
+        }
+
+        foreach ($holdsToConfirm as [$hold, $flightSeat]) {
+            $this->repository->create([
+                'booking_passenger_id' => $hold->booking_passenger_id,
+                'flight_seat_id' => $hold->flight_seat_id,
+                'fare_id' => $hold->fare_id,
+                'currency_id' => $hold->currency_id,
+                'base_fare' => $hold->base_fare,
+                'tax_amount' => $hold->tax_amount,
+                'service_fee' => $hold->service_fee,
+                'seat_price' => $hold->seat_price,
+            ]);
+            $hold->delete();
+            $this->setFlightSeatStatus($flightSeat, 'booked');
+        }
+
     }
 
     public function update(int $id, array $data): Model

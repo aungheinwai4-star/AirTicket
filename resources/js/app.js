@@ -108,3 +108,157 @@ document.querySelectorAll("[data-live-search]").forEach((form) => {
         loadResults(url);
     });
 });
+
+document.querySelectorAll("[data-seat-hold-countdown]").forEach((countdown) => {
+    if (countdown.dataset.countdownInitialized === "true") return;
+    countdown.dataset.countdownInitialized = "true";
+
+    const expiredUrl = countdown.dataset.expiredUrl;
+    let expiresAt = Number(countdown.dataset.holdExpiresAt);
+    const timeElement = countdown.querySelector("[data-seat-hold-time]");
+    const messageElement = countdown.querySelector("[data-seat-hold-message]");
+    const expiredModal = document.querySelector("[data-seat-hold-expired-modal]");
+    const confirmButton = expiredModal?.querySelector("[data-seat-hold-expired-confirm]");
+    const hasNativeDialog = typeof expiredModal?.showModal === "function"
+        && typeof expiredModal.close === "function";
+    if (expiredModal && !hasNativeDialog) expiredModal.style.display = "none";
+
+    if (
+        !expiredUrl
+        || !Number.isFinite(expiresAt)
+        || expiresAt <= 0
+        || !timeElement
+        || !messageElement
+        || !expiredModal
+        || !confirmButton
+    ) return;
+
+    const openExpiredModal = () => {
+        if (hasNativeDialog) {
+            if (!expiredModal.open) expiredModal.showModal();
+            return;
+        }
+
+        expiredModal.setAttribute("open", "");
+        expiredModal.style.display = "block";
+        expiredModal.setAttribute("role", "dialog");
+        expiredModal.setAttribute("aria-modal", "true");
+    };
+    const closeExpiredModal = () => {
+        if (hasNativeDialog) {
+            if (expiredModal.open) expiredModal.close();
+            return;
+        }
+
+        expiredModal.removeAttribute("open");
+        expiredModal.style.display = "none";
+        expiredModal.removeAttribute("aria-modal");
+    };
+
+    countdown.hidden = false;
+    let modalShown = false;
+    let redirecting = false;
+    let expirationRequestInProgress = false;
+    let expirationRequestAttempts = 0;
+    let expirationCheckStopped = false;
+
+    const requestExpiration = () => {
+        if (expirationRequestInProgress || expirationCheckStopped) return;
+        expirationRequestInProgress = true;
+        expirationRequestAttempts += 1;
+
+        fetch(expiredUrl, {
+            credentials: "same-origin",
+            headers: {
+                Accept: "application/json",
+                "X-Requested-With": "XMLHttpRequest",
+            },
+        })
+            .then((response) => {
+                if (!response.ok) throw new Error(`Seat-hold expiration request failed (${response.status}).`);
+                return response.json();
+            })
+            .then((result) => {
+                if (result.status === "active") {
+                    if (Number.isFinite(Number(result.expiresAt))) {
+                        expiresAt = Number(result.expiresAt);
+                    }
+                    modalShown = false;
+                    closeExpiredModal();
+                    messageElement.textContent = "Complete your booking before the countdown ends.";
+                    updateCountdown();
+                    return;
+                }
+
+                if (result.status === "protected") {
+                    expirationCheckStopped = true;
+                    modalShown = false;
+                    closeExpiredModal();
+
+                    if (result.redirect) {
+                        redirecting = true;
+                        window.location.assign(result.redirect);
+                    } else {
+                        countdown.hidden = true;
+                    }
+                    return;
+                }
+
+                if (result.status !== "expired") {
+                    throw new Error("Seat-hold expiration response was invalid.");
+                }
+            })
+            .catch((error) => {
+                console.error(error);
+
+                if (expirationRequestAttempts < 2) {
+                    window.setTimeout(() => {
+                        modalShown = false;
+                        closeExpiredModal();
+                        updateCountdown();
+                    }, 2000);
+                }
+            })
+            .finally(() => {
+                expirationRequestInProgress = false;
+            });
+    };
+
+    expiredModal.addEventListener("cancel", (event) => event.preventDefault());
+    confirmButton.addEventListener("click", () => {
+        if (redirecting) return;
+        redirecting = true;
+
+        const destination = new URL(expiredUrl, window.location.href);
+        destination.searchParams.set("return_to_seats", "1");
+        window.location.assign(destination);
+    });
+
+    const updateCountdown = () => {
+        const remainingMs = Math.max(0, expiresAt - Date.now());
+        const remainingSeconds = Math.ceil(remainingMs / 1000);
+        const minutes = Math.floor(remainingSeconds / 60);
+        const seconds = remainingSeconds % 60;
+
+        timeElement.textContent = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+        timeElement.style.color = remainingSeconds < 10
+            ? "#b91c1c"
+            : remainingSeconds < 30
+                ? "#b45309"
+                : "";
+
+        if (remainingSeconds === 0 && !modalShown) {
+            modalShown = true;
+            messageElement.textContent = "Your seat reservation time has expired.";
+            openExpiredModal();
+            requestExpiration();
+        }
+    };
+
+    updateCountdown();
+    window.setInterval(updateCountdown, 1000);
+    window.addEventListener("pageshow", updateCountdown);
+    document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) updateCountdown();
+    });
+});

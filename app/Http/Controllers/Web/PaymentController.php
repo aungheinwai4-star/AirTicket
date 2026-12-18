@@ -50,11 +50,73 @@ class PaymentController
         ]);
     }
 
+    public function seatHoldExpired(
+        Request $request,
+        CustomerSeatSelection $customerSeatSelection,
+        Payments $payments,
+        StripeCheckout $stripeCheckout
+    ): View|RedirectResponse|JsonResponse {
+        $data = $request->validate([
+            'booking_id' => ['required', 'integer', 'min:1'],
+        ]);
+        $authenticatedUser = $request->user();
+        $user = $authenticatedUser instanceof User ? $authenticatedUser : null;
+        $bookingId = (int) $data['booking_id'];
+        $guestToken = $request->session()->get('customer_booking_token');
+        $guestToken = is_string($guestToken) ? $guestToken : null;
+
+        abort_unless(
+            $customerSeatSelection->canAccessBooking($user, $bookingId, $guestToken),
+            404
+        );
+
+        if ($user !== null) {
+            $paymentRedirect = $this->redirectToVerifiedPaymentIfPresent(
+                $request,
+                $user,
+                $bookingId,
+                $payments,
+                $stripeCheckout
+            );
+
+            if ($paymentRedirect !== null) {
+                return $request->expectsJson()
+                    ? response()->json([
+                        'status' => 'protected',
+                        'redirect' => $paymentRedirect->getTargetUrl(),
+                    ])
+                    : $paymentRedirect;
+            }
+        }
+
+        $expiration = $customerSeatSelection->expireSeatHoldsIfExpired(
+            $user,
+            $bookingId,
+            $guestToken
+        );
+
+        if ($request->expectsJson()) {
+            return response()->json($expiration);
+        }
+
+        if (
+            $request->boolean('return_to_seats')
+            || $expiration['status'] !== 'expired'
+        ) {
+            return redirect()->route('flights.seats', ['booking_id' => $bookingId]);
+        }
+
+        return view('flights.seat-hold-expired', [
+            'bookingId' => $bookingId,
+        ]);
+    }
+
     public function confirmDemoBooking(
         Request $request,
         CustomerAddOnSelection $customerAddOns,
         Payments $payments,
-        CustomerSeatSelection $customerSeatSelection
+        CustomerSeatSelection $customerSeatSelection,
+        StripeCheckout $stripeCheckout
     ): RedirectResponse
     {
         $data = $request->validate([
@@ -67,8 +129,11 @@ class PaymentController
         try {
             $customerSeatSelection->reserveSeatsForPayment($user, (int) $booking['id']);
         } catch (ValidationException $exception) {
-            return redirect()->route('flights.seats', ['booking_id' => $booking['id']])
-                ->withErrors($exception->errors());
+            return $this->seatReservationFailureRedirect(
+                $request,
+                (int) $booking['id'],
+                $exception
+            );
         }
         $payment = $payments->processTestPayment(
             (int) $booking['id'],
@@ -230,7 +295,15 @@ class PaymentController
         try {
             $customerSeatSelection->reserveSeatsForPayment($user, $bookingId);
         } catch (ValidationException $exception) {
-            return redirect()->route('flights.seats', ['booking_id' => $bookingId])
+            if (\array_key_exists('seat_hold_expired', $exception->errors())) {
+                return $this->seatReservationFailureRedirect(
+                    $request,
+                    $bookingId,
+                    $exception
+                );
+            }
+
+            return redirect()->route('payment.select', ['booking_id' => $bookingId])
                 ->withErrors($exception->errors());
         }
 
@@ -327,6 +400,14 @@ class PaymentController
                 );
                 $tickets->generateForBooking($bookingId);
             } catch (ValidationException $exception) {
+                if (\array_key_exists('seat_hold_expired', $exception->errors())) {
+                    return $this->seatReservationFailureRedirect(
+                        $request,
+                        $bookingId,
+                        $exception
+                    );
+                }
+
                 return redirect()->route('payment.select', ['booking_id' => $bookingId])
                     ->withErrors($exception->errors());
             } catch (ModelNotFoundException) {
@@ -387,6 +468,14 @@ class PaymentController
                 );
                 $tickets->generateForBooking($bookingId);
             } catch (ValidationException $exception) {
+                if (\array_key_exists('seat_hold_expired', $exception->errors())) {
+                    return $this->seatReservationFailureRedirect(
+                        $request,
+                        $bookingId,
+                        $exception
+                    );
+                }
+
                 return redirect()->route('payment.select', ['booking_id' => $bookingId])
                     ->withErrors($exception->errors());
             } catch (ModelNotFoundException) {
@@ -466,4 +555,65 @@ class PaymentController
         return view('payment.cancel');
     }
 
+    private function seatReservationFailureRedirect(
+        Request $request,
+        int $bookingId,
+        ValidationException $exception
+    ): RedirectResponse {
+        $errors = $exception->errors();
+
+        if (\array_key_exists('seat_hold_expired', $errors)) {
+            $request->session()->forget(['stripe_test_payment', 'kbz_test_payment']);
+
+            return redirect()->route('flights.seat-hold-expired', [
+                'booking_id' => $bookingId,
+                'seat_hold_expired' => 1,
+            ]);
+        }
+
+        return redirect()->route('flights.seats', ['booking_id' => $bookingId])
+            ->withErrors($errors);
+    }
+
+    private function redirectToVerifiedPaymentIfPresent(
+        Request $request,
+        User $user,
+        int $bookingId,
+        Payments $payments,
+        StripeCheckout $stripeCheckout
+    ): ?RedirectResponse {
+        if ($payments->confirmedPaymentForBooking($bookingId, (int) $user->getKey()) !== null) {
+            return redirect()->route('payment.confirmation', ['booking_id' => $bookingId]);
+        }
+
+        $testPayment = $request->session()->get('stripe_test_payment');
+        $sessionId = \is_array($testPayment) ? ($testPayment['session_id'] ?? null) : null;
+
+        if (
+            ! \is_array($testPayment)
+            || (int) ($testPayment['booking_id'] ?? 0) !== $bookingId
+            || ! \is_string($sessionId)
+            || $sessionId === ''
+        ) {
+            return null;
+        }
+
+        try {
+            $session = $stripeCheckout->retrieveSession($sessionId);
+        } catch (ApiErrorException|RuntimeException) {
+            return redirect()->route('payment.success', [
+                'gateway' => 'stripe',
+                'session_id' => $sessionId,
+            ]);
+        }
+
+        if ($session->status === 'complete' && $session->payment_status === 'paid') {
+            return redirect()->route('payment.success', [
+                'gateway' => 'stripe',
+                'session_id' => $sessionId,
+            ]);
+        }
+
+        return null;
+    }
 }

@@ -38,7 +38,7 @@ class AddOnSeeder extends Seeder
                 throw new RuntimeException("Missing add-on type '{$default['type']}'.");
             }
 
-            AddOn::query()->firstOrCreate(
+            $addOn = AddOn::withTrashed()->firstOrCreate(
                 ['code' => $default['code']],
                 [
                     'name' => $default['name'],
@@ -50,6 +50,10 @@ class AddOnSeeder extends Seeder
                     'is_active' => $default['status'] === 'active',
                 ]
             );
+
+            if ($addOn->trashed()) {
+                $addOn->restore();
+            }
         }
     }
 }

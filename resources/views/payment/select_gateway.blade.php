@@ -15,6 +15,18 @@
         </header>
 
         @if (is_array($booking))
+            <div
+                data-seat-hold-countdown
+                data-hold-expires-at="{{ $booking['seatHoldExpiresAt'] ?? '' }}"
+                data-expired-url="{{ route('flights.seat-hold-expired', $booking['bookingQuery'] + ['seat_hold_expired' => 1]) }}"
+                class="mb-6 flex justify-end"
+                hidden
+            >
+                <p data-seat-hold-message aria-live="polite" class="sr-only">Complete your booking before the countdown ends.</p>
+                <time data-seat-hold-time aria-live="off" aria-label="Seat hold time remaining" class="inline-flex min-w-[5.5rem] items-center justify-center rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 font-mono text-xl font-bold tracking-wider tabular-nums text-[#0b347b] shadow-sm">02:00</time>
+            </div>
+            <x-seat-hold-expiration-modal />
+
             <div class="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
                 <div class="space-y-4">
                     <section class="rounded border border-slate-200 bg-white p-4 shadow-sm sm:p-5" aria-labelledby="payment-method-title">

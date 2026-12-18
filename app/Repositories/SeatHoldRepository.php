@@ -20,6 +20,7 @@ class SeatHoldRepository extends BaseRepository implements SeatHoldInterface
             ->whereHas('bookingPassenger', fn ($passenger) => $passenger
                 ->where('booking_id', $bookingId))
             ->when($activeOnly, fn ($query) => $query->where('expires_at', '>', now()))
+            ->orderBy('flight_seat_id')
             ->with([
                 'bookingPassenger:id,booking_id',
                 'flightSeat:id,flight_id,aircraft_seat_id',
@@ -35,6 +36,7 @@ class SeatHoldRepository extends BaseRepository implements SeatHoldInterface
             ->whereNotNull('booking_passenger_id')
             ->whereHas('bookingPassenger', fn ($passenger) => $passenger
                 ->where('booking_id', $bookingId))
+            ->orderBy('flight_seat_id')
             ->lockForUpdate()
             ->get();
 

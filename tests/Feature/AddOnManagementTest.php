@@ -12,12 +12,47 @@ use App\Models\MasterDataItem;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use Database\Seeders\AddOnSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class AddOnManagementTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_addon_seeder_restores_soft_deleted_defaults_and_is_repeatable(): void
+    {
+        $typeKeys = ['extra-baggage', 'seat-selection', 'meal', 'travel-insurance', 'priority-boarding'];
+        $types = [];
+        foreach ($typeKeys as $key) {
+            $types[$key] = $this->masterItem('add-on-type', $key, ucfirst($key));
+        }
+        $currency = $this->masterItem('currency', 'USD', 'US Dollar');
+        $active = $this->masterItem('status', 'active', 'Active');
+        $inactive = $this->masterItem('status', 'inactive', 'Inactive');
+
+        $deletedDefault = AddOn::create([
+            'code' => 'EXTRA-BAGGAGE-23KG',
+            'name' => 'Extra Baggage (23kg)',
+            'add_on_type_id' => $types['extra-baggage']->id,
+            'currency_id' => $currency->id,
+            'status_id' => $active->id,
+            'price' => 30,
+            'description' => 'Add extra baggage for your journey.',
+            'is_active' => true,
+        ]);
+        $deletedDefault->delete();
+
+        (new AddOnSeeder())->run();
+        (new AddOnSeeder())->run();
+
+        $this->assertDatabaseHas('add_ons', [
+            'id' => $deletedDefault->id,
+            'code' => 'EXTRA-BAGGAGE-23KG',
+            'deleted_at' => null,
+        ]);
+        $this->assertSame(5, AddOn::withTrashed()->count());
+    }
 
     public function test_addon_management_shows_flat_navigation_and_all_workflow_sections(): void
     {

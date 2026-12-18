@@ -16,8 +16,10 @@ use Stripe\Checkout\Session;
 
 class Payments extends Common
 {
-    public function __construct(PaymentInterface $payments)
-    {
+    public function __construct(
+        PaymentInterface $payments,
+        private BookingSeats $bookingSeats
+    ) {
         parent::__construct($payments);
     }
 
@@ -323,6 +325,8 @@ class Payments extends Common
                     return $existing->refresh();
                 }
 
+                $this->bookingSeats->confirmSeatHoldsForPayment($booking);
+
                 $paymentMethod = MasterDataItem::query()
                     ->whereHas('category', fn (Builder $query) => $query->where('key', 'payment-method'))
                     ->where('key', 'stripe-card')
@@ -454,6 +458,8 @@ class Payments extends Common
 
                 return $existing->refresh();
             }
+
+            $this->bookingSeats->confirmSeatHoldsForPayment($booking);
 
             $paymentMethod = MasterDataItem::query()
                 ->whereHas('category', fn (Builder $query) => $query->where('key', 'payment-method'))

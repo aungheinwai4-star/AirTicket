@@ -28,6 +28,7 @@ use App\Models\State;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\BookingSeats;
+use App\Services\CustomerSeatSelection;
 use App\Services\StripeCheckout;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -440,6 +441,66 @@ class FlightSearchTest extends TestCase
             ->assertSee('Please review the passenger details before continuing to seat selection.')
             ->assertSee('EDIT')
             ->assertSee('NEXT: SEAT SELECTION');
+    }
+
+    public function test_seat_selection_back_link_restores_search_criteria_from_booking(): void
+    {
+        $departDate = now()->addDays(3)->toDateString();
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB101', $departDate);
+        $user = User::factory()->create();
+        $bookingData = $this->createCustomerBooking($flight, $user);
+        $booking = $bookingData['booking'];
+        $bookingData['passenger']->update(['passenger_type' => 'adult']);
+
+        $expectedSearch = [
+            'from' => 'RGN',
+            'to' => 'NPT',
+            'depart_date' => $departDate,
+            'trip_type' => 'one_way',
+            'adults' => 1,
+            'children' => 0,
+            'infants' => 0,
+            'cabin' => 'economy',
+        ];
+        $passengerDetailsUrl = route('flights.passenger-details', array_merge($expectedSearch, [
+            'booking_id' => $booking->getKey(),
+            'outbound_flight_id' => $flight->getKey(),
+        ]));
+
+        $this->actingAs($user)
+            ->get(route('flights.seats', ['booking_id' => $booking->getKey()]))
+            ->assertOk()
+            ->assertSee($passengerDetailsUrl);
+
+        $this->actingAs($user)
+            ->get($passengerDetailsUrl)
+            ->assertOk()
+            ->assertSee('Passenger details');
+    }
+
+    public function test_flight_selection_requires_search_criteria_when_only_a_flight_id_is_provided(): void
+    {
+        $flight = $this->createBookableFlight(
+            'RGN',
+            'NPT',
+            'UB',
+            'UB101',
+            now()->addDay()->toDateString()
+        );
+
+        $this->get(route('flights.passenger-details', [
+            'outbound_flight_id' => $flight->getKey(),
+        ]))
+            ->assertSessionHasErrors([
+                'from',
+                'to',
+                'depart_date',
+                'trip_type',
+                'adults',
+                'children',
+                'infants',
+                'cabin',
+            ]);
     }
 
     public function test_round_trip_selection_requires_departure_before_return_and_submits_both_flights(): void
@@ -976,6 +1037,199 @@ class FlightSearchTest extends TestCase
         $this->assertDatabaseCount('tickets', 0);
     }
 
+    public function test_seat_hold_expired_route_requires_booking_ownership(): void
+    {
+        $this->get(route('flights.seat-hold-expired', ['booking_id' => 1]))
+            ->assertNotFound();
+    }
+
+    public function test_guest_can_expire_a_hold_only_with_the_booking_session_token(): void
+    {
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-GUEST-EXPIRED-HOLD', now()->addDay()->toDateString());
+        $bookingData = $this->createCustomerBooking($flight, User::factory()->create());
+        $booking = $bookingData['booking'];
+        $bookingId = (int) $booking->getKey();
+        $guestToken = 'guest-expiration-access-token';
+        $booking->update([
+            'user_id' => null,
+            'guest_access_token' => hash('sha256', $guestToken),
+        ]);
+        $flightSeat = FlightSeat::query()->where('flight_id', $flight->getKey())->firstOrFail();
+        $fare = Fare::query()
+            ->where('flight_id', $flight->getKey())
+            ->where('seat_class_id', $this->economyClass->getKey())
+            ->firstOrFail();
+        $hold = SeatHold::create([
+            'flight_seat_id' => $flightSeat->getKey(),
+            'user_id' => null,
+            'booking_passenger_id' => $bookingData['passenger']->getKey(),
+            'fare_id' => $fare->getKey(),
+            'currency_id' => $fare->currency_id,
+            'base_fare' => $fare->base_fare,
+            'tax_amount' => $fare->tax_amount,
+            'service_fee' => $fare->service_fee,
+            'seat_price' => '0.00',
+            'expires_at' => now()->subMinute(),
+        ]);
+
+        $this->getJson(route('flights.seat-hold-expired', ['booking_id' => $bookingId]))
+            ->assertNotFound();
+
+        $this->withSession(['customer_booking_token' => $guestToken])
+            ->getJson(route('flights.seat-hold-expired', ['booking_id' => $bookingId]))
+            ->assertOk()
+            ->assertJson(['status' => 'expired']);
+
+        $this->assertDatabaseMissing('seat_holds', ['id' => $hold->getKey()]);
+        $this->assertSame('available', $flightSeat->fresh()->status->key);
+    }
+
+    public function test_expired_holds_do_not_supply_countdown_data_to_customer_pages(): void
+    {
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-EXPIRED-COUNTDOWN-DATA', now()->addDay()->toDateString());
+        $user = User::factory()->create();
+        $bookingData = $this->createCustomerBooking($flight, $user);
+        $bookingId = (int) $bookingData['booking']->getKey();
+        $flightSeat = FlightSeat::query()->where('flight_id', $flight->getKey())->firstOrFail();
+        $hold = SeatHold::create([
+            'flight_seat_id' => $flightSeat->getKey(),
+            'user_id' => $user->getKey(),
+            'booking_passenger_id' => $bookingData['passenger']->getKey(),
+            'expires_at' => now()->subMinute(),
+        ]);
+        $expiredTimestamp = $hold->expires_at->getTimestamp() * 1000;
+
+        $this->actingAs($user)
+            ->get(route('flights.seats', ['booking_id' => $bookingId]))
+            ->assertOk()
+            ->assertSee('data-hold-expires-at=""', false);
+
+        $this->get(route('flights.add-ons', ['booking_id' => $bookingId]))
+            ->assertOk()
+            ->assertSee('data-hold-expires-at=""', false)
+            ->assertDontSee('data-hold-expires-at="'.$expiredTimestamp.'"', false);
+    }
+
+    public function test_scheduled_cleanup_releases_only_expired_holds_and_preserves_protected_bookings(): void
+    {
+        $flight = $this->createBookableFlight(
+            'RGN',
+            'NPT',
+            'UB',
+            'UB-SCHEDULED-HOLD-CLEANUP',
+            now()->addDay()->toDateString(),
+            4
+        );
+        $user = User::factory()->create();
+        $bookingData = $this->createCustomerBooking($flight, $user);
+        $booking = $bookingData['booking'];
+        $passengerTwo = $this->addPassengerToCustomerBooking($bookingData, $flight, 2);
+        $flightSeats = FlightSeat::query()
+            ->where('flight_id', $flight->getKey())
+            ->orderBy('id')
+            ->take(4)
+            ->get();
+        $this->assertCount(4, $flightSeats);
+        $fare = Fare::query()
+            ->where('flight_id', $flight->getKey())
+            ->where('seat_class_id', $this->economyClass->getKey())
+            ->firstOrFail();
+        $heldStatus = $this->createMasterDataItem('flight-seat-status', 'held', 'Held');
+        $expiredSeat = $flightSeats[0];
+        $expiredSeat->update(['status_id' => $heldStatus->getKey()]);
+        $expiredHold = SeatHold::create([
+            'flight_seat_id' => $expiredSeat->getKey(),
+            'user_id' => $user->getKey(),
+            'booking_passenger_id' => $bookingData['passenger']->getKey(),
+            'fare_id' => $fare->getKey(),
+            'currency_id' => $fare->currency_id,
+            'base_fare' => $fare->base_fare,
+            'tax_amount' => $fare->tax_amount,
+            'service_fee' => $fare->service_fee,
+            'seat_price' => '0.00',
+            'expires_at' => now()->subMinute(),
+        ]);
+        $activeHold = SeatHold::create([
+            'flight_seat_id' => $flightSeats[1]->getKey(),
+            'user_id' => $user->getKey(),
+            'booking_passenger_id' => $passengerTwo->getKey(),
+            'fare_id' => $fare->getKey(),
+            'currency_id' => $fare->currency_id,
+            'base_fare' => $fare->base_fare,
+            'tax_amount' => $fare->tax_amount,
+            'service_fee' => $fare->service_fee,
+            'seat_price' => '0.00',
+            'expires_at' => now()->addMinute(),
+        ]);
+
+        $protectedBookingData = $this->createCustomerBooking($flight, User::factory()->create());
+        $confirmedStatus = $this->createMasterDataItem('booking-status', 'confirmed', 'Confirmed');
+        $bookedSeatStatus = $this->createMasterDataItem('flight-seat-status', 'booked', 'Booked');
+        $protectedBookingData['booking']->update(['status_id' => $confirmedStatus->getKey()]);
+        $protectedSeat = $flightSeats[2];
+        $protectedSeat->update(['status_id' => $bookedSeatStatus->getKey()]);
+        BookingSeat::create([
+            'booking_passenger_id' => $protectedBookingData['passenger']->getKey(),
+            'flight_seat_id' => $protectedSeat->getKey(),
+            'fare_id' => $fare->getKey(),
+            'currency_id' => $fare->currency_id,
+            'base_fare' => $fare->base_fare,
+            'tax_amount' => $fare->tax_amount,
+            'service_fee' => $fare->service_fee,
+            'seat_price' => $fare->total_fare,
+        ]);
+        $protectedHold = SeatHold::create([
+            'flight_seat_id' => $protectedSeat->getKey(),
+            'user_id' => $protectedBookingData['booking']->user_id,
+            'booking_passenger_id' => $protectedBookingData['passenger']->getKey(),
+            'fare_id' => $fare->getKey(),
+            'currency_id' => $fare->currency_id,
+            'base_fare' => $fare->base_fare,
+            'tax_amount' => $fare->tax_amount,
+            'service_fee' => $fare->service_fee,
+            'seat_price' => '0.00',
+            'expires_at' => now()->subMinute(),
+        ]);
+        $paymentProtectedBookingData = $this->createCustomerBooking($flight, User::factory()->create());
+        $paymentProtectedHold = SeatHold::create([
+            'flight_seat_id' => $flightSeats[3]->getKey(),
+            'user_id' => $paymentProtectedBookingData['booking']->user_id,
+            'booking_passenger_id' => $paymentProtectedBookingData['passenger']->getKey(),
+            'fare_id' => $fare->getKey(),
+            'currency_id' => $fare->currency_id,
+            'base_fare' => $fare->base_fare,
+            'tax_amount' => $fare->tax_amount,
+            'service_fee' => $fare->service_fee,
+            'seat_price' => '0.00',
+            'expires_at' => now()->subMinute(),
+        ]);
+        $pendingPaymentStatus = $this->createMasterDataItem('payment-status', 'pending', 'Pending');
+        $paymentMethod = $this->createMasterDataItem('payment-method', 'stripe-card', 'Stripe Card');
+        Payment::create([
+            'booking_id' => $paymentProtectedBookingData['booking']->getKey(),
+            'payment_method_id' => $paymentMethod->getKey(),
+            'payment_status_id' => $pendingPaymentStatus->getKey(),
+            'currency_id' => $this->usdCurrency->getKey(),
+            'transaction_reference' => 'cleanup-payment-'.uniqid(),
+            'gateway_name' => 'stripe',
+            'amount' => $paymentProtectedBookingData['booking']->total_amount,
+        ]);
+
+        $this->assertSame(1, app(CustomerSeatSelection::class)->expireExpiredSeatHolds());
+
+        $this->assertDatabaseMissing('seat_holds', ['id' => $expiredHold->getKey()]);
+        $this->assertDatabaseHas('seat_holds', ['id' => $activeHold->getKey()]);
+        $this->assertDatabaseHas('seat_holds', ['id' => $protectedHold->getKey()]);
+        $this->assertDatabaseHas('seat_holds', ['id' => $paymentProtectedHold->getKey()]);
+        $this->assertSame('available', $expiredSeat->fresh()->status->key);
+        $this->assertSame('available', $flightSeats[1]->fresh()->status->key);
+        $this->assertSame('booked', $protectedSeat->fresh()->status->key);
+        $this->assertDatabaseHas('booking_seats', [
+            'booking_passenger_id' => $protectedBookingData['passenger']->getKey(),
+            'flight_seat_id' => $protectedSeat->getKey(),
+        ]);
+    }
+
     public function test_payment_rejects_expired_seat_holds_before_charging(): void
     {
         $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-EXPIRED-HOLD', now()->addDay()->toDateString());
@@ -1006,10 +1260,25 @@ class FlightSearchTest extends TestCase
                 'terms' => '1',
                 'booking_id' => $bookingId,
             ])
-            ->assertRedirect(route('flights.seats', ['booking_id' => $bookingId]))
-            ->assertSessionHasErrors('seats');
+            ->assertRedirect(route('flights.seat-hold-expired', [
+                'booking_id' => $bookingId,
+                'seat_hold_expired' => 1,
+            ]));
+
+        $this->get(route('flights.seat-hold-expired', ['booking_id' => $bookingId]))
+            ->assertOk()
+            ->assertViewIs('flights.seat-hold-expired')
+            ->assertSee('Your Seat Hold Has Expired')
+            ->assertSee('Your selected seats are no longer reserved. Please select your seats again to continue your booking.')
+            ->assertSee(route('flights.seats', ['booking_id' => $bookingId]), false)
+            ->assertSee(route('home'), false);
 
         $this->assertDatabaseCount('payments', 0);
+        $this->assertDatabaseMissing('seat_holds', [
+            'flight_seat_id' => $flightSeat->getKey(),
+            'booking_passenger_id' => $bookingData['passenger']->getKey(),
+        ]);
+        $this->assertSame('available', $flightSeat->fresh()->status->key);
         $this->assertDatabaseHas('bookings', [
             'id' => $bookingId,
             'status_id' => MasterDataItem::query()
@@ -1020,7 +1289,198 @@ class FlightSearchTest extends TestCase
         ]);
     }
 
-    public function test_payment_extends_active_seat_holds_until_checkout_expires(): void
+    public function test_seat_hold_expires_and_is_released_at_its_two_minute_deadline(): void
+    {
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-TWO-MINUTE-HOLD', now()->addDay()->toDateString());
+        $user = User::factory()->create();
+        $bookingData = $this->createCustomerBooking($flight, $user);
+        $flightSeat = FlightSeat::query()->where('flight_id', $flight->getKey())->firstOrFail();
+        $bookingId = (int) $bookingData['booking']->getKey();
+
+        Carbon::setTestNow(now());
+        try {
+            $this->actingAs($user)
+                ->post(route('flights.seats.store'), [
+                    'booking_id' => $bookingId,
+                    'selections' => [
+                        $bookingData['leg']->getKey() => [
+                            $bookingData['passenger']->getKey() => $flightSeat->getKey(),
+                        ],
+                    ],
+                ])
+                ->assertRedirect(route('flights.add-ons', ['booking_id' => $bookingId]))
+                ->assertSessionHasNoErrors();
+
+            $hold = SeatHold::query()->where('flight_seat_id', $flightSeat->getKey())->firstOrFail();
+            $this->assertSame(
+                2 * 60,
+                $hold->expires_at->getTimestamp() - $hold->created_at->getTimestamp()
+            );
+
+            Carbon::setTestNow($hold->expires_at);
+            $this->get(route('flights.seat-hold-expired', [
+                'booking_id' => $bookingId,
+                'seat_hold_expired' => 1,
+                'return_to_seats' => 1,
+            ]))->assertRedirect(route('flights.seats', ['booking_id' => $bookingId]));
+
+            $this->assertDatabaseMissing('seat_holds', ['id' => $hold->getKey()]);
+            $this->assertSame('available', $flightSeat->fresh()->status->key);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_seat_hold_expiration_confirmation_does_not_release_an_active_hold(): void
+    {
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-ACTIVE-HOLD-GUARD', now()->addDay()->toDateString());
+        $user = User::factory()->create();
+        $bookingData = $this->createCustomerBooking($flight, $user);
+        $flightSeat = FlightSeat::query()->where('flight_id', $flight->getKey())->firstOrFail();
+        $hold = SeatHold::create([
+            'flight_seat_id' => $flightSeat->getKey(),
+            'user_id' => $user->getKey(),
+            'expires_at' => now()->addMinute(),
+        ]);
+        $bookingId = (int) $bookingData['booking']->getKey();
+
+        $this->actingAs($user)
+            ->get(route('flights.seat-hold-expired', [
+                'booking_id' => $bookingId,
+                'seat_hold_expired' => 1,
+                'return_to_seats' => 1,
+            ]))
+            ->assertRedirect(route('flights.seats', ['booking_id' => $bookingId]));
+
+        $this->assertDatabaseHas('seat_holds', ['id' => $hold->getKey()]);
+    }
+
+    public function test_an_active_seat_hold_prevents_another_customer_from_reserving_the_same_seat(): void
+    {
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-CONCURRENT-HOLD', now()->addDay()->toDateString());
+        $firstUser = User::factory()->create();
+        $firstBooking = $this->createCustomerBooking($flight, $firstUser);
+        $flightSeat = FlightSeat::query()->where('flight_id', $flight->getKey())->firstOrFail();
+        $secondUser = User::factory()->create();
+        $secondBooking = $this->createCustomerBooking($flight, $secondUser);
+
+        $this->actingAs($firstUser)
+            ->post(route('flights.seats.store'), [
+                'booking_id' => $firstBooking['booking']->getKey(),
+                'selections' => [
+                    $firstBooking['leg']->getKey() => [
+                        $firstBooking['passenger']->getKey() => $flightSeat->getKey(),
+                    ],
+                ],
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->actingAs($secondUser)
+            ->from(route('flights.seats', ['booking_id' => $secondBooking['booking']->getKey()]))
+            ->post(route('flights.seats.store'), [
+                'booking_id' => $secondBooking['booking']->getKey(),
+                'selections' => [
+                    $secondBooking['leg']->getKey() => [
+                        $secondBooking['passenger']->getKey() => $flightSeat->getKey(),
+                    ],
+                ],
+            ])
+            ->assertRedirect(route('flights.seats', ['booking_id' => $secondBooking['booking']->getKey()]))
+            ->assertSessionHasErrors('selections');
+
+        $this->assertDatabaseCount('seat_holds', 1);
+        $this->assertDatabaseHas('seat_holds', [
+            'flight_seat_id' => $flightSeat->getKey(),
+            'booking_passenger_id' => $firstBooking['passenger']->getKey(),
+        ]);
+    }
+
+    public function test_unavailable_seat_keeps_existing_payment_error_flow_even_if_its_hold_expired(): void
+    {
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-EXPIRED-UNAVAILABLE', now()->addDay()->toDateString());
+        $user = User::factory()->create();
+        $bookingData = $this->createCustomerBooking($flight, $user);
+        $bookingId = (int) $bookingData['booking']->getKey();
+        $flightSeat = FlightSeat::query()->where('flight_id', $flight->getKey())->firstOrFail();
+        $fare = Fare::query()
+            ->where('flight_id', $flight->getKey())
+            ->where('seat_class_id', $this->economyClass->getKey())
+            ->firstOrFail();
+        $bookedStatus = $this->createMasterDataItem('flight-seat-status', 'booked', 'Booked');
+        $flightSeat->update(['status_id' => $bookedStatus->getKey()]);
+        SeatHold::create([
+            'flight_seat_id' => $flightSeat->getKey(),
+            'user_id' => $user->getKey(),
+            'booking_passenger_id' => $bookingData['passenger']->getKey(),
+            'fare_id' => $fare->getKey(),
+            'currency_id' => $fare->currency_id,
+            'base_fare' => $fare->base_fare,
+            'tax_amount' => $fare->tax_amount,
+            'service_fee' => $fare->service_fee,
+            'seat_price' => '0.00',
+            'expires_at' => now()->subMinute(),
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('payment.process'), [
+                'gateway' => 'kbz',
+                'terms' => '1',
+                'booking_id' => $bookingId,
+            ])
+            ->assertRedirect(route('flights.seats', ['booking_id' => $bookingId]))
+            ->assertSessionHasErrors('seats')
+            ->assertSessionMissing('seat_hold_expired');
+
+        $this->assertDatabaseCount('payments', 0);
+    }
+
+    public function test_expired_seat_hold_can_be_selected_by_another_booking(): void
+    {
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-REUSE-EXPIRED-HOLD', now()->addDay()->toDateString());
+        $firstUser = User::factory()->create();
+        $firstBooking = $this->createCustomerBooking($flight, $firstUser);
+        $flightSeat = FlightSeat::query()->where('flight_id', $flight->getKey())->firstOrFail();
+        $fare = Fare::query()
+            ->where('flight_id', $flight->getKey())
+            ->where('seat_class_id', $this->economyClass->getKey())
+            ->firstOrFail();
+        SeatHold::create([
+            'flight_seat_id' => $flightSeat->getKey(),
+            'user_id' => $firstUser->getKey(),
+            'booking_passenger_id' => $firstBooking['passenger']->getKey(),
+            'fare_id' => $fare->getKey(),
+            'currency_id' => $fare->currency_id,
+            'base_fare' => $fare->base_fare,
+            'tax_amount' => $fare->tax_amount,
+            'service_fee' => $fare->service_fee,
+            'seat_price' => '0.00',
+            'expires_at' => now()->subMinute(),
+        ]);
+        $secondUser = User::factory()->create();
+        $secondBooking = $this->createCustomerBooking($flight, $secondUser);
+
+        $this->actingAs($secondUser)
+            ->post(route('flights.seats.store'), [
+                'booking_id' => $secondBooking['booking']->getKey(),
+                'selections' => [
+                    $secondBooking['leg']->getKey() => [
+                        $secondBooking['passenger']->getKey() => $flightSeat->getKey(),
+                    ],
+                ],
+            ])
+            ->assertRedirect(route('flights.add-ons', ['booking_id' => $secondBooking['booking']->getKey()]))
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseMissing('seat_holds', [
+            'booking_passenger_id' => $firstBooking['passenger']->getKey(),
+        ]);
+        $this->assertDatabaseHas('seat_holds', [
+            'flight_seat_id' => $flightSeat->getKey(),
+            'booking_passenger_id' => $secondBooking['passenger']->getKey(),
+        ]);
+    }
+
+    public function test_payment_confirmation_keeps_the_two_minute_expiry_and_confirms_the_seat(): void
     {
         $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-ACTIVE-HOLD', now()->addDay()->toDateString());
         $user = User::factory()->create();
@@ -1041,8 +1501,13 @@ class FlightSearchTest extends TestCase
             'tax_amount' => $fare->tax_amount,
             'service_fee' => $fare->service_fee,
             'seat_price' => '0.00',
-            'expires_at' => now()->addMinutes(15),
+            'expires_at' => now()->addMinutes(2),
         ]);
+        $expiresAt = $hold->expires_at->toDateTimeString();
+
+        $this->actingAs($user)
+            ->get(route('flights.seat-hold-expired', ['booking_id' => $bookingId]))
+            ->assertRedirect(route('flights.seats', ['booking_id' => $bookingId]));
 
         $this->actingAs($user)
             ->post(route('payment.process'), [
@@ -1052,10 +1517,112 @@ class FlightSearchTest extends TestCase
             ])
             ->assertRedirect(route('payment.success', ['gateway' => 'kbz']));
 
-        $this->assertTrue($hold->fresh()->expires_at->between(
-            now()->addHours(23)->addMinutes(59),
-            now()->addHours(24)
-        ));
+        $this->assertSame($expiresAt, $hold->fresh()->expires_at->toDateTimeString());
+
+        $this->createMasterDataItem('payment-status', 'paid', 'Paid');
+        $this->createMasterDataItem('payment-method', 'mobile-wallet', 'Mobile Wallet');
+        $this->createMasterDataItem('booking-status', 'confirmed', 'Confirmed');
+        $this->createMasterDataItem('ticket-status', 'issued', 'Issued');
+        $this->createMasterDataItem('flight-seat-status', 'booked', 'Booked');
+        $this->get(route('payment.success', ['gateway' => 'kbz']))
+            ->assertRedirect(route('payment.confirmation', ['booking_id' => $bookingId]));
+
+        $this->assertDatabaseMissing('seat_holds', ['id' => $hold->getKey()]);
+        $this->assertDatabaseHas('booking_seats', [
+            'booking_passenger_id' => $bookingData['passenger']->getKey(),
+            'flight_seat_id' => $flightSeat->getKey(),
+            'released_at' => null,
+        ]);
+        $this->assertSame('booked', $flightSeat->fresh()->status->key);
+        $this->assertSame('confirmed', $bookingData['booking']->fresh()->status->key);
+        $this->get(route('flights.seat-hold-expired', ['booking_id' => $bookingId]))
+            ->assertRedirect(route('payment.confirmation', ['booking_id' => $bookingId]));
+    }
+
+    public function test_stripe_payment_after_hold_expiration_is_not_marked_paid(): void
+    {
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-PAID-EXPIRED-HOLD', now()->addDay()->toDateString());
+        $user = User::factory()->create();
+        $bookingData = $this->createCustomerBooking($flight, $user);
+        $bookingId = (int) $bookingData['booking']->getKey();
+        $flightSeat = FlightSeat::query()->where('flight_id', $flight->getKey())->firstOrFail();
+        $fare = Fare::query()
+            ->where('flight_id', $flight->getKey())
+            ->where('seat_class_id', $this->economyClass->getKey())
+            ->firstOrFail();
+        SeatHold::create([
+            'flight_seat_id' => $flightSeat->getKey(),
+            'user_id' => $user->getKey(),
+            'booking_passenger_id' => $bookingData['passenger']->getKey(),
+            'fare_id' => $fare->getKey(),
+            'currency_id' => $fare->currency_id,
+            'base_fare' => $fare->base_fare,
+            'tax_amount' => $fare->tax_amount,
+            'service_fee' => $fare->service_fee,
+            'seat_price' => '0.00',
+            'expires_at' => now()->subMinute(),
+        ]);
+        $this->createStripePaymentMasterData();
+        $this->createMasterDataItem('flight-seat-status', 'booked', 'Booked');
+
+        $stripeSession = $this->createStripeSession(
+            $bookingId,
+            $user,
+            (int) round((float) $bookingData['booking']->total_amount * 100),
+            'usd'
+        );
+        $stripeCheckout = \Mockery::mock(StripeCheckout::class);
+        $stripeCheckout->shouldReceive('retrieveSession')
+            ->twice()
+            ->with('cs_test_123')
+            ->andReturn($stripeSession);
+        $this->app->instance(StripeCheckout::class, $stripeCheckout);
+
+        $this->actingAs($user)
+            ->withSession([
+                'stripe_test_payment' => [
+                    'booking_id' => $bookingId,
+                    'session_id' => 'cs_test_123',
+                ],
+            ])
+            ->get(route('flights.seat-hold-expired', ['booking_id' => $bookingId]))
+            ->assertRedirect(route('payment.success', [
+                'gateway' => 'stripe',
+                'session_id' => 'cs_test_123',
+            ]));
+
+        $this->withSession([
+            'stripe_test_payment' => [
+                'booking_id' => $bookingId,
+                'session_id' => 'cs_test_123',
+            ],
+        ])
+            ->get(route('payment.success', [
+                'gateway' => 'stripe',
+                'session_id' => 'cs_test_123',
+            ]))
+            ->assertRedirect(route('flights.seat-hold-expired', [
+                'booking_id' => $bookingId,
+                'seat_hold_expired' => 1,
+            ]));
+
+        $this->get(route('flights.seat-hold-expired', [
+            'booking_id' => $bookingId,
+            'seat_hold_expired' => 1,
+        ]))
+            ->assertOk()
+            ->assertViewIs('flights.seat-hold-expired');
+
+        $this->assertDatabaseMissing('seat_holds', [
+            'booking_passenger_id' => $bookingData['passenger']->getKey(),
+        ]);
+        $this->assertDatabaseMissing('payments', ['booking_id' => $bookingId]);
+        $this->assertDatabaseMissing('booking_seats', [
+            'booking_passenger_id' => $bookingData['passenger']->getKey(),
+            'flight_seat_id' => $flightSeat->getKey(),
+            'released_at' => null,
+        ]);
+        $this->assertSame('pending', $bookingData['booking']->fresh()->status->key);
     }
 
     public function test_kbz_test_payment_persists_and_generates_one_ticket_on_repeated_success(): void
@@ -1422,6 +1989,7 @@ class FlightSearchTest extends TestCase
         $this->assertDatabaseHas('bookings', [
             'id' => $bookingId,
             'status_id' => MasterDataItem::query()
+                ->whereHas('category', fn ($query) => $query->where('key', 'booking-status'))
                 ->where('key', 'pending')
                 ->firstOrFail()
                 ->getKey(),
@@ -1529,7 +2097,8 @@ class FlightSearchTest extends TestCase
         ]);
 
         $response->assertRedirect(route('flights.add-ons', ['booking_id' => $bookingId]))
-            ->assertSessionHasNoErrors();
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('status', 'Your seat selections have been saved for 2 minutes.');
         $this->assertDatabaseHas('seat_holds', [
             'flight_seat_id' => $businessFlightSeat->getKey(),
             'user_id' => $user->getKey(),
@@ -1542,7 +2111,46 @@ class FlightSearchTest extends TestCase
         $hold = SeatHold::query()
             ->where('flight_seat_id', $businessFlightSeat->getKey())
             ->firstOrFail();
-        $this->assertTrue($hold->expires_at->between(now()->addMinutes(14), now()->addMinutes(15)));
+        $this->assertTrue($hold->expires_at->between(now()->addMinute(), now()->addMinutes(2)));
+        $countdownAttribute = 'data-hold-expires-at="'.($hold->expires_at->getTimestamp() * 1000).'"';
+
+        $this->get(route('flights.add-ons', ['booking_id' => $bookingId]))
+            ->assertOk()
+            ->assertSee('data-seat-hold-countdown', false)
+            ->assertSee($countdownAttribute, false)
+            ->assertSee('02:00')
+            ->assertSee('data-seat-hold-expired-modal', false)
+            ->assertSee('Your 2-minute seat reservation has expired. Your selected seat is now available for other customers.')
+            ->assertSee('OK – Back to Seat Selection');
+        $this->get(route('flights.add-ons', ['booking_id' => $bookingId]))
+            ->assertOk()
+            ->assertSee($countdownAttribute, false)
+            ->assertSee('data-seat-hold-expired-modal', false);
+        $this->get(route('flights.booking-review', ['booking_id' => $bookingId]))
+            ->assertOk()
+            ->assertSee('data-seat-hold-countdown', false)
+            ->assertSee($countdownAttribute, false)
+            ->assertSee('02:00')
+            ->assertSee('data-seat-hold-expired-modal', false);
+        $this->get(route('payment.select', ['booking_id' => $bookingId]))
+            ->assertOk()
+            ->assertSee('data-seat-hold-countdown', false)
+            ->assertSee($countdownAttribute, false)
+            ->assertSee('data-expired-url=', false)
+            ->assertSee('data-seat-hold-expired-modal', false);
+        $this->get(route('flights.seats', ['booking_id' => $bookingId]))
+            ->assertOk()
+            ->assertSee('data-seat-hold-countdown', false)
+            ->assertSee($countdownAttribute, false)
+            ->assertSee('data-seat-hold-expired-modal', false);
+        $this->get(route('flights.seats', [
+            'booking_id' => $bookingId,
+            'seat_hold_expired' => '1',
+        ]))
+            ->assertOk()
+            ->assertSee('role="alert"', false)
+            ->assertSee('Seat Hold Expired')
+            ->assertSee('If your original seat is still available, you can choose it again.');
 
         $this->post(route('flights.seats.store'), [
             'booking_id' => $bookingId,

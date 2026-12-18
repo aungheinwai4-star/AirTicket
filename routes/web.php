@@ -52,6 +52,8 @@ Route::post('/flights/seats', [SeatSelectionController::class, 'saveSeats'])->na
 Route::get('/flights/add-ons', AddOnsController::class)->name('flights.add-ons');
 Route::post('/flights/add-ons', [AddOnsController::class, 'saveSelection'])->name('flights.add-ons.store');
 Route::get('/flights/booking-review', BookingReviewController::class)->name('flights.booking-review');
+Route::get('/flights/seat-hold-expired', [PaymentController::class, 'seatHoldExpired'])
+    ->name('flights.seat-hold-expired');
 
 Route::get('/dashboard', DashboardController::class)
     ->middleware(['auth', 'verified', 'can:access-admin-dashboard'])

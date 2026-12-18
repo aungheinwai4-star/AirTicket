@@ -8,6 +8,7 @@ use App\Models\BookingAddOn;
 use App\Models\BookingLeg;
 use App\Models\BookingPassenger;
 use App\Models\MasterDataItem;
+use App\Models\SeatHold;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -186,6 +187,12 @@ class CustomerAddOnSelection
             'legs.flight.arrivalAirport.address', 'passengers.bookingLegFares.fare.seatClass',
             'passengers.bookingAddOns.addOn', 'passengers.bookingAddOns.currency',
         ]);
+        $seatHold = SeatHold::query()
+            ->whereHas('bookingPassenger', fn ($query) => $query
+                ->where('booking_id', $booking->getKey()))
+            ->where('expires_at', '>', now())
+            ->orderBy('expires_at')
+            ->first(['expires_at']);
         $legs = $booking->legs;
         $outbound = $legs->firstWhere('direction', 'outbound') ?? $legs->first();
         $flight = $outbound->flight;
@@ -256,6 +263,9 @@ class CustomerAddOnSelection
             ],
             'itinerary' => $itinerary,
             'airportLabels' => [$from => $fromName, $to => $toName],
+            'seatHoldExpiresAt' => $seatHold?->expires_at
+                ? $seatHold->expires_at->getTimestamp() * 1000
+                : null,
             'passengers' => $passengers, 'passengerSummary' => $booking->passengers->count().' '.\Illuminate\Support\Str::plural('Passenger', $booking->passengers->count()),
             'baseFare' => $baseFare, 'addOnTotal' => $addOnTotal, 'seatTotal' => $seatTotal,
             'total' => $total,

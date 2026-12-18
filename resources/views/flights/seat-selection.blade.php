@@ -81,6 +81,17 @@
         }
     }"
 >
+    <div
+        data-seat-hold-countdown
+        data-hold-expires-at="{{ $seatHoldExpiresAt ?? '' }}"
+        data-expired-url="{{ route('flights.seat-hold-expired', ['booking_id' => $booking->getKey(), 'seat_hold_expired' => 1]) }}"
+        class="mx-auto mt-5 flex max-w-[1440px] justify-end sm:mx-6 lg:mx-8"
+        hidden
+    >
+        <p data-seat-hold-message aria-live="polite" class="sr-only">Complete your booking before the countdown ends.</p>
+        <time data-seat-hold-time aria-live="off" aria-label="Seat hold time remaining" class="inline-flex min-w-[5.5rem] items-center justify-center rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 font-mono text-xl font-bold tracking-wider tabular-nums text-[#0b347b] shadow-sm">02:00</time>
+    </div>
+    <x-seat-hold-expiration-modal />
     @csrf
     <input type="hidden" name="booking_id" value="{{ $booking->getKey() }}">
     <template x-for="(passengerSelections, legId) in selectedSeats" :key="legId">
@@ -94,11 +105,18 @@
     </template>
 
     <section class="bg-white">
-        <div class="flex flex-wrap items-center justify-between gap-3 bg-[#0b347b] px-5 py-3.5 text-xs font-semibold text-white sm:px-8 lg:px-16">
-            <p>Booking {{ $booking->booking_reference }} <span class="px-1">•</span> {{ $passengers->count() }} {{ \Illuminate\Support\Str::plural('passenger', $passengers->count()) }}</p>
-            <p>{{ $booking->currency->value }} <span class="px-1">•</span> Total fare {{ number_format((float) $booking->total_amount, 2) }}</p>
-        </div>
         <div class="px-5 py-5 sm:px-8 lg:px-16">
+            @if (request()->boolean('seat_hold_expired'))
+                <div role="alert" class="mb-4 flex gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-4 text-amber-900 shadow-sm">
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+                        <x-icon name="clock-3" class="h-5 w-5" />
+                    </span>
+                    <div>
+                        <p class="font-bold">Seat Hold Expired</p>
+                        <p class="mt-1 text-sm leading-5">Your previous seat is no longer reserved. Please select an available seat again. If your original seat is still available, you can choose it again.</p>
+                    </div>
+                </div>
+            @endif
             @if (session('status'))
                 <p role="status" class="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{{ session('status') }}</p>
             @endif
@@ -108,15 +126,6 @@
                 </div>
             @endif
 
-            @php
-                $passengerDetailsParams = request()->except('flight');
-                $outboundLeg = $legs->firstWhere('direction', 'outbound') ?? $legs->first();
-                $returnLeg = $legs->firstWhere('direction', 'return');
-                $passengerDetailsParams['outbound_flight_id'] = $outboundLeg->flight_id;
-                if ($returnLeg) {
-                    $passengerDetailsParams['return_flight_id'] = $returnLeg->flight_id;
-                }
-            @endphp
             <a
                 href="{{ route('flights.passenger-details', $passengerDetailsParams) }}"
                 class="mb-4 inline-flex items-center gap-2 text-sm font-bold text-[#1265d8] hover:underline"
@@ -127,7 +136,7 @@
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 class="text-2xl font-extrabold text-[#0b315f] sm:text-3xl">Select your seats</h1>
-                    <p class="mt-1 text-xs text-slate-500">Select exactly {{ $passengers->count() }} seats for each itinerary leg. Selected seats are held for 15 minutes.</p>
+                    <p class="mt-1 text-xs text-slate-500">Select exactly {{ $passengers->count() }} seats for each itinerary leg. Selected seats are held for 2 minutes.</p>
                 </div>
             </div>
         </div>

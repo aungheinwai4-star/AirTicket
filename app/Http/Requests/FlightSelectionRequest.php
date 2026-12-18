@@ -4,6 +4,11 @@ namespace App\Http\Requests;
 
 class FlightSelectionRequest extends FlightSearchRequest
 {
+    public function hasSearch(): bool
+    {
+        return true;
+    }
+
     public function rules(): array
     {
         return array_merge(parent::rules(), [

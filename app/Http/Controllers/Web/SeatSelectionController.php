@@ -37,6 +37,6 @@ class SeatSelectionController extends Controller
 
         return redirect()->route('flights.add-ons', [
             'booking_id' => $booking->getKey(),
-        ])->with('status', 'Your seat selections have been saved for 15 minutes.');
+        ])->with('status', 'Your seat selections have been saved for 2 minutes.');
     }
 }
