@@ -27,6 +27,14 @@
     hasSelected(passengerId) {
         return Object.values(this.selected[passengerId] || {}).some(Boolean);
     },
+    scrollBaggage(direction, event) {
+        const track = event.currentTarget.parentElement.querySelector('[data-baggage-track]');
+        const card = track?.firstElementChild;
+        if (!track || !card) return;
+
+        const gap = parseFloat(getComputedStyle(track).columnGap) || 0;
+        track.scrollBy({ left: direction * (card.getBoundingClientRect().width + gap), behavior: 'smooth' });
+    },
     chooseMeal(passengerId, addonId) {
         const passengerSelections = this.selected[passengerId] || {};
         (this.mealAddonIds[passengerId] || []).forEach(id => delete passengerSelections[id]);
@@ -92,8 +100,6 @@
                                     })
                                     ->values();
                                 $otherAddons = $passengerAddons->reject(fn ($addon) => \Illuminate\Support\Str::contains(\Illuminate\Support\Str::slug($addon['type']), 'baggage') || \Illuminate\Support\Str::contains(\Illuminate\Support\Str::slug($addon['type']), 'meal'))->values();
-                                $baggageImage = $baggageAddons->pluck('image')->first(fn ($image) => ! empty($image));
-                                $mealImage = $mealAddons->pluck('image')->first(fn ($image) => ! empty($image));
                             @endphp
                             <section class="mb-4 rounded-[22px] border border-blue-100 bg-white p-4 shadow-[0_5px_16px_rgba(27,72,125,0.08)] sm:p-5" aria-labelledby="passenger-addons-{{ $passenger['id'] }}">
                                 <header class="mb-4 flex items-center gap-3 border-b border-blue-100 pb-3">
@@ -111,36 +117,49 @@
                                             <section class="min-w-0">
                                                 <div class="mb-3 flex items-center gap-3">
                                                     <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600">
-                                                        @if (! empty($baggageImage))
-                                                            <img src="{{ $baggageImage }}" alt="" class="h-7 w-7 object-contain">
-                                                        @else
-                                                            <svg class="h-7 w-7" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="11" y="12" width="26" height="31" rx="5"/><path d="M18 12V8a6 6 0 0 1 12 0v4M17 20v16M31 20v16M11 35h26"/></svg>
-                                                        @endif
+                                                        <svg class="h-7 w-7" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="11" y="12" width="26" height="31" rx="5"/><path d="M18 12V8a6 6 0 0 1 12 0v4M17 20v16M31 20v16M11 35h26"/></svg>
                                                     </span>
                                                     <div class="min-w-0">
                                                         <h3 class="text-base font-extrabold text-[#0b2470]">Extra Baggage</h3>
                                                         <p class="text-xs text-slate-600">{{ $baggageAddons->first()['description'] ?: 'Add more luggage for your trip.' }}</p>
                                                     </div>
                                                 </div>
-                                                <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                                                    @foreach ($baggageAddons as $addon)
-                                                        <label class="relative min-w-0 cursor-pointer">
-                                                            <input type="checkbox" name="selections[{{ $passenger['id'] }}][{{ $addon['id'] }}]" value="1" x-model="selected['{{ $passenger['id'] }}'][{{ $addon['id'] }}]" aria-label="Select {{ $addon['name'] }} for passenger {{ $passenger['number'] }}" class="peer sr-only">
-                                                            <span :class="selected['{{ $passenger['id'] }}'][{{ $addon['id'] }}] ? 'border-blue-500 bg-blue-50 shadow-sm' : 'border-blue-100 bg-white hover:border-blue-300'" class="relative flex min-h-[116px] flex-col items-center justify-center rounded-xl border p-2 text-center transition peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500">
-                                                                <span :class="selected['{{ $passenger['id'] }}'][{{ $addon['id'] }}] ? 'bg-blue-600 text-white' : 'bg-blue-100 text-blue-300'" class="absolute right-2 top-2 flex h-4 w-4 items-center justify-center rounded-full">
-                                                                    <svg x-show="selected['{{ $passenger['id'] }}'][{{ $addon['id'] }}]" class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
-                                                                    <span x-show="!selected['{{ $passenger['id'] }}'][{{ $addon['id'] }}]" class="text-[10px] leading-none" aria-hidden="true">+</span>
+                                                <div class="relative">
+                                                    <button
+                                                        type="button"
+                                                        @click="scrollBaggage(-1, $event)"
+                                                        aria-label="View previous baggage options"
+                                                        class="absolute left-0 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white text-blue-700 shadow-md ring-1 ring-blue-100 transition hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                                                    >
+                                                        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        @click="scrollBaggage(1, $event)"
+                                                        aria-label="View more baggage options"
+                                                        class="absolute right-0 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white text-blue-700 shadow-md ring-1 ring-blue-100 transition hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                                                    >
+                                                        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                                                    </button>
+                                                    <div data-baggage-track class="grid grid-flow-col auto-cols-[85%] gap-3 overflow-hidden px-10 scroll-smooth sm:auto-cols-[calc((100%_-_1rem)/2)] lg:auto-cols-[calc((100%_-_1rem)/2)]">
+                                                        @foreach ($baggageAddons as $addon)
+                                                            <label class="relative min-w-0 cursor-pointer">
+                                                                <input type="checkbox" name="selections[{{ $passenger['id'] }}][{{ $addon['id'] }}]" value="1" x-model="selected['{{ $passenger['id'] }}'][{{ $addon['id'] }}]" aria-label="Select {{ $addon['name'] }} for passenger {{ $passenger['number'] }}" class="peer sr-only">
+                                                                <span :class="selected['{{ $passenger['id'] }}'][{{ $addon['id'] }}] ? 'border-blue-500 bg-blue-50 shadow-sm' : 'border-blue-100 bg-white hover:border-blue-300'" class="relative flex min-h-[116px] flex-col items-center justify-center rounded-xl border p-2 text-center transition peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500">
+                                                                    <span x-show="selected['{{ $passenger['id'] }}'][{{ $addon['id'] }}]" class="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-blue-600 text-white shadow-md">
+                                                                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
+                                                                    </span>
+                                                                    @if (! empty($addon['image']))
+                                                                        <img src="{{ $addon['image'] }}" alt="" class="mb-1 h-12 w-12 object-contain">
+                                                                    @else
+                                                                        <svg class="mb-1 h-11 w-11 text-blue-600" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="14" y="13" width="20" height="30" rx="4"/><path d="M19 13V9a5 5 0 0 1 10 0v4M18 21v14M30 21v14"/></svg>
+                                                                    @endif
+                                                                    <span class="text-xs font-extrabold text-[#0b2470] sm:text-sm">{{ $addon['name'] }}</span>
+                                                                    <span class="mt-0.5 text-[11px] font-bold text-[#0b2470]">{{ $addon['currency'] }} {{ number_format($addon['price'], $addon['price'] == floor($addon['price']) ? 0 : 2) }}</span>
                                                                 </span>
-                                                                @if (! empty($addon['image']))
-                                                                    <img src="{{ $addon['image'] }}" alt="" class="mb-1 h-12 w-12 object-contain">
-                                                                @else
-                                                                    <svg class="mb-1 h-11 w-11 text-blue-600" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="14" y="13" width="20" height="30" rx="4"/><path d="M19 13V9a5 5 0 0 1 10 0v4M18 21v14M30 21v14"/></svg>
-                                                                @endif
-                                                                <span class="text-xs font-extrabold text-[#0b2470] sm:text-sm">{{ $addon['name'] }}</span>
-                                                                <span class="mt-0.5 text-[11px] font-bold text-[#0b2470]">{{ $addon['currency'] }} {{ number_format($addon['price'], $addon['price'] == floor($addon['price']) ? 0 : 2) }}</span>
-                                                            </span>
-                                                        </label>
-                                                    @endforeach
+                                                            </label>
+                                                        @endforeach
+                                                    </div>
                                                 </div>
                                             </section>
                                         @endif
@@ -149,31 +168,26 @@
                                             <section class="min-w-0 border-blue-100 xl:border-l xl:pl-5">
                                                 <div class="mb-3 flex items-center gap-3">
                                                     <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600">
-                                                        @if (! empty($mealImage))
-                                                            <img src="{{ $mealImage }}" alt="" class="h-7 w-7 object-contain">
-                                                        @else
-                                                            <svg class="h-7 w-7" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="24" cy="24" r="15"/><path d="M9 24h30M24 9c5 5 7 10 7 15s-2 10-7 15c-5-5-7-10-7-15s2-10 7-15ZM5 8v12M2 14h6M43 8v12M40 14h6"/></svg>
-                                                        @endif
+                                                        <svg class="h-7 w-7" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 8v13M9 8v8c0 3 2 5 5 5M19 8v8c0 3-2 5-5 5M14 21v19M34 8v32M34 8c-6 5-7 12-7 18h7"/></svg>
                                                     </span>
                                                     <div>
                                                         <h3 class="text-base font-extrabold text-[#0b2470]">Special Meal</h3>
                                                         <p class="text-xs text-slate-600">Choose your meal preference</p>
                                                     </div>
                                                 </div>
-                                                <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                                                <div class="grid grid-cols-2 gap-2">
                                                     @foreach ($mealAddons as $addon)
                                                         <label class="relative min-w-0 cursor-pointer">
                                                             <input type="checkbox" name="selections[{{ $passenger['id'] }}][{{ $addon['id'] }}]" value="1" x-model="selected['{{ $passenger['id'] }}'][{{ $addon['id'] }}]" @change="chooseMeal('{{ $passenger['id'] }}', $event.target.checked ? '{{ $addon['id'] }}' : '')" aria-label="Select {{ $addon['name'] }} for passenger {{ $passenger['number'] }}" class="peer sr-only">
                                                             <span :class="selected['{{ $passenger['id'] }}'][{{ $addon['id'] }}] ? 'border-blue-500 bg-blue-50 shadow-sm' : 'border-blue-100 bg-white hover:border-blue-300'" class="relative flex min-h-[116px] flex-col items-center justify-center rounded-xl border p-2 text-center transition peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500">
-                                                                <span :class="selected['{{ $passenger['id'] }}'][{{ $addon['id'] }}] ? 'bg-blue-600 text-white' : 'bg-blue-100 text-blue-300'" class="absolute right-2 top-2 flex h-4 w-4 items-center justify-center rounded-full">
-                                                                    <svg x-show="selected['{{ $passenger['id'] }}'][{{ $addon['id'] }}]" class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
-                                                                    <span x-show="!selected['{{ $passenger['id'] }}'][{{ $addon['id'] }}]" class="text-[10px] leading-none" aria-hidden="true">+</span>
+                                                                <span x-show="selected['{{ $passenger['id'] }}'][{{ $addon['id'] }}]" class="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-blue-600 text-white shadow-md">
+                                                                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
                                                                 </span>
                                                                 @if (! empty($addon['image']))
                                                                     <img src="{{ $addon['image'] }}" alt="" class="mb-1 h-12 w-12 rounded-full object-contain">
                                                                 @else
                                                                     <span class="mb-1 flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-blue-600">
-                                                                        <svg class="h-8 w-8" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="24" cy="24" r="15"/><path d="M9 24h30M24 9c5 5 7 10 7 15s-2 10-7 15c-5-5-7-10-7-15s2-10 7-15ZM5 8v12M2 14h6M43 8v12M40 14h6"/></svg>
+                                                                        <svg class="h-8 w-8" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 8v13M9 8v8c0 3 2 5 5 5M19 8v8c0 3-2 5-5 5M14 21v19M34 8v32M34 8c-6 5-7 12-7 18h7"/></svg>
                                                                     </span>
                                                                 @endif
                                                                 <span class="text-xs font-extrabold text-[#0b2470] sm:text-sm">{{ $addon['name'] }}</span>

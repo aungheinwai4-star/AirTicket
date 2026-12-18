@@ -69,8 +69,30 @@
                 detailRequestId: 0,
                 closeTimer: null,
                 popoverStyle: {},
+                resetDialogOpen: false,
+                openResetDialog() {
+                    if (!this.selectedFlightId) return;
+                    this.resetDialogOpen = true;
+                },
+                confirmReset() {
+                    const form = this.$el.closest('form');
+                    form.elements.reset_unavailable.value = '1';
+                    form.requestSubmit();
+                },
                 seatCount(type) { return Object.values(this.seatMap).filter(value => value === type).length; },
-                seatState(seat) { if (this.seatMap[seat] === 'Unavailable') return 'blocked'; return this.hasSelectedFlight ? (this.seatStates[seat] || 'blocked') : 'available'; },
+                seatState(seat) {
+                    if (this.seatMap[seat] === 'Unavailable') return 'blocked';
+                    if (this.hasSelectedFlight) return this.seatStates[seat] || 'blocked';
+                    return this.seatMap[seat] === 'Unavailable' ? 'blocked' : 'available';
+                },
+                setSeatType(seat) {
+                    this.seatMap[seat] = this.currentSeatType;
+                    if (this.hasSelectedFlight) {
+                        this.seatStates[seat] = this.currentSeatType === 'Unavailable'
+                            ? 'blocked'
+                            : 'available';
+                    }
+                },
                 cancelClose() { clearTimeout(this.closeTimer); this.closeTimer = null; },
                 scheduleClose() { this.cancelClose(); this.closeTimer = setTimeout(() => this.closeSeatDetails(), 150); },
                 closeSeatDetails() {
@@ -120,6 +142,10 @@
         >
             @csrf
             @method('PUT')
+            @if ($selectedFlightId !== null)
+                <input type="hidden" name="flight_id" value="{{ $selectedFlightId }}">
+            @endif
+            <input type="hidden" name="reset_unavailable" value="0">
             <div class="seat-map-summary-grid grid gap-2">
                 <div class="seat-map-stat-card flex min-h-12 min-w-0 items-center gap-2 rounded-xl border px-3">
                     <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-700">
@@ -180,7 +206,7 @@
                                                 <div class="relative">
                                                     <button
                                                         type="button"
-                                                        @click="seatMap['{{ $seat }}'] = currentSeatType"
+                                                        @click="setSeatType('{{ $seat }}')"
                                                         @mouseenter="showSeatDetails('{{ $seat }}', $event)"
                                                         @mouseleave="scheduleClose()"
                                                         data-seat="{{ $seat }}"
@@ -215,37 +241,6 @@
 
                 <aside class="space-y-4 lg:sticky lg:top-24 lg:self-start">
                     <section class="rounded-3xl border border-blue-100 bg-white p-5 shadow-[0_8px_24px_rgba(27,72,125,0.08)]">
-                        <h2 class="flex items-center gap-3 text-sm font-extrabold text-[#142f72]">
-                            <svg class="h-6 w-6 shrink-0 text-blue-600" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 3h3v7H6V5a2 2 0 0 1 1-2ZM5 11h14v4a2 2 0 0 1-2 2h-1v4h-2v-4h-4v4H8v-4H7a2 2 0 0 1-2-2v-4Z"/></svg>
-                            Seat Type
-                        </h2>
-                        <p class="mt-1 text-xs text-slate-500">Choose a type, then select seats on the map.</p>
-                        <ul class="mt-3 space-y-1.5 text-sm text-slate-700">
-                            @foreach ($seatTypes as $type)
-                                <li>
-                                    <button
-                                        type="button"
-                                        @click="currentSeatType = @js($type)"
-                                        :aria-pressed="currentSeatType === @js($type)"
-                                        :class="currentSeatType === @js($type) ? 'border-blue-300 bg-blue-50' : 'border-transparent hover:bg-slate-50'"
-                                        class="seat-map-legend-option flex min-h-9 w-full items-center gap-3 rounded-lg border border-transparent px-2 text-left transition"
-                                    >
-                                        @if ($type === 'Exit Row')
-                                            <span class="flex h-5 w-5 items-center justify-center rounded-md bg-slate-400 text-[10px] font-bold text-white">×</span>
-                                        @elseif ($type === 'Unavailable')
-                                            <span class="seat-map-unavailable-swatch h-5 w-5 rounded-md border border-blue-200"></span>
-                                        @else
-                                            <svg class="h-5 w-5 text-blue-800" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v7H7V5ZM5 10h14v5a2 2 0 0 1-2 2h-1v3h-2v-3h-4v3H8v-3H7a2 2 0 0 1-2-2v-5Z"/></svg>
-                                        @endif
-                                        {{ in_array($type, ['Unavailable', 'Exit Row'], true) ? $type : $type.' Seat' }}
-                                    </button>
-                                </li>
-                            @endforeach
-                            <li class="flex items-center gap-3 px-2"><span class="flex h-5 w-5 items-center justify-center rounded-sm bg-emerald-500 text-[10px] font-bold text-white">E</span>Emergency Exit</li>
-                        </ul>
-                    </section>
-
-                    <section class="rounded-3xl border border-blue-100 bg-white p-5 shadow-[0_8px_24px_rgba(27,72,125,0.08)]">
                         <h2 class="flex items-center gap-2 text-sm font-extrabold text-[#142f72]">
                             <svg class="h-5 w-5 shrink-0 text-blue-600" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 10.5a1 1 0 0 1 1 1V17a1 1 0 1 1-2 0v-5.5a1 1 0 0 1 1-1ZM12 7a1.25 1.25 0 1 1 0 2.5A1.25 1.25 0 0 1 12 7Z" fill="white"/></svg>
                             Seat Legend
@@ -270,9 +265,19 @@
                             </span>
                             Booked
                         </li>
-                        <li class="flex items-center gap-3">
-                            <span class="seat-map-status-swatch seat-map-status-blocked"></span>
-                            Unavailable
+                        <li>
+                            <button
+                                type="button"
+                                @click="currentSeatType = 'Unavailable'"
+                                :aria-pressed="currentSeatType === 'Unavailable'"
+                                :class="currentSeatType === 'Unavailable'
+                                    ? 'border-blue-300 bg-blue-50 text-blue-800 shadow-[inset_3px_0_#3b82f6,0_3px_8px_rgba(37,99,235,0.08)]'
+                                    : 'border-transparent text-slate-700 hover:bg-slate-50 hover:text-blue-700'"
+                                class="flex min-h-11 w-full items-center gap-3 rounded-lg border px-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+                            >
+                                <span class="seat-map-status-swatch seat-map-status-blocked"></span>
+                                Unavailable
+                            </button>
                         </li>
                         </ul>
                     </section>
@@ -327,8 +332,35 @@
             </div>
 
             <div class="flex flex-wrap items-center justify-end gap-2">
-                <button type="button" @click="seatMap = @js($layout['seat_map'])" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-600 hover:bg-slate-50"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5"/></svg>Reset</button>
+                <button type="button" @click="openResetDialog()" :disabled="!selectedFlightId" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5"/></svg>Reset</button>
                 <button type="submit" class="seat-map-primary-action inline-flex min-h-10 items-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-blue-700"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h12l4 4v14H3V3h2Z"/><path d="M7 3v6h10V3M7 21v-8h10v8"/></svg>Save Layout</button>
+            </div>
+
+            <div
+                x-show="resetDialogOpen"
+                x-cloak
+                x-on:keydown.escape.window="resetDialogOpen = false"
+                class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-[2px]"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="reset-unavailable-title"
+            >
+                <div x-on:click.outside="resetDialogOpen = false" class="w-full max-w-sm rounded-2xl bg-white p-5 shadow-[0_20px_60px_rgba(15,23,42,0.24)] sm:p-6">
+                    <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-100 text-amber-600">
+                        <svg class="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 9v4M12 17h.01"/>
+                            <path d="M10.3 3.8 2.4 17.4A2 2 0 0 0 4.1 20h15.8a2 2 0 0 0 1.7-2.6L13.7 3.8a2 2 0 0 0-3.4 0Z"/>
+                        </svg>
+                    </div>
+                    <div class="mt-4 text-center">
+                        <h2 id="reset-unavailable-title" class="text-xl font-extrabold tracking-tight text-slate-900">Reset unavailable seats?</h2>
+                        <p class="mt-3 text-sm leading-6 text-slate-600">All admin-created unavailable seats for the selected flight will become available. Booked seats and active customer holds will not be changed.</p>
+                    </div>
+                    <div class="mt-6 grid grid-cols-2 gap-3">
+                        <button type="button" @click="resetDialogOpen = false" class="min-h-11 rounded-xl border border-slate-300 bg-white px-5 text-sm font-bold text-slate-700 transition hover:bg-slate-50">Cancel</button>
+                        <button type="button" @click="confirmReset()" class="min-h-11 rounded-xl bg-blue-600 px-5 text-sm font-bold text-white shadow-[0_8px_18px_rgba(37,99,235,0.25)] transition hover:bg-blue-700">OK</button>
+                    </div>
+                </div>
             </div>
         </form>
     </div>

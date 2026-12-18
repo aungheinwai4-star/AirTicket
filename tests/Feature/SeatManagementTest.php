@@ -18,6 +18,7 @@ use App\Models\SeatHold;
 use App\Models\SeatLayout;
 use App\Models\SeatLayoutMap;
 use App\Models\User;
+use App\Services\SeatManagement;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -48,8 +49,251 @@ class SeatManagementTest extends TestCase
             ->assertSee('data-seat-state="booked"', false)
             ->assertSee('data-seat-state="blocked"', false)
             ->assertSee('data-seat-state="available"', false)
+            ->assertSee('@click="currentSeatType = \'Unavailable\'"', false)
+            ->assertSee('@click="setSeatType(\'1A\')"', false)
             ->assertSee('@mouseenter="showSeatDetails', false)
-            ->assertSee('role="tooltip"', false);
+            ->assertSee('role="tooltip"', false)
+            ->assertSee('name="flight_id" value="'.$fixtures['flight']->getKey().'"', false)
+            ->assertSee('name="reset_unavailable" value="0"', false)
+            ->assertSee('openResetDialog()', false)
+            ->assertSee('role="dialog"', false)
+            ->assertSee('Reset unavailable seats?', false)
+            ->assertSee('>OK</button>', false)
+            ->assertSee('>Cancel</button>', false);
+    }
+
+    public function test_one_way_seat_map_save_does_not_change_round_trip_inventory(): void
+    {
+        $manager = $this->createSeatManager();
+        $fixtures = $this->createLiveSeatMapFixtures($manager);
+        $returnFlight = $this->createFutureFlight($fixtures, 'SM102');
+        $aircraftSeat = AircraftSeat::query()
+            ->where('aircraft_id', $fixtures['aircraft']->getKey())
+            ->where('seat_number', '1E')
+            ->firstOrFail();
+        $returnSeat = FlightSeat::create([
+            'flight_id' => $returnFlight->getKey(),
+            'aircraft_seat_id' => $aircraftSeat->getKey(),
+            'status_id' => $fixtures['seatStatuses']['available']->getKey(),
+        ]);
+        $outboundSeat = FlightSeat::query()
+            ->where('flight_id', $fixtures['flight']->getKey())
+            ->where('aircraft_seat_id', $aircraftSeat->getKey())
+            ->firstOrFail();
+        $seatMap = $fixtures['layout']->seatMap->seat_map;
+        $seatMap['1E'] = 'Unavailable';
+
+        $this->actingAs($manager)
+            ->put(route('role.seats.map.save', [
+                'roleSlug' => 'seat-manager',
+                'layout' => $fixtures['layout']->getKey(),
+            ]), [
+                'flight_id' => $fixtures['flight']->getKey(),
+                'seat_map' => $seatMap,
+            ])
+            ->assertRedirect(route('role.seats.show', [
+                'roleSlug' => 'seat-manager',
+                'layout' => $fixtures['layout']->getKey(),
+            ]));
+
+        $this->assertSame('blocked', $outboundSeat->fresh()->status->key);
+        $this->assertSame('available', $returnSeat->fresh()->status->key);
+        $this->assertSame('Economy', $fixtures['layout']->fresh()->seatMap->seat_map['1E']);
+        $this->assertSame(
+            'available',
+            app(SeatManagement::class)->mapData(
+                $fixtures['layout']->getKey(),
+                $returnFlight->getKey()
+            )['seatStates']['1E']
+        );
+    }
+
+    public function test_round_trip_seat_map_save_does_not_change_outbound_inventory(): void
+    {
+        $manager = $this->createSeatManager();
+        $fixtures = $this->createLiveSeatMapFixtures($manager);
+        $returnFlight = $this->createFutureFlight($fixtures, 'SM103');
+        $aircraftSeat = AircraftSeat::query()
+            ->where('aircraft_id', $fixtures['aircraft']->getKey())
+            ->where('seat_number', '1F')
+            ->firstOrFail();
+        $returnSeat = FlightSeat::create([
+            'flight_id' => $returnFlight->getKey(),
+            'aircraft_seat_id' => $aircraftSeat->getKey(),
+            'status_id' => $fixtures['seatStatuses']['available']->getKey(),
+        ]);
+        $outboundSeat = FlightSeat::query()
+            ->where('flight_id', $fixtures['flight']->getKey())
+            ->where('aircraft_seat_id', $aircraftSeat->getKey())
+            ->firstOrFail();
+        $seatMap = $fixtures['layout']->seatMap->seat_map;
+        $seatMap['1F'] = 'Unavailable';
+
+        $this->actingAs($manager)
+            ->put(route('role.seats.map.save', [
+                'roleSlug' => 'seat-manager',
+                'layout' => $fixtures['layout']->getKey(),
+            ]), [
+                'flight_id' => $returnFlight->getKey(),
+                'seat_map' => $seatMap,
+            ])
+            ->assertRedirect();
+
+        $this->assertSame('blocked', $returnSeat->fresh()->status->key);
+        $this->assertSame('available', $outboundSeat->fresh()->status->key);
+    }
+
+    public function test_seat_map_save_rejects_flight_from_another_aircraft(): void
+    {
+        $manager = $this->createSeatManager();
+        $fixtures = $this->createLiveSeatMapFixtures($manager);
+        $otherAircraft = Aircraft::create([
+            'airline_id' => $fixtures['airline']->getKey(),
+            'status_id' => $fixtures['active']->getKey(),
+            'aircraft_code' => 'SMT-A2',
+            'model' => 'Other Seat Map Aircraft',
+        ]);
+        $otherFlight = $this->createFutureFlight($fixtures, 'SM104', $otherAircraft);
+        $seatMap = $fixtures['layout']->seatMap->seat_map;
+        $seatMap['1E'] = 'Unavailable';
+        $selectedSeat = FlightSeat::query()
+            ->where('flight_id', $fixtures['flight']->getKey())
+            ->whereHas('aircraftSeat', fn ($query) => $query->where('seat_number', '1E'))
+            ->firstOrFail();
+
+        $this->actingAs($manager)
+            ->put(route('role.seats.map.save', [
+                'roleSlug' => 'seat-manager',
+                'layout' => $fixtures['layout']->getKey(),
+            ]), [
+                'flight_id' => $otherFlight->getKey(),
+                'seat_map' => $seatMap,
+            ])
+            ->assertSessionHasErrors('flight_id');
+
+        $this->assertSame('available', $selectedSeat->fresh()->status->key);
+    }
+
+    public function test_seat_map_save_does_not_overwrite_reserved_seat(): void
+    {
+        $manager = $this->createSeatManager();
+        $fixtures = $this->createLiveSeatMapFixtures($manager);
+        $seatMap = $fixtures['layout']->seatMap->seat_map;
+        $seatMap['1A'] = 'Unavailable';
+        $heldSeat = FlightSeat::query()
+            ->where('flight_id', $fixtures['flight']->getKey())
+            ->whereHas('aircraftSeat', fn ($query) => $query->where('seat_number', '1A'))
+            ->firstOrFail();
+
+        $this->actingAs($manager)
+            ->put(route('role.seats.map.save', [
+                'roleSlug' => 'seat-manager',
+                'layout' => $fixtures['layout']->getKey(),
+            ]), [
+                'flight_id' => $fixtures['flight']->getKey(),
+                'seat_map' => $seatMap,
+            ])
+            ->assertSessionHasErrors('seat_map');
+
+        $this->assertSame('held', $heldSeat->fresh()->status->key);
+    }
+
+    public function test_seat_map_save_can_unblock_selected_flight_seat(): void
+    {
+        $manager = $this->createSeatManager();
+        $fixtures = $this->createLiveSeatMapFixtures($manager);
+        $aircraftSeat = AircraftSeat::query()
+            ->where('aircraft_id', $fixtures['aircraft']->getKey())
+            ->where('seat_number', '1D')
+            ->firstOrFail();
+        $selectedSeat = FlightSeat::query()
+            ->where('flight_id', $fixtures['flight']->getKey())
+            ->where('aircraft_seat_id', $aircraftSeat->getKey())
+            ->firstOrFail();
+        $seatMap = $fixtures['layout']->seatMap->seat_map;
+        $seatMap['1D'] = 'Economy';
+
+        $this->actingAs($manager)
+            ->put(route('role.seats.map.save', [
+                'roleSlug' => 'seat-manager',
+                'layout' => $fixtures['layout']->getKey(),
+            ]), [
+                'flight_id' => $fixtures['flight']->getKey(),
+                'seat_map' => $seatMap,
+            ])
+            ->assertRedirect();
+
+        $this->assertSame('available', $selectedSeat->fresh()->status->key);
+    }
+
+    public function test_admin_map_derives_selected_flight_map_when_flight_id_is_omitted(): void
+    {
+        $manager = $this->createSeatManager();
+        $fixtures = $this->createLiveSeatMapFixtures($manager);
+        $seatMap = $fixtures['layout']->seatMap->seat_map;
+        $seatMap['1E'] = 'Unavailable';
+        $fixtures['layout']->seatMap->update(['seat_map' => $seatMap]);
+
+        $mapData = app(SeatManagement::class)->mapData($fixtures['layout']->getKey());
+
+        $this->assertSame('Economy', $mapData['layout']['seat_map']['1E']);
+        $this->assertSame('available', $mapData['seatStates']['1E']);
+    }
+
+    public function test_reset_clears_only_selected_flight_admin_unavailable_seats(): void
+    {
+        $manager = $this->createSeatManager();
+        $fixtures = $this->createLiveSeatMapFixtures($manager);
+        $returnFlight = $this->createFutureFlight($fixtures, 'SM105');
+        $selectedAircraftSeat = AircraftSeat::query()
+            ->where('aircraft_id', $fixtures['aircraft']->getKey())
+            ->where('seat_number', '1E')
+            ->firstOrFail();
+        $selectedSeat = FlightSeat::query()
+            ->where('flight_id', $fixtures['flight']->getKey())
+            ->where('aircraft_seat_id', $selectedAircraftSeat->getKey())
+            ->firstOrFail();
+        $returnSeat = FlightSeat::create([
+            'flight_id' => $returnFlight->getKey(),
+            'aircraft_seat_id' => $selectedAircraftSeat->getKey(),
+            'status_id' => $fixtures['seatStatuses']['blocked']->getKey(),
+        ]);
+        $heldAircraftSeat = AircraftSeat::query()
+            ->where('aircraft_id', $fixtures['aircraft']->getKey())
+            ->where('seat_number', '1D')
+            ->firstOrFail();
+        $heldSeat = FlightSeat::query()
+            ->where('flight_id', $fixtures['flight']->getKey())
+            ->where('aircraft_seat_id', $heldAircraftSeat->getKey())
+            ->firstOrFail();
+        SeatHold::create([
+            'flight_seat_id' => $heldSeat->getKey(),
+            'user_id' => $manager->getKey(),
+            'expires_at' => now()->addMinutes(2),
+        ]);
+        $selectedSeat->update(['status_id' => $fixtures['seatStatuses']['blocked']->getKey()]);
+
+        $this->actingAs($manager)
+            ->put(route('role.seats.map.save', [
+                'roleSlug' => 'seat-manager',
+                'layout' => $fixtures['layout']->getKey(),
+            ]), [
+                'flight_id' => $fixtures['flight']->getKey(),
+                'reset_unavailable' => '1',
+            ])
+            ->assertRedirect(route('role.seats.map', [
+                'roleSlug' => 'seat-manager',
+                'layout' => $fixtures['layout']->getKey(),
+                'flight_id' => $fixtures['flight']->getKey(),
+            ]))
+            ->assertSessionHas('status', 'Unavailable seats reset successfully.');
+
+        $this->assertSame('available', $selectedSeat->fresh()->status->key);
+        $this->assertSame('blocked', $returnSeat->fresh()->status->key);
+        $this->assertSame('blocked', $heldSeat->fresh()->status->key);
+        $this->assertDatabaseHas('seat_holds', [
+            'flight_seat_id' => $heldSeat->getKey(),
+        ]);
     }
 
     public function test_seat_management_dashboard_and_workflow_sections_are_available_without_a_sidebar_submenu(): void
@@ -334,6 +578,30 @@ class SeatManagementTest extends TestCase
             }
         }
 
-        return compact('flight', 'layout');
+        return compact(
+            'flight',
+            'layout',
+            'aircraft',
+            'airline',
+            'active',
+            'scheduled',
+            'departureAirport',
+            'arrivalAirport',
+            'seatStatuses'
+        );
+    }
+
+    private function createFutureFlight(array $fixtures, string $flightNumber, ?Aircraft $aircraft = null): Flight
+    {
+        return Flight::create([
+            'airline_id' => $fixtures['airline']->getKey(),
+            'aircraft_id' => ($aircraft ?? $fixtures['aircraft'])->getKey(),
+            'departure_airport_id' => $fixtures['departureAirport']->getKey(),
+            'arrival_airport_id' => $fixtures['arrivalAirport']->getKey(),
+            'status_id' => $fixtures['scheduled']->getKey(),
+            'flight_number' => $flightNumber,
+            'departure_datetime' => now()->addDays(2),
+            'arrival_datetime' => now()->addDays(2)->addHours(2),
+        ]);
     }
 }

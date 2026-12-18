@@ -139,7 +139,8 @@ class SeatManagement
     {
         $layout = $this->repository->layouts()->findOrFail($id);
         $data = $this->serializeLayout($layout);
-        $map = $data['seat_map'];
+        $layoutMap = $data['seat_map'];
+        $map = $layoutMap;
         /** @var \Illuminate\Database\Eloquent\Collection<int, Flight> $flights */
         $flights = Flight::query()
             ->where('aircraft_id', $layout->aircraft_id)
@@ -162,6 +163,16 @@ class SeatManagement
 
         abort_unless($flightId === null || $selectedFlight !== null, 404);
 
+        if ($selectedFlight !== null) {
+            $map = array_map(
+                fn ($seatType): string => $seatType === 'Unavailable'
+                    ? ($data['cabins'][0] ?? 'Unavailable')
+                    : $seatType,
+                $layoutMap
+            );
+            $data['seat_map'] = $map;
+        }
+
         $flightSeats = [];
         if ($selectedFlight !== null) {
             /** @var \Illuminate\Database\Eloquent\Collection<int, FlightSeat> $flightSeatRows */
@@ -180,7 +191,7 @@ class SeatManagement
         foreach ($map as $seatNumber => $seatType) {
             $flightSeat = $flightSeats[$seatNumber] ?? null;
 
-            if ($seatType === 'Unavailable') {
+            if ($selectedFlight === null && $seatType === 'Unavailable') {
                 $seatStates[$seatNumber] = 'blocked';
                 continue;
             }
@@ -290,25 +301,109 @@ class SeatManagement
         ]);
     }
 
-    public function saveMap(int $id, array $submitted): void
+    public function saveMap(int $id, array $submitted, ?int $flightId = null): void
     {
         $layout = $this->repository->layouts()->findOrFail($id);
         $data = $this->serializeLayout($layout);
+        $flight = null;
+
+        if ($flightId !== null) {
+            $flight = Flight::query()
+                ->whereKey($flightId)
+                ->where('aircraft_id', $layout->aircraft_id)
+                ->where('departure_datetime', '>', now())
+                ->whereHas('status', fn ($query) => $query
+                    ->where('key', 'scheduled')
+                    ->where('is_active', true)
+                    ->whereHas('category', fn ($category) => $category
+                        ->where('key', 'flight-status')))
+                ->first();
+
+            if ($flight === null) {
+                throw ValidationException::withMessages([
+                    'flight_id' => 'The selected flight does not belong to this seat layout.',
+                ]);
+            }
+        }
+
         $allowed = array_values(array_unique(array_merge($data['cabins'], self::TYPES)));
         $validated = Validator::make(['seat_map' => $submitted], [
             'seat_map' => ['required', 'array'], 'seat_map.*' => ['required', Rule::in($allowed)],
         ])->validate()['seat_map'];
         $expected = array_keys($data['seat_map']); $actual = array_keys($validated); sort($expected); sort($actual);
         if ($expected !== $actual) throw ValidationException::withMessages(['seat_map' => 'The submitted seat map does not match this layout.']);
-        DB::transaction(function () use ($layout, $validated, $data) {
-            $layout->seatMap()->updateOrCreate([], ['seat_map' => $validated]);
-            $this->syncMapToInventory($layout, $validated);
+        DB::transaction(function () use ($layout, $validated, $data, $flightId) {
+            $layoutSeatMap = $data['seat_map'];
+            if ($flightId !== null) {
+                foreach ($validated as $seatNumber => $seatLabel) {
+                    if ($seatLabel !== 'Unavailable') {
+                        $layoutSeatMap[$seatNumber] = $seatLabel;
+                    }
+                }
+            } else {
+                $layoutSeatMap = $validated;
+            }
+            $layout->seatMap()->updateOrCreate([], ['seat_map' => $layoutSeatMap]);
+            $this->syncMapToInventory($layout, $validated, $flightId);
             $this->record('Updated seat map', $layout->aircraft?->model, $layout->layout_name, $layout);
         });
     }
 
+    public function resetUnavailableSeats(int $layoutId, int $flightId): void
+    {
+        $layout = $this->repository->layouts()->findOrFail($layoutId);
+        $flight = Flight::query()
+            ->whereKey($flightId)
+            ->where('aircraft_id', $layout->aircraft_id)
+            ->where('departure_datetime', '>', now())
+            ->whereHas('status', fn ($query) => $query
+                ->where('key', 'scheduled')
+                ->where('is_active', true)
+                ->whereHas('category', fn ($category) => $category
+                    ->where('key', 'flight-status')))
+            ->first();
+
+        if ($flight === null) {
+            throw ValidationException::withMessages([
+                'flight_id' => 'The selected flight does not belong to this seat layout.',
+            ]);
+        }
+
+        $availableStatus = MasterDataItem::query()->where('key', 'available')
+            ->whereHas('category', fn ($q) => $q->where('key', 'flight-seat-status'))
+            ->value('id');
+
+        if (! $availableStatus) {
+            throw ValidationException::withMessages([
+                'seat_map' => 'Flight seat statuses are missing from master data.',
+            ]);
+        }
+
+        DB::transaction(function () use ($flightId, $availableStatus): void {
+            $flightSeats = FlightSeat::query()
+                ->where('flight_id', $flightId)
+                ->whereHas('status', fn ($query) => $query
+                    ->where('key', 'blocked')
+                    ->whereHas('category', fn ($category) => $category
+                        ->where('key', 'flight-seat-status')))
+                ->withCount('bookingSeats')
+                ->get();
+
+            foreach ($flightSeats as $flightSeat) {
+                if (
+                    $flightSeat->booking_seats_count > 0
+                    || $flightSeat->seatHold()->where('expires_at', '>', now())->exists()
+                ) {
+                    continue;
+                }
+
+                $flightSeat->update(['status_id' => $availableStatus]);
+            }
+        });
+    }
+
     /** Sync saved map seats to existing inventory without deleting aircraft or flight seat records. */
-    private function syncMapToInventory(SeatLayout $layout, array $seatMap): void
+    private function syncMapToInventory(SeatLayout $layout, array $seatMap, ?int $flightId): void
     {
         $classes = MasterDataItem::query()->whereHas('category', fn ($q) => $q->where('key', 'seat-class'))
             ->get(['id', 'key', 'value', 'label']);
@@ -324,10 +419,6 @@ class SeatManagement
             throw ValidationException::withMessages(['seat_map' => 'Flight seat statuses are missing from master data.']);
         }
 
-        $flights = Flight::query()->where('aircraft_id', $layout->aircraft_id)
-            ->where('departure_datetime', '>', now())
-            ->whereHas('status', fn ($q) => $q->where('key', 'scheduled'))
-            ->get(['id']);
         foreach ($seatMap as $seatNumber => $seatLabel) {
             if ($seatLabel === 'Unavailable') continue;
             preg_match('/^(\d+)([A-Z]+)$/', (string) $seatNumber, $parts);
@@ -339,10 +430,13 @@ class SeatManagement
             $classId = $classesByLabel[mb_strtolower(trim($seatLabel))] ?? $aircraftSeat->seat_class_id ?? $layout->cabins[0] ?? null;
             if (! $classId) throw ValidationException::withMessages(['seat_map' => "Seat {$seatNumber} has no cabin class."]);
             if ($aircraftSeat->exists && (int) $aircraftSeat->seat_class_id !== (int) $classId) {
-                $hasProtectedInventory = $aircraftSeat->flightSeats()
+                $protectedInventory = $aircraftSeat->flightSeats()
                     ->where(fn ($q) => $q->whereHas('bookingSeats')
-                        ->orWhereHas('seatHold', fn ($hold) => $hold->where('expires_at', '>', now())))
-                    ->exists();
+                        ->orWhereHas('seatHold', fn ($hold) => $hold->where('expires_at', '>', now())));
+                if ($flightId !== null) {
+                    $protectedInventory->where('flight_id', $flightId);
+                }
+                $hasProtectedInventory = $protectedInventory->exists();
                 if ($hasProtectedInventory) {
                     throw ValidationException::withMessages(['seat_map' => "Seat {$seatNumber} has bookings or an active hold and its cabin cannot be changed."]);
                 }
@@ -353,11 +447,18 @@ class SeatManagement
                 'is_active' => true,
             ])->save();
 
-            foreach ($flights as $flight) {
+            if ($flightId !== null) {
                 $flightSeat = FlightSeat::query()->firstOrNew([
-                    'flight_id' => $flight->id, 'aircraft_seat_id' => $aircraftSeat->id,
+                    'flight_id' => $flightId, 'aircraft_seat_id' => $aircraftSeat->id,
                 ]);
                 if (! $flightSeat->exists) $flightSeat->status_id = $availableStatus;
+                elseif (
+                    (int) $flightSeat->status_id === (int) $blockedStatus
+                    && ! $flightSeat->bookingSeats()->exists()
+                    && ! $flightSeat->seatHold()->where('expires_at', '>', now())->exists()
+                ) {
+                    $flightSeat->status_id = $availableStatus;
+                }
                 $flightSeat->save();
             }
         }
@@ -367,7 +468,12 @@ class SeatManagement
             $aircraftSeat = AircraftSeat::query()->where('aircraft_id', $layout->aircraft_id)
                 ->where('seat_number', $seatNumber)->first();
             if (! $aircraftSeat) continue;
-            foreach ($aircraftSeat->flightSeats()->withCount('bookingSeats')->get() as $flightSeat) {
+            if ($flightId === null) continue;
+            $flightSeat = $aircraftSeat->flightSeats()
+                ->where('flight_id', $flightId)
+                ->withCount('bookingSeats')
+                ->first();
+            if ($flightSeat !== null) {
                 if ($flightSeat->booking_seats_count > 0 || $flightSeat->seatHold()->where('expires_at', '>', now())->exists()) {
                     throw ValidationException::withMessages(['seat_map' => "Seat {$seatNumber} is booked or held and cannot be made unavailable."]);
                 }

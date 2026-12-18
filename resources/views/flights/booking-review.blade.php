@@ -9,7 +9,7 @@
     $farePerPassenger = $passengerCount > 0 ? $booking['baseFare'] / $passengerCount : 0;
 @endphp
 
-<div class="min-h-[calc(100vh-172px)] bg-[#f7f8fa] pb-12">
+<div x-data="{ cancelOpen: false }" @keydown.escape.window="cancelOpen = false" class="min-h-[calc(100vh-172px)] bg-[#f7f8fa] pb-12">
     <main class="mx-auto max-w-[1080px] px-4 pb-12 pt-7 sm:px-6">
         <a href="{{ route('flights.add-ons', $bookingQuery) }}" class="inline-flex items-center gap-2 text-sm font-bold tracking-wide text-[#1265d8] hover:underline">
             <span aria-hidden="true">‹</span> BACK
@@ -153,7 +153,8 @@
             <form
                 method="POST"
                 action="{{ route('flights.booking-review.cancel') }}"
-                onsubmit="return confirm('Cancel this pending booking and release its held seats?')"
+                x-ref="cancelForm"
+                @submit.prevent="cancelOpen = true"
             >
                 @csrf
                 <input type="hidden" name="booking_id" value="{{ $booking['id'] }}">
@@ -166,5 +167,28 @@
             </a>
         </div>
     </main>
+
+    <div
+        x-cloak
+        x-show="cancelOpen"
+        x-transition.opacity
+        @click.self="cancelOpen = false"
+        class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/65 p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="cancel-booking-title"
+    >
+        <section x-transition.scale.origin.center class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl sm:p-8">
+            <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-rose-50 text-rose-600">
+                <svg class="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.3 3.7 2.8 17a2 2 0 0 0 1.7 3h14.9a2 2 0 0 0 1.7-3L13.7 3.7a2 2 0 0 0-3.4 0Z"/></svg>
+            </div>
+            <h2 id="cancel-booking-title" class="mt-5 text-center text-xl font-extrabold text-[#0b347b]">Cancel pending booking?</h2>
+            <p class="mt-3 text-center text-sm leading-6 text-slate-600">Cancel this pending booking and release its held seats?</p>
+            <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-center">
+                <button type="button" @click="cancelOpen = false" class="min-h-11 rounded-xl border border-slate-300 bg-white px-6 text-sm font-bold text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-2">Cancel</button>
+                <button type="button" @click="$refs.cancelForm.submit()" class="min-h-11 rounded-xl bg-rose-600 px-6 text-sm font-bold text-white shadow-sm transition hover:bg-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-2">Yes, cancel booking</button>
+            </div>
+        </section>
+    </div>
 </div>
 @endsection

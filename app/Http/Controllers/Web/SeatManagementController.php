@@ -81,7 +81,26 @@ class SeatManagementController
     public function saveMap(Request $request): RedirectResponse
     {
         $layout = $this->layoutId();
-        $this->seats->saveMap($layout, $request->input('seat_map', []));
+        $filters = $request->validate([
+            'flight_id' => ['required_if:reset_unavailable,1', 'nullable', 'integer', 'min:1', 'exists:flights,id'],
+            'reset_unavailable' => ['nullable', 'boolean'],
+        ]);
+
+        if ($request->boolean('reset_unavailable')) {
+            $flightId = (int) $filters['flight_id'];
+            $this->seats->resetUnavailableSeats($layout, $flightId);
+
+            return redirect()->route('role.seats.map', [
+                'layout' => $layout,
+                'flight_id' => $flightId,
+            ])->with('status', 'Unavailable seats reset successfully.');
+        }
+
+        $this->seats->saveMap(
+            $layout,
+            $request->input('seat_map', []),
+            isset($filters['flight_id']) ? (int) $filters['flight_id'] : null
+        );
 
         return redirect()->route('role.seats.show', ['layout' => $layout])->with('status', 'Seat map saved successfully.');
     }
