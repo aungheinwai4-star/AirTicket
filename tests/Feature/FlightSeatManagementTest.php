@@ -204,11 +204,10 @@ class FlightSeatManagementTest extends TestCase
 
     private function createMasterDataItem(string $categoryKey, string $key, string $value): MasterDataItem
     {
-        $category = MasterDataCategory::create([
-            'key' => $categoryKey,
-            'name' => $value,
-            'is_active' => true,
-        ]);
+        $category = MasterDataCategory::firstOrCreate(
+            ['key' => $categoryKey],
+            ['name' => $value, 'is_active' => true]
+        );
 
         return MasterDataItem::create([
             'master_data_category_id' => $category->id,

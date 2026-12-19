@@ -6,6 +6,9 @@
 
 @section('content')
 <div class="mx-auto w-full max-w-5xl">
+    <div class="mb-5">
+        @include('dashboard.payments.partials.feedback')
+    </div>
     <x-crud.page-heading
         :title="$editing ? 'Edit payment' : 'Create payment'"
         :description="$editing ? 'Update this payment transaction.' : 'Record a payment transaction for a booking.'"

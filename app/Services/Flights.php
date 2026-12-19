@@ -16,7 +16,10 @@ use Illuminate\Validation\ValidationException;
 
 class Flights extends Common
 {
-    public function __construct(private FlightInterface $flights)
+    public function __construct(
+        private FlightInterface $flights,
+        private SeatManagement $seatManagement
+    )
     {
         parent::__construct($flights);
     }
@@ -134,7 +137,15 @@ class Flights extends Common
         if (! $hasReturnFlight) {
             $this->validateFlightReferences($data);
 
-            return parent::create($data);
+            return DB::transaction(function () use ($data): Model {
+                $flight = parent::create($data);
+                $this->seatManagement->generateInventoryForAircraft(
+                    (int) $flight->getAttribute('aircraft_id'),
+                    (int) $flight->getKey()
+                );
+
+                return $flight;
+            });
         }
 
         $returnFlight = [
@@ -160,7 +171,15 @@ class Flights extends Common
 
         return DB::transaction(function () use ($data, $returnFlight): Model {
             $outboundFlight = parent::create($data);
-            parent::create($returnFlight);
+            $return = parent::create($returnFlight);
+            $this->seatManagement->generateInventoryForAircraft(
+                (int) $outboundFlight->getAttribute('aircraft_id'),
+                (int) $outboundFlight->getKey()
+            );
+            $this->seatManagement->generateInventoryForAircraft(
+                (int) $return->getAttribute('aircraft_id'),
+                (int) $return->getKey()
+            );
 
             return $outboundFlight;
         });
@@ -170,7 +189,25 @@ class Flights extends Common
     {
         $this->validateFlightReferences($data);
 
-        return parent::update($id, $data);
+        return DB::transaction(function () use ($id, $data): Model {
+            $flight = Flight::query()->lockForUpdate()->findOrFail($id);
+            if (
+                (int) $data['aircraft_id'] !== (int) $flight->aircraft_id
+                && $flight->flightSeats()->exists()
+            ) {
+                throw ValidationException::withMessages([
+                    'aircraft_id' => 'The aircraft cannot be changed after seat inventory has been generated.',
+                ]);
+            }
+
+            $updated = parent::update($id, $data);
+            $this->seatManagement->generateInventoryForAircraft(
+                (int) $updated->getAttribute('aircraft_id'),
+                (int) $updated->getKey()
+            );
+
+            return $updated;
+        });
     }
 
     public function getFormData(?Flight $flight = null): array

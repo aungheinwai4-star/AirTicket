@@ -4,10 +4,29 @@
 @section('compact-admin-header', 'true')
 
 @section('content')
-@php($seatCounts = array_count_values($layout['seat_map']))
+@php
+    $seatCounts = array_count_values($seatClassMap);
+@endphp
 <section class="space-y-2 seat-map-reference" aria-labelledby="seat-map-heading">
     @if (session('status'))
         <div role="status" class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">{{ session('status') }}</div>
+    @endif
+    @php
+        $inventoryReport = session('inventory_generation');
+    @endphp
+    @if ($inventoryReport)
+        <div role="status" class="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+            <p class="font-semibold">
+                Seat inventory synchronized for {{ $inventoryReport['applicable_flight_count'] }} applicable flight(s):
+                {{ $inventoryReport['generated_count'] }} new seat record(s) generated and
+                {{ $inventoryReport['preserved_count'] }} existing record(s) preserved.
+            </p>
+            @if ($inventoryReport['flights'] !== [])
+                <p class="mt-1">Flights: {{ implode(', ', $inventoryReport['flights']) }}</p>
+            @else
+                <p class="mt-1">No upcoming scheduled flights currently use this aircraft.</p>
+            @endif
+        </div>
     @endif
     @if ($errors->any())
         <div role="alert" class="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
@@ -58,7 +77,9 @@
             x-data="{
                 currentSeatType: @js($initialSeatType),
                 seatMap: @js($layout['seat_map']),
+                seatClassMap: @js($seatClassMap),
                 seatStates: @js($seatStates),
+                isStandardSeatLayout: @js($is_standard_aircraft_layout),
                 hasSelectedFlight: @js($selectedFlight !== null),
                 selectedFlightId: @js($selectedFlightId),
                 detailsUrl: @js(route('role.seats.map.seat-details', ['layout' => $layout['id'], 'seat' => '__SEAT__'])),
@@ -79,7 +100,7 @@
                     form.elements.reset_unavailable.value = '1';
                     form.requestSubmit();
                 },
-                seatCount(type) { return Object.values(this.seatMap).filter(value => value === type).length; },
+                seatCount(type) { return Object.values(this.seatClassMap).filter(value => value === type).length; },
                 seatState(seat) {
                     if (this.seatMap[seat] === 'Unavailable') return 'blocked';
                     if (this.hasSelectedFlight) return this.seatStates[seat] || 'blocked';
@@ -87,9 +108,11 @@
                 },
                 setSeatType(seat) {
                     if (['held', 'booked'].includes(this.seatState(seat))) return;
-                    this.seatMap[seat] = this.currentSeatType;
+                    this.seatMap[seat] = this.isStandardSeatLayout
+                        ? (this.seatMap[seat] === 'Unavailable' ? this.seatClassMap[seat] : 'Unavailable')
+                        : this.currentSeatType;
                     if (this.hasSelectedFlight) {
-                        this.seatStates[seat] = this.currentSeatType === 'Unavailable'
+                        this.seatStates[seat] = this.seatMap[seat] === 'Unavailable'
                             ? 'blocked'
                             : 'available';
                     }
@@ -183,37 +206,46 @@
                                     <span>Front of Aircraft</span>
                                 </div>
                             </header>
-                            <div class="seat-map-cabin-shell mx-auto w-full max-w-[520px] border-x-[7px] border-t-[7px] px-3 pb-4 pt-5 shadow-[inset_0_8px_24px_rgba(59,130,246,0.08)] sm:px-5">
+                            <div class="seat-map-cabin-shell mx-auto w-full max-w-[720px] border-x-[7px] border-t-[7px] px-3 pb-4 pt-5 shadow-[inset_0_8px_24px_rgba(59,130,246,0.08)] sm:px-5">
                                 <div class="seat-map-cabin-scroll">
-                                    <div
-                                        class="seat-map-grid mx-auto"
-                                        role="grid"
-                                        aria-label="Seat layout map"
-                                        @if ($is_first_class)
-                                            style="width: 100%; grid-template-columns: 2rem repeat(3, minmax(0, 1fr)); column-gap: 0; row-gap: .5rem"
-                                        @elseif ($is_business_class)
-                                            style="width: 100%; grid-template-columns: 2rem repeat(4, minmax(0, 1fr)); column-gap: 0; row-gap: .5rem"
-                                        @endif
-                                    >
-                                        <span aria-hidden="true"></span>
-                                        @foreach ($seatColumns as $column)
-                                            @if ($column === 'D' && ! $is_business_class)
-                                                <span class="seat-map-aisle" aria-hidden="true"></span>
-                                            @endif
-                                            <span class="pb-1 text-center text-xs font-extrabold uppercase text-[#142f72]">{{ $column }}</span>
-                                        @endforeach
-                                        @foreach ($seatRows as $rowIndex => $rowSeats)
-                                            @php($rowNumber = $rowIndex + 1)
-                                            <span @class([
-                                                'flex items-center justify-center rounded text-xs font-bold',
-                                                'bg-emerald-100 text-emerald-700' => in_array($rowNumber, $emergencyExitRows, true),
-                                                'text-[#142f72]' => !in_array($rowNumber, $emergencyExitRows, true),
-                                            ]) aria-label="Row {{ $rowNumber }}{{ in_array($rowNumber, $emergencyExitRows, true) ? ', emergency exit row' : '' }}">{{ $rowNumber }}</span>
-                                            @foreach ($rowSeats as $seat)
-                                                @if (str_ends_with($seat, 'D') && ! $is_business_class)
-                                                    <span class="seat-map-aisle" aria-hidden="true"></span>
-                                                @endif
-                                                <div class="relative">
+                                    @foreach ($seatSections as $section)
+                                        @php
+                                            $aisleAfter = $section['aisle_after'];
+                                            $seatColumnCount = count($section['columns']);
+                                            $seatGridColumns = "2rem repeat({$aisleAfter}, minmax(0, 1fr)) 1.25rem repeat(" . ($seatColumnCount - $aisleAfter) . ", minmax(0, 1fr))";
+                                            $sectionRows = $section['rows'];
+                                            $sectionFirstRow = $sectionRows[0]['number'] ?? null;
+                                            $sectionLastRow = $sectionRows[count($sectionRows) - 1]['number'] ?? null;
+                                        @endphp
+                                        <section class="mb-5 last:mb-0" aria-label="{{ $section['label'] }} cabin">
+                                            <header class="mb-2 flex flex-wrap items-baseline justify-between gap-2 border-b border-blue-100 pb-2">
+                                                <h3 class="text-sm font-extrabold text-[#142f72]">{{ $section['label'] }}</h3>
+                                                <p class="text-xs font-semibold text-slate-500">{{ $section['seat_count'] }} seats · Rows {{ $sectionFirstRow }}–{{ $sectionLastRow }}</p>
+                                            </header>
+                                            <div
+                                                class="seat-map-grid mx-auto"
+                                                role="grid"
+                                                aria-label="{{ $section['label'] }} seat layout"
+                                                style="width: 100%; grid-template-columns: {{ $seatGridColumns }}; column-gap: 0; row-gap: .5rem"
+                                            >
+                                                <span aria-hidden="true"></span>
+                                                @foreach ($section['columns'] as $columnIndex => $column)
+                                                    <span class="pb-1 text-center text-xs font-extrabold uppercase text-[#142f72]">{{ $column }}</span>
+                                                    @if ($columnIndex + 1 === $aisleAfter)
+                                                        <span class="seat-map-aisle" aria-hidden="true"></span>
+                                                    @endif
+                                                @endforeach
+                                                @foreach ($sectionRows as $row)
+                                                    @php($rowNumber = $row['number'])
+                                                    <span @class([
+                                                        'flex items-center justify-center rounded text-xs font-bold',
+                                                        'bg-emerald-100 text-emerald-700' => in_array($rowNumber, $emergencyExitRows, true),
+                                                        'text-[#142f72]' => !in_array($rowNumber, $emergencyExitRows, true),
+                                                    ]) aria-label="Row {{ $rowNumber }}{{ in_array($rowNumber, $emergencyExitRows, true) ? ', emergency exit row' : '' }}">{{ $rowNumber }}</span>
+                                                    @foreach ($section['columns'] as $columnIndex => $column)
+                                                        @php($seat = $row['seats'][$column] ?? null)
+                                                        @if ($seat !== null)
+                                                            <div class="relative">
                                                     <button
                                                         type="button"
                                                         @click="setSeatType('{{ $seat }}')"
@@ -235,7 +267,7 @@
                                                                 ? 'height: 2.25rem; width: 2.5rem; background: linear-gradient(180deg, #cbd5e1 0%, #94a3b8 100%); border-color: #94a3b8; color: #475569; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); transform: none; filter: none'
                                                                 : (seatState('{{ $seat }}') === 'blocked'
                                                                     ? 'height: 2.25rem; width: 2.5rem; background: repeating-linear-gradient(135deg, #dbeafe 0px, #dbeafe 5px, #bfdbfe 5px, #bfdbfe 10px); border-color: #bfdbfe; color: #3b82f6; box-shadow: none; transform: none; filter: none'
-                                                                    : 'height: 2.25rem; width: 2.5rem; background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%); border-color: #cbd5e1; color: {{ $rowNumber <= 3 ? '#0b347b' : '#60a5fa' }}; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); transform: none; filter: none'))"
+                                                                    : 'height: 2.25rem; width: 2.5rem; background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%); border-color: #cbd5e1; color: {{ ($seatTypeColors[$layout['seat_map'][$seat]] ?? $seatTypeColors['Unavailable'])['color'] }}; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); transform: none; filter: none'))"
                                                         :class="['held', 'booked'].includes(seatState('{{ $seat }}')) ? 'cursor-not-allowed' : 'hover:border-blue-500'"
                                                         class="seat-map-seat flex items-center justify-center rounded-lg transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed"
                                                     >
@@ -244,10 +276,18 @@
                                                         <svg x-show="seatState('{{ $seat }}') === 'available'" class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v7H7V5ZM5 10h14v5a2 2 0 0 1-2 2h-1v3h-2v-3h-4v3H8v-3H7a2 2 0 0 1-2-2v-5Z"/></svg>
                                                     </button>
                                                     <input type="hidden" name="seat_map[{{ $seat }}]" x-model="seatMap['{{ $seat }}']">
-                                                </div>
-                                            @endforeach
-                                        @endforeach
-                                    </div>
+                                                            </div>
+                                                        @else
+                                                            <span aria-hidden="true"></span>
+                                                        @endif
+                                                        @if ($columnIndex + 1 === $aisleAfter)
+                                                            <span class="seat-map-aisle" aria-hidden="true"></span>
+                                                        @endif
+                                                    @endforeach
+                                                @endforeach
+                                            </div>
+                                        </section>
+                                    @endforeach
                                 </div>
                             </div>
                             <footer class="flex items-center justify-center gap-2 pt-3 text-[10px] font-bold text-[#142f72]">

@@ -675,6 +675,9 @@ class FlightSearchTest extends TestCase
                         'date_of_birth' => Carbon::parse($departDate)->subYears(5)->toDateString(),
                         'gender' => 'female',
                         'nationality' => 'MM',
+                        'passport_number' => 'P654321',
+                        'passport_issue_place' => 'Yangon',
+                        'passport_expiry' => now()->addYears(5)->toDateString(),
                     ],
                 ],
                 'contact' => [
@@ -723,6 +726,202 @@ class FlightSearchTest extends TestCase
             'first_name' => 'Alex',
             'passport_issue_place' => 'Yangon',
         ]);
+    }
+
+    public function test_invalid_passenger_details_show_inline_errors_and_preserve_input(): void
+    {
+        $departDate = now()->addDays(3)->toDateString();
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB101', $departDate);
+        $criteria = [
+            'from' => 'RGN',
+            'to' => 'NPT',
+            'depart_date' => $departDate,
+            'trip_type' => 'one_way',
+            'adults' => 1,
+            'children' => 0,
+            'infants' => 0,
+            'cabin' => 'economy',
+            'outbound_flight_id' => $flight->getKey(),
+        ];
+        $pageUrl = route('flights.passenger-details', $criteria);
+
+        $validPayload = array_merge($criteria, [
+            'passengers' => [[
+                'first_name' => 'Taylor',
+                'last_name' => 'Passenger',
+                'date_of_birth' => Carbon::parse($departDate)->subYears(30)->toDateString(),
+                'gender' => 'male',
+                'nationality' => 'MM',
+                'passport_number' => 'P123456',
+                'passport_issue_place' => 'Yangon',
+                'passport_expiry' => now()->addYears(5)->toDateString(),
+            ]],
+            'contact' => [
+                'phone_country_code' => '+95',
+                'phone' => '987654321',
+                'updates' => 'sms',
+            ],
+        ]);
+        $invalidPayload = $validPayload;
+        $invalidPayload['passengers'][0] = array_merge($invalidPayload['passengers'][0], [
+            'first_name' => '',
+            'last_name' => '',
+            'date_of_birth' => '',
+            'gender' => '',
+            'nationality' => '',
+            'passport_number' => '',
+            'passport_issue_place' => '',
+            'passport_expiry' => '',
+        ]);
+        $invalidPayload['contact']['phone'] = '';
+        $invalidPayload['contact']['updates'] = '';
+
+        $response = $this->from($pageUrl)->post(route('flights.passenger-details.store'), $invalidPayload);
+
+        $response->assertRedirect($pageUrl)
+            ->assertSessionHasErrors([
+                'passengers.0.first_name',
+                'passengers.0.last_name',
+                'passengers.0.date_of_birth',
+                'passengers.0.gender',
+                'passengers.0.nationality',
+                'passengers.0.passport_number',
+                'passengers.0.passport_issue_place',
+                'passengers.0.passport_expiry',
+                'contact.phone',
+                'contact.updates',
+            ]);
+
+        $this->get($pageUrl)
+            ->assertOk()
+            ->assertSee('data-validation-for="passengers.0.first_name"', false)
+            ->assertSee('data-validation-for="passengers.0.last_name"', false)
+            ->assertSee('data-validation-for="passengers.0.date_of_birth"', false)
+            ->assertSee('data-validation-for="passengers.0.gender"', false)
+            ->assertSee('data-validation-for="passengers.0.nationality"', false)
+            ->assertSee('data-validation-for="passengers.0.passport_number"', false)
+            ->assertSee('data-validation-for="passengers.0.passport_issue_place"', false)
+            ->assertSee('data-validation-for="passengers.0.passport_expiry"', false)
+            ->assertSee('data-validation-for="contact.phone"', false)
+            ->assertSee('data-validation-for="contact.updates"', false)
+            ->assertSee('Please enter your first name.')
+            ->assertSee('please enter your last name.')
+            ->assertSee('Please enter your date of birth.')
+            ->assertSee('Please select your nationality.')
+            ->assertSee('Please enter your passport number.')
+            ->assertSee('Please enter the passport place of issue.')
+            ->assertSee('Please enter your passport expiry date.')
+            ->assertSee('Please enter your mobile number.')
+            ->assertSee('value="+95"', false)
+            ->assertSee('Myanmar (+95)');
+
+        $response = $this->post(route('flights.passenger-details.store'), $validPayload);
+        $booking = Booking::query()->latest('id')->firstOrFail();
+        $redirectSearch = array_diff_key($criteria, ['outbound_flight_id' => true]);
+        $response->assertRedirect(route('flights.seats', array_merge($redirectSearch, [
+            'booking_id' => $booking->getKey(),
+            'flight' => 'UB101',
+        ])));
+    }
+
+    public function test_invalid_name_phone_and_passport_expiry_are_rejected_independently(): void
+    {
+        $departDate = now()->addDays(3)->toDateString();
+        $returnDate = now()->addDays(6)->toDateString();
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB101', $departDate);
+        $returnFlight = $this->createBookableFlight('NPT', 'RGN', 'UB', 'UB102', $returnDate);
+        $criteria = [
+            'from' => 'RGN',
+            'to' => 'NPT',
+            'depart_date' => $departDate,
+            'return_date' => $returnDate,
+            'trip_type' => 'round_trip',
+            'adults' => 1,
+            'children' => 0,
+            'infants' => 0,
+            'cabin' => 'economy',
+            'outbound_flight_id' => $flight->getKey(),
+            'return_flight_id' => $returnFlight->getKey(),
+        ];
+        $payload = array_merge($criteria, [
+            'passengers' => [[
+                'first_name' => 'Taylor7',
+                'last_name' => 'Passenger',
+                'date_of_birth' => Carbon::parse($departDate)->subYears(30)->toDateString(),
+                'gender' => 'male',
+                'nationality' => 'MM',
+                'passport_number' => 'P123456',
+                'passport_issue_place' => 'Yangon',
+                'passport_expiry' => now()->addDays(4)->toDateString(),
+            ]],
+            'contact' => [
+                'phone_country_code' => '+95',
+                'phone' => '123',
+                'updates' => 'sms',
+            ],
+        ]);
+
+        $pageUrl = route('flights.passenger-details', $criteria);
+        $this->from($pageUrl)
+            ->post(route('flights.passenger-details.store'), $payload)
+            ->assertSessionHasErrors([
+                'passengers.0.first_name' => 'Please enter a valid first name.',
+                'passengers.0.passport_expiry' => 'Passport expiry date must be on or after the last flight date.',
+                'contact.phone' => 'Please enter a valid mobile number.',
+            ])
+            ->assertSessionDoesntHaveErrors([
+                'passengers.0.last_name',
+                'passengers.0.date_of_birth',
+                'passengers.0.nationality',
+                'passengers.0.passport_number',
+                'passengers.0.passport_issue_place',
+            ]);
+
+        $this->get($pageUrl)
+            ->assertOk()
+            ->assertSee('Please enter a valid first name.')
+            ->assertSee('Passport expiry date must be on or after the last flight date.')
+            ->assertSee('Please enter a valid mobile number.');
+    }
+
+    public function test_passenger_details_preserves_the_no_mobile_option(): void
+    {
+        $departDate = now()->addDays(3)->toDateString();
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB101', $departDate);
+        $criteria = [
+            'from' => 'RGN',
+            'to' => 'NPT',
+            'depart_date' => $departDate,
+            'trip_type' => 'one_way',
+            'adults' => 1,
+            'children' => 0,
+            'infants' => 0,
+            'cabin' => 'economy',
+            'outbound_flight_id' => $flight->getKey(),
+        ];
+
+        $response = $this->post(route('flights.passenger-details.store'), array_merge($criteria, [
+            'passengers' => [[
+                'first_name' => 'Taylor',
+                'last_name' => 'Passenger',
+                'date_of_birth' => Carbon::parse($departDate)->subYears(30)->toDateString(),
+                'gender' => 'male',
+                'nationality' => 'MM',
+                'passport_number' => 'P123456',
+                'passport_issue_place' => 'Yangon',
+                'passport_expiry' => now()->addYears(5)->toDateString(),
+            ]],
+            'contact' => [
+                'no_mobile' => '1',
+                'updates' => 'sms',
+            ],
+        ]));
+
+        $booking = Booking::query()->latest('id')->firstOrFail();
+        $response->assertRedirect(route('flights.seats', array_merge(
+            array_diff_key($criteria, ['outbound_flight_id' => true]),
+            ['booking_id' => $booking->getKey(), 'flight' => 'UB101']
+        )));
     }
 
     public function test_returning_to_passenger_details_restores_and_updates_the_existing_booking(): void
@@ -1079,6 +1278,14 @@ class FlightSearchTest extends TestCase
             ->getJson(route('flights.seat-hold-expired', ['booking_id' => $bookingId]))
             ->assertOk()
             ->assertJson(['status' => 'expired']);
+
+        $this->get(route('flights.seats', [
+            'booking_id' => $bookingId,
+            'seat_hold_expired' => 1,
+        ]))
+            ->assertOk()
+            ->assertViewIs('flights.seat-selection')
+            ->assertSee('Seat Hold Expired');
 
         $this->assertDatabaseMissing('seat_holds', ['id' => $hold->getKey()]);
         $this->assertSame('available', $flightSeat->fresh()->status->key);
@@ -2056,8 +2263,8 @@ class FlightSearchTest extends TestCase
         $businessSeat = AircraftSeat::create([
             'aircraft_id' => $flight->aircraft_id,
             'seat_class_id' => $businessClass->getKey(),
-            'seat_number' => '1C',
-            'row_number' => 1,
+            'seat_number' => '6C',
+            'row_number' => 6,
             'seat_column' => 'C',
             'is_active' => true,
         ]);
@@ -2113,11 +2320,16 @@ class FlightSearchTest extends TestCase
             ->firstOrFail();
         $this->assertTrue($hold->expires_at->between(now()->addMinute(), now()->addMinutes(2)));
         $countdownAttribute = 'data-hold-expires-at="'.($hold->expires_at->getTimestamp() * 1000).'"';
+        $seatSelectionAttribute = 'data-seat-selection-url="'.e(route('flights.seats', [
+            'booking_id' => $bookingId,
+            'seat_hold_expired' => 1,
+        ], false)).'"';
 
         $this->get(route('flights.add-ons', ['booking_id' => $bookingId]))
             ->assertOk()
             ->assertSee('data-seat-hold-countdown', false)
             ->assertSee($countdownAttribute, false)
+            ->assertSee($seatSelectionAttribute, false)
             ->assertSee('02:00')
             ->assertSee('data-seat-hold-expired-modal', false)
             ->assertSee('Your 2-minute seat reservation has expired. Your selected seat is now available for other customers.')
@@ -2130,18 +2342,21 @@ class FlightSearchTest extends TestCase
             ->assertOk()
             ->assertSee('data-seat-hold-countdown', false)
             ->assertSee($countdownAttribute, false)
+            ->assertSee($seatSelectionAttribute, false)
             ->assertSee('02:00')
             ->assertSee('data-seat-hold-expired-modal', false);
         $this->get(route('payment.select', ['booking_id' => $bookingId]))
             ->assertOk()
             ->assertSee('data-seat-hold-countdown', false)
             ->assertSee($countdownAttribute, false)
+            ->assertSee($seatSelectionAttribute, false)
             ->assertSee('data-expired-url=', false)
             ->assertSee('data-seat-hold-expired-modal', false);
         $this->get(route('flights.seats', ['booking_id' => $bookingId]))
             ->assertOk()
             ->assertSee('data-seat-hold-countdown', false)
             ->assertSee($countdownAttribute, false)
+            ->assertSee($seatSelectionAttribute, false)
             ->assertSee('data-seat-hold-expired-modal', false);
         $this->get(route('flights.seats', [
             'booking_id' => $bookingId,
@@ -2215,8 +2430,8 @@ class FlightSearchTest extends TestCase
         $economySeat = AircraftSeat::create([
             'aircraft_id' => $flight->aircraft_id,
             'seat_class_id' => $this->economyClass->getKey(),
-            'seat_number' => '6A',
-            'row_number' => 6,
+            'seat_number' => '11A',
+            'row_number' => 11,
             'seat_column' => 'A',
             'is_active' => true,
         ]);
@@ -2257,6 +2472,9 @@ class FlightSearchTest extends TestCase
             ->get(route('flights.seats', ['booking_id' => $bookingData['booking']->getKey()]))
             ->assertOk()
             ->assertSee('Blocked (Unavailable)')
+            ->assertSee('grid-template-columns: 2rem repeat(2, minmax(0, 1fr)) 1.5rem repeat(1, minmax(0, 1fr))', false)
+            ->assertSee('color: #b45309', false)
+            ->assertSee('background: linear-gradient(180deg, #38bdf8 0%, #2563eb 100%)', false)
             ->assertSee('repeating-linear-gradient(135deg, #dbeafe', false);
         $this->assertSame('2A', $seatMap['rows'][1]['seats'][0]['seat']->aircraftSeat->seat_number);
         $this->assertSame('4A', $seatMap['rows'][3]['seats'][0]['seat']->aircraftSeat->seat_number);
@@ -2272,6 +2490,7 @@ class FlightSearchTest extends TestCase
             now()->addDay()->toDateString(),
             0
         );
+        $firstClass = $this->createMasterDataItem('seat-class', 'first', 'First Class');
         $businessClass = $this->createMasterDataItem('seat-class', 'business', 'Business');
         $businessFare = Fare::create([
             'flight_id' => $flight->getKey(),
@@ -2283,6 +2502,24 @@ class FlightSearchTest extends TestCase
             'total_fare' => '160.00',
             'is_active' => true,
         ]);
+
+        foreach ([1, 2, 3, 4, 5] as $rowNumber) {
+            foreach (['A', 'B', 'C'] as $column) {
+                $aircraftSeat = AircraftSeat::create([
+                    'aircraft_id' => $flight->aircraft_id,
+                    'seat_class_id' => $firstClass->getKey(),
+                    'seat_number' => $rowNumber.$column,
+                    'row_number' => $rowNumber,
+                    'seat_column' => $column,
+                    'is_active' => true,
+                ]);
+                FlightSeat::create([
+                    'flight_id' => $flight->getKey(),
+                    'aircraft_seat_id' => $aircraftSeat->getKey(),
+                    'status_id' => $this->availableSeatStatus->getKey(),
+                ]);
+            }
+        }
 
         foreach ([1, 2, 3, 4, 5] as $rowNumber) {
             foreach (['A', 'B', 'C', 'D'] as $column) {
@@ -2327,6 +2564,125 @@ class FlightSearchTest extends TestCase
             20,
             $seatMap['rows']->sum(fn (array $row): int => $row['seats']->count())
         );
+        $this->assertSame(
+            ['business'],
+            $seatMap['rows']
+                ->flatMap(fn (array $row) => $row['seats']
+                    ->map(fn (array $entry) => $entry['seat']?->aircraftSeat->seatClass->key))
+                ->unique()
+                ->values()
+                ->all()
+        );
+        $firstClassFlightSeat = FlightSeat::query()
+            ->where('flight_id', $flight->getKey())
+            ->whereHas('aircraftSeat', fn ($query) => $query
+                ->where('seat_class_id', $firstClass->getKey())
+                ->where('seat_number', '1A'))
+            ->firstOrFail();
+
+        $this->actingAs($user)
+            ->post(route('flights.seats.store'), [
+                'booking_id' => $bookingData['booking']->getKey(),
+                'selections' => [
+                    $bookingData['leg']->getKey() => [
+                        $bookingData['passenger']->getKey() => $firstClassFlightSeat->getKey(),
+                    ],
+                ],
+            ])
+            ->assertSessionHasErrors('selections');
+
+        $this->actingAs($user)
+            ->get(route('flights.seats', ['booking_id' => $bookingData['booking']->getKey()]))
+            ->assertOk()
+            ->assertSee('grid-template-columns: 2rem repeat(2, minmax(0, 1fr)) 1.5rem repeat(2, minmax(0, 1fr))', false)
+            ->assertSee('color: #0B4F9F', false);
+    }
+
+    public function test_economy_fare_seat_map_shows_only_economy_rows(): void
+    {
+        $flight = $this->createBookableFlight(
+            'RGN',
+            'NPT',
+            'UB',
+            'UB103',
+            now()->addDay()->toDateString(),
+            0
+        );
+        $businessClass = $this->createMasterDataItem('seat-class', 'business', 'Business');
+        $economyFare = Fare::query()
+            ->where('flight_id', $flight->getKey())
+            ->where('seat_class_id', $this->economyClass->getKey())
+            ->firstOrFail();
+        $businessSeat = AircraftSeat::create([
+            'aircraft_id' => $flight->aircraft_id,
+            'seat_class_id' => $businessClass->getKey(),
+            'seat_number' => '1A',
+            'row_number' => 1,
+            'seat_column' => 'A',
+            'is_active' => true,
+        ]);
+        FlightSeat::create([
+            'flight_id' => $flight->getKey(),
+            'aircraft_seat_id' => $businessSeat->getKey(),
+            'status_id' => $this->availableSeatStatus->getKey(),
+        ]);
+
+        foreach (range(1, 30) as $rowNumber) {
+            foreach (['A', 'B', 'C', 'D', 'E', 'F'] as $column) {
+                $seat = AircraftSeat::create([
+                    'aircraft_id' => $flight->aircraft_id,
+                    'seat_class_id' => $this->economyClass->getKey(),
+                    'seat_number' => $rowNumber.$column,
+                    'row_number' => $rowNumber,
+                    'seat_column' => $column,
+                    'is_active' => true,
+                ]);
+                FlightSeat::create([
+                    'flight_id' => $flight->getKey(),
+                    'aircraft_seat_id' => $seat->getKey(),
+                    'status_id' => $this->availableSeatStatus->getKey(),
+                ]);
+            }
+        }
+
+        $user = User::factory()->create();
+        $bookingData = $this->createCustomerBooking($flight, $user);
+        BookingLegFare::query()
+            ->where('booking_leg_id', $bookingData['leg']->getKey())
+            ->update([
+                'fare_id' => $economyFare->getKey(),
+                'base_fare' => $economyFare->base_fare,
+                'tax_amount' => $economyFare->tax_amount,
+                'service_fee' => $economyFare->service_fee,
+                'total_fare' => $economyFare->total_fare,
+            ]);
+
+        $data = app(CustomerSeatSelection::class)->pageData(
+            $user,
+            $bookingData['booking']->getKey()
+        );
+        $seatMap = $data['seatMaps'][$bookingData['leg']->getKey()];
+
+        $this->assertSame(['A', 'B', 'C', 'D', 'E', 'F'], $seatMap['columns']);
+        $this->assertSame(range(1, 30), $seatMap['rows']->pluck('number')->all());
+        $this->assertSame(
+            180,
+            $seatMap['rows']->sum(fn (array $row): int => $row['seats']->count())
+        );
+        $this->assertSame(
+            ['economy'],
+            $seatMap['rows']
+                ->flatMap(fn (array $row) => $row['seats']
+                    ->map(fn (array $entry) => $entry['seat']?->aircraftSeat->seatClass->key))
+                ->unique()
+                ->values()
+                ->all()
+        );
+
+        $this->actingAs($user)
+            ->get(route('flights.seats', ['booking_id' => $bookingData['booking']->getKey()]))
+            ->assertOk()
+            ->assertSee('grid-template-columns: 2rem repeat(3, minmax(0, 1fr)) 1.5rem repeat(3, minmax(0, 1fr))', false);
     }
 
     public function test_seat_selection_requires_exact_passenger_count_for_two_through_four_passengers(): void
@@ -2421,8 +2777,8 @@ class FlightSearchTest extends TestCase
         $businessSeat = AircraftSeat::create([
             'aircraft_id' => $flight->aircraft_id,
             'seat_class_id' => $businessClass->getKey(),
-            'seat_number' => '1C',
-            'row_number' => 1,
+            'seat_number' => '6C',
+            'row_number' => 6,
             'seat_column' => 'C',
             'is_active' => true,
         ]);
@@ -3073,8 +3429,8 @@ class FlightSearchTest extends TestCase
             $aircraftSeat = AircraftSeat::create([
                 'aircraft_id' => $aircraft->getKey(),
                 'seat_class_id' => $this->economyClass->getKey(),
-                'seat_number' => '1'.$column,
-                'row_number' => 1,
+                'seat_number' => '11'.$column,
+                'row_number' => 11,
                 'seat_column' => $column,
                 'is_active' => true,
             ]);

@@ -50,6 +50,20 @@ class AircraftSeatController extends Controller
         ));
     }
 
+    public function show($aircraftSeat = null)
+    {
+        $aircraftSeat = request()->route('aircraftSeat') ?? $aircraftSeat;
+
+        return parent::show($aircraftSeat);
+    }
+
+    public function destroy($aircraftSeat = null)
+    {
+        $aircraftSeat = request()->route('aircraftSeat') ?? $aircraftSeat;
+
+        return parent::destroy($aircraftSeat);
+    }
+
     protected function getBladePath(?string $override = null): string
     {
         $view = parent::getBladePath($override);

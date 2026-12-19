@@ -4,7 +4,7 @@
 
 @section('content')
 <section class="mx-auto max-w-5xl space-y-4" aria-labelledby="payment-details-heading">
-    @include('dashboard.payments.partials.navigation')
+    @include('dashboard.payments.partials.feedback')
 
     <nav class="text-xs font-medium text-slate-500" aria-label="Breadcrumb">
         <a href="{{ route('role.dashboard') }}" class="hover:text-blue-700">Dashboard</a>
@@ -22,6 +22,8 @@
             </p>
         </div>
         <div class="flex flex-wrap gap-2">
+            <a href="{{ route('role.payments.history') }}" class="btn-secondary whitespace-nowrap"><x-icon name="clock-3" class="h-4 w-4" />Transaction History</a>
+            <a href="{{ route('role.refunds.index', $payment['booking_no'] !== '—' ? ['search' => $payment['booking_no']] : []) }}" class="btn-secondary whitespace-nowrap"><x-icon name="wallet" class="h-4 w-4" />Refunds</a>
             <a href="{{ route('role.payments.index') }}" class="btn-secondary whitespace-nowrap"><x-icon name="arrow-left" class="h-4 w-4" />Back to List</a>
         </div>
     </header>
@@ -103,7 +105,13 @@
                     </div>
                     <div>
                         <dt class="text-xs text-slate-500">Booking No.</dt>
-                        <dd class="mt-0.5 break-all font-mono text-sm font-medium text-slate-800">{{ $payment['booking_no'] }}</dd>
+                        <dd class="mt-0.5 break-all font-mono text-sm font-medium text-slate-800">
+                            @if ($payment['booking_no'] !== '—')
+                                <a href="{{ route('role.bookings.show', ['booking' => $payment['booking_no']]) }}" class="text-blue-700 hover:underline">{{ $payment['booking_no'] }}</a>
+                            @else
+                                {{ $payment['booking_no'] }}
+                            @endif
+                        </dd>
                     </div>
                     <div>
                         <dt class="text-xs text-slate-500">Route</dt>

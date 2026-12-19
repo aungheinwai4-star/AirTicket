@@ -4,7 +4,7 @@
 
 @section('content')
 <section class="space-y-5" aria-labelledby="payment-search-heading">
-    @include('dashboard.payments.partials.navigation')
+    @include('dashboard.payments.partials.feedback')
 
     <nav class="text-xs font-medium text-slate-500" aria-label="Breadcrumb">
         <a href="{{ route('role.dashboard') }}" class="hover:text-blue-700">Dashboard</a>

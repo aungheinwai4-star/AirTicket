@@ -24,7 +24,6 @@
             <p class="mt-1 text-sm text-slate-500">PNR: <span class="font-semibold text-slate-700">{{ $booking['reference'] }}</span></p>
         </div>
         <div class="flex flex-wrap gap-2">
-            <a href="{{ route('role.booking-seats.index', ['booking_id' => $booking['id']]) }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-blue-200 bg-white px-4 text-sm font-semibold text-blue-700 hover:bg-blue-50">Manage Seat Assignments</a>
             <a href="{{ route('role.cancellations.create', ['booking' => $booking['reference']]) }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-rose-200 bg-white px-4 text-sm font-semibold text-rose-700 hover:bg-rose-50">Cancel Booking</a>
             <a href="{{ route('role.bookings.download', ['booking' => $booking['reference']]) }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700"><x-icon name="download" class="h-4 w-4" />Download PDF</a>
             <a href="{{ route('role.bookings.print', ['booking' => $booking['reference']]) }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50">Print</a>

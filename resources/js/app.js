@@ -114,6 +114,7 @@ document.querySelectorAll("[data-seat-hold-countdown]").forEach((countdown) => {
     countdown.dataset.countdownInitialized = "true";
 
     const expiredUrl = countdown.dataset.expiredUrl;
+    const seatSelectionUrl = countdown.dataset.seatSelectionUrl;
     let expiresAt = Number(countdown.dataset.holdExpiresAt);
     const timeElement = countdown.querySelector("[data-seat-hold-time]");
     const messageElement = countdown.querySelector("[data-seat-hold-message]");
@@ -125,6 +126,7 @@ document.querySelectorAll("[data-seat-hold-countdown]").forEach((countdown) => {
 
     if (
         !expiredUrl
+        || !seatSelectionUrl
         || !Number.isFinite(expiresAt)
         || expiresAt <= 0
         || !timeElement
@@ -185,6 +187,8 @@ document.querySelectorAll("[data-seat-hold-countdown]").forEach((countdown) => {
                     }
                     modalShown = false;
                     closeExpiredModal();
+                    messageElement.classList.add("sr-only");
+                    messageElement.classList.remove("text-sm", "text-red-600");
                     messageElement.textContent = "Complete your booking before the countdown ends.";
                     updateCountdown();
                     return;
@@ -207,6 +211,10 @@ document.querySelectorAll("[data-seat-hold-countdown]").forEach((countdown) => {
                 if (result.status !== "expired") {
                     throw new Error("Seat-hold expiration response was invalid.");
                 }
+
+                expirationCheckStopped = true;
+                messageElement.textContent = "Your seat reservation time has expired.";
+                openExpiredModal();
             })
             .catch((error) => {
                 console.error(error);
@@ -217,6 +225,12 @@ document.querySelectorAll("[data-seat-hold-countdown]").forEach((countdown) => {
                         closeExpiredModal();
                         updateCountdown();
                     }, 2000);
+                } else {
+                    expirationCheckStopped = true;
+                    modalShown = false;
+                    messageElement.classList.remove("sr-only");
+                    messageElement.classList.add("text-sm", "text-red-600");
+                    messageElement.textContent = "We couldn't verify your expired seat hold. Please refresh the page.";
                 }
             })
             .finally(() => {
@@ -229,9 +243,7 @@ document.querySelectorAll("[data-seat-hold-countdown]").forEach((countdown) => {
         if (redirecting) return;
         redirecting = true;
 
-        const destination = new URL(expiredUrl, window.location.href);
-        destination.searchParams.set("return_to_seats", "1");
-        window.location.assign(destination);
+        window.location.assign(seatSelectionUrl);
     });
 
     const updateCountdown = () => {
@@ -249,8 +261,6 @@ document.querySelectorAll("[data-seat-hold-countdown]").forEach((countdown) => {
 
         if (remainingSeconds === 0 && !modalShown) {
             modalShown = true;
-            messageElement.textContent = "Your seat reservation time has expired.";
-            openExpiredModal();
             requestExpiration();
         }
     };

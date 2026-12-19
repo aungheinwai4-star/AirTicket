@@ -4,7 +4,7 @@
 
 @section('content')
 <section class="space-y-5" aria-labelledby="payment-verify-heading">
-    @include('dashboard.payments.partials.navigation')
+    @include('dashboard.payments.partials.feedback')
 
     <nav class="text-xs font-medium text-slate-500" aria-label="Breadcrumb">
         <a href="{{ route('role.dashboard') }}" class="hover:text-blue-700">Dashboard</a>
@@ -26,7 +26,16 @@
         @csrf
         <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
             <div class="grid gap-4 sm:grid-cols-2">
-                <div><p class="text-xs font-medium text-slate-500">Payment ID</p><p class="mt-1 font-semibold text-[#18315d]">{{ $payment['payment_id'] ?? $paymentId ?: 'Enter a payment ID' }}</p></div>
+                <div>
+                    <p class="text-xs font-medium text-slate-500">Payment ID</p>
+                    <p class="mt-1 font-semibold text-[#18315d]">
+                        @if ($payment)
+                            <a href="{{ route('role.payments.show', ['payment' => $payment['payment_id']]) }}" class="hover:text-blue-700 hover:underline">{{ $payment['payment_id'] }}</a>
+                        @else
+                            {{ $paymentId ?: 'Enter a payment ID' }}
+                        @endif
+                    </p>
+                </div>
                 <div><p class="text-xs font-medium text-slate-500">Amount</p><p class="mt-1 font-semibold text-slate-800">{{ $payment ? $payment['currency'].' '.number_format($payment['amount'], 2) : '—' }}</p></div>
                 <div><p class="text-xs font-medium text-slate-500">Method</p><p class="mt-1 font-semibold text-slate-800">{{ $payment['method_details'] ?? '—' }}</p></div>
                 <div><p class="text-xs font-medium text-slate-500">Date</p><p class="mt-1 font-semibold text-slate-800">{{ $payment ? \Illuminate\Support\Carbon::parse($payment['date'])->format('M d, Y').' · '.$payment['time'] : '—' }}</p></div>

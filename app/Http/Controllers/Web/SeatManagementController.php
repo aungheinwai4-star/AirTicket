@@ -30,9 +30,11 @@ class SeatManagementController
     public function store(Request $request): RedirectResponse
     {
         $layout = $this->seats->createLayout($request->validate($this->seats->layoutRules()));
+        $inventoryReport = $layout->getAttribute('inventory_generation_report');
 
         return redirect()->route('role.seats.map', ['layout' => $layout->id])
-            ->with('status', 'Seat layout created. Design its seat map to continue.');
+            ->with('status', 'Seat layout created. Design its seat map to continue.')
+            ->with('inventory_generation', $inventoryReport);
     }
 
     public function show(): View
@@ -48,9 +50,11 @@ class SeatManagementController
     public function update(Request $request): RedirectResponse
     {
         $layout = $this->layoutId();
-        $this->seats->updateLayout($layout, $request->validate($this->seats->layoutRules($layout)));
+        $updatedLayout = $this->seats->updateLayout($layout, $request->validate($this->seats->layoutRules($layout)));
 
-        return redirect()->route('role.seats.show', ['layout' => $layout])->with('status', 'Seat layout updated.');
+        return redirect()->route('role.seats.map', ['layout' => $layout])
+            ->with('status', 'Seat layout updated.')
+            ->with('inventory_generation', $updatedLayout->getAttribute('inventory_generation_report'));
     }
 
     public function map(Request $request): View
@@ -96,13 +100,20 @@ class SeatManagementController
             ])->with('status', 'Unavailable seats reset successfully.');
         }
 
-        $this->seats->saveMap(
+        $inventoryReport = $this->seats->saveMap(
             $layout,
             $request->input('seat_map', []),
             isset($filters['flight_id']) ? (int) $filters['flight_id'] : null
         );
 
-        return redirect()->route('role.seats.show', ['layout' => $layout])->with('status', 'Seat map saved successfully.');
+        $routeParameters = ['layout' => $layout];
+        if (isset($filters['flight_id'])) {
+            $routeParameters['flight_id'] = (int) $filters['flight_id'];
+        }
+
+        return redirect()->route('role.seats.map', $routeParameters)
+            ->with('status', 'Seat map saved successfully.')
+            ->with('inventory_generation', $inventoryReport);
     }
 
     public function confirmDelete(): View

@@ -25,7 +25,9 @@ class AircraftSeatsRequest extends FormRequest
                 'string',
                 'max:10',
                 Rule::unique('aircraft_seats', 'seat_number')
-                    ->where(fn ($query) => $query->where('aircraft_id', $this->input('aircraft_id')))
+                    ->where(fn ($query) => $query
+                        ->where('aircraft_id', $this->input('aircraft_id'))
+                        ->where('seat_class_id', $this->input('seat_class_id')))
                     ->ignore($this->routeRecordId('aircraftSeat', 'aircraft_seat', 'id')),
             ],
             'row_number' => ['nullable', 'integer'],

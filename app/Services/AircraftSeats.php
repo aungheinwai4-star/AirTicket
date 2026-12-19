@@ -5,6 +5,8 @@ namespace App\Services;
 use App\Contracts\AircraftSeatInterface;
 use App\Models\Aircraft;
 use App\Models\AircraftSeat;
+use App\Models\FlightSeat;
+use Illuminate\Support\Facades\DB;
 use App\Models\MasterDataItem;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -12,7 +14,10 @@ use Illuminate\Validation\ValidationException;
 
 class AircraftSeats extends Common
 {
-    public function __construct(AircraftSeatInterface $aircraftSeats)
+    public function __construct(
+        AircraftSeatInterface $aircraftSeats,
+        private SeatManagement $seatManagement
+    )
     {
         parent::__construct($aircraftSeats);
     }
@@ -92,14 +97,54 @@ class AircraftSeats extends Common
     {
         $this->validateSeatReferences($data);
 
-        return parent::create($this->normalizeSeatData($data));
+        return DB::transaction(function () use ($data): Model {
+            $seat = parent::create($this->normalizeSeatData($data));
+            $this->seatManagement->generateInventoryForAircraft((int) $seat->getAttribute('aircraft_id'));
+
+            return $seat;
+        });
     }
 
     public function update(int $id, array $data): Model
     {
-        $this->validateSeatReferences($data, $id);
+        return DB::transaction(function () use ($id, $data): Model {
+            $this->validateSeatReferences($data, $id);
+            $seat = AircraftSeat::query()->lockForUpdate()->findOrFail($id);
+            $newAircraftId = (int) $data['aircraft_id'];
+            $newClassId = (int) $data['seat_class_id'];
 
-        return parent::update($id, $this->normalizeSeatData($data));
+            if (
+                $newAircraftId !== (int) $seat->aircraft_id
+                && $seat->flightSeats()->exists()
+            ) {
+                throw ValidationException::withMessages([
+                    'aircraft_id' => 'An aircraft seat assigned to flights cannot be moved to another aircraft.',
+                ]);
+            }
+
+            if (
+                $newClassId !== (int) $seat->seat_class_id
+                && FlightSeat::query()
+                    ->where('aircraft_seat_id', $seat->getKey())
+                    ->where(function ($query): void {
+                        $query->whereHas('bookingSeats')
+                            ->orWhereHas('seatHold', fn (Builder $hold) => $hold->where('expires_at', '>', now()))
+                            ->orWhereHas('status', fn (Builder $status) => $status
+                                ->whereIn('key', ['held', 'booked'])
+                                ->whereHas('category', fn (Builder $category) => $category
+                                    ->where('key', 'flight-seat-status')));
+                    })->exists()
+            ) {
+                throw ValidationException::withMessages([
+                    'seat_class_id' => 'The cabin class cannot be changed while this seat is booked or held.',
+                ]);
+            }
+
+            $updated = parent::update($id, $this->normalizeSeatData($data));
+            $this->seatManagement->generateInventoryForAircraft($newAircraftId);
+
+            return $updated;
+        });
     }
 
     public function findById(int $id): AircraftSeat
@@ -177,13 +222,14 @@ class AircraftSeats extends Common
         $normalizedSeatNumber = mb_strtoupper(trim($data['seat_number']), 'UTF-8');
         $duplicateSeat = AircraftSeat::query()
             ->where('aircraft_id', $data['aircraft_id'])
+            ->where('seat_class_id', $data['seat_class_id'])
             ->where('seat_number', $normalizedSeatNumber)
             ->when($aircraftSeatId !== null, fn ($query) => $query->where('id', '!=', $aircraftSeatId))
             ->exists();
 
         if ($duplicateSeat) {
             throw ValidationException::withMessages([
-                'seat_number' => 'This seat number is already assigned to the selected aircraft.',
+                'seat_number' => 'This seat number is already assigned to this cabin on the selected aircraft.',
             ]);
         }
 

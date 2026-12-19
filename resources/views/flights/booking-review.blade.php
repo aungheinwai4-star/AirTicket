@@ -33,7 +33,8 @@
         <div
             data-seat-hold-countdown
             data-hold-expires-at="{{ $booking['seatHoldExpiresAt'] ?? '' }}"
-            data-expired-url="{{ route('flights.seat-hold-expired', $booking['bookingQuery'] + ['seat_hold_expired' => 1]) }}"
+            data-expired-url="{{ route('flights.seat-hold-expired', $booking['bookingQuery'] + ['seat_hold_expired' => 1], false) }}"
+            data-seat-selection-url="{{ route('flights.seats', $booking['bookingQuery'] + ['seat_hold_expired' => 1], false) }}"
             class="mb-6 flex justify-end"
             hidden
         >

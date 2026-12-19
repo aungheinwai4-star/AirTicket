@@ -10,24 +10,31 @@
     $status = $refund->status?->key;
 @endphp
 <section class="mx-auto max-w-5xl space-y-5" aria-labelledby="refund-details-heading">
+    @include('dashboard.payments.partials.feedback')
     <nav class="text-xs font-medium text-slate-500" aria-label="Breadcrumb">
         <a href="{{ route('role.dashboard') }}" class="hover:text-blue-700">Dashboard</a>
-        <span class="mx-1.5">›</span><a href="{{ route('role.refunds.index') }}" class="hover:text-blue-700">Refund Management</a>
+        <span class="mx-1.5">›</span><a href="{{ route('role.payments.index') }}" class="hover:text-blue-700">Payment Management</a>
+        <span class="mx-1.5">›</span><a href="{{ route('role.refunds.index') }}" class="hover:text-blue-700">Refunds</a>
         <span class="mx-1.5">›</span><span class="text-slate-700">Details</span>
     </nav>
-    @if (session('status'))
-        <div role="status" class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{{ session('status') }}</div>
-    @endif
-    @if ($errors->any())
-        <div role="alert" class="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{{ $errors->first() }}</div>
-    @endif
-
     <header class="flex flex-wrap items-end justify-between gap-3">
         <div>
             <h1 id="refund-details-heading" class="text-2xl font-bold tracking-tight text-[#122b56]">Refund Details</h1>
             <p class="mt-1 font-mono text-sm text-slate-500">REF{{ str_pad((string) $refund->id, 8, '0', STR_PAD_LEFT) }}</p>
         </div>
-        <span class="rounded-full bg-blue-100 px-3 py-1 text-xs font-bold text-blue-800">{{ $refund->status?->label ?: 'Unknown' }}</span>
+        <div class="flex flex-wrap items-center gap-2">
+            @if ($payment)
+                <a href="{{ route('role.payments.show', ['payment' => $payment->transaction_reference ?: $payment->gateway_transaction_id ?: $payment->getKey()]) }}" class="inline-flex min-h-9 items-center gap-2 rounded-lg border border-blue-200 bg-white px-3 text-sm font-semibold text-blue-700 hover:bg-blue-50">
+                    <x-icon name="credit-card" class="h-4 w-4" />Original Payment
+                </a>
+            @endif
+            @if ($booking && ($booking->pnr || $booking->booking_reference))
+                <a href="{{ route('role.bookings.show', ['booking' => $booking->pnr ?: $booking->booking_reference]) }}" class="inline-flex min-h-9 items-center gap-2 rounded-lg border border-blue-200 bg-white px-3 text-sm font-semibold text-blue-700 hover:bg-blue-50">
+                    <x-icon name="ticket" class="h-4 w-4" />Booking
+                </a>
+            @endif
+            <span class="rounded-full bg-blue-100 px-3 py-1 text-xs font-bold text-blue-800">{{ $refund->status?->label ?: 'Unknown' }}</span>
+        </div>
     </header>
 
     <article class="surface-card overflow-hidden shadow-sm">
@@ -49,9 +56,27 @@
                     Original Payment
                 </h2>
                 <dl class="grid grid-cols-1 gap-1.5 text-sm">
-                    <div class="min-w-0 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"><dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Booking</dt><dd class="mt-0.5 break-words text-sm font-medium leading-4 text-slate-800">{{ $booking?->pnr ?: $booking?->booking_reference ?: '—' }}</dd></div>
+                    <div class="min-w-0 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2">
+                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Booking</dt>
+                        <dd class="mt-0.5 break-words text-sm font-medium leading-4 text-slate-800">
+                            @if ($booking && ($booking->pnr || $booking->booking_reference))
+                                <a href="{{ route('role.bookings.show', ['booking' => $booking->pnr ?: $booking->booking_reference]) }}" class="text-blue-700 hover:underline">{{ $booking->pnr ?: $booking->booking_reference }}</a>
+                            @else
+                                —
+                            @endif
+                        </dd>
+                    </div>
                     <div class="min-w-0 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"><dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Customer</dt><dd class="mt-0.5 break-words text-sm font-medium leading-4 text-slate-800">{{ $booking?->user?->name ?: $booking?->contact_email ?: '—' }}</dd></div>
-                    <div class="min-w-0 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"><dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Payment reference</dt><dd class="mt-0.5 break-all font-mono text-xs font-medium leading-4 text-slate-800">{{ $payment?->transaction_reference ?: '—' }}</dd></div>
+                    <div class="min-w-0 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2">
+                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Payment reference</dt>
+                        <dd class="mt-0.5 break-all font-mono text-xs font-medium leading-4 text-slate-800">
+                            @if ($payment)
+                                <a href="{{ route('role.payments.show', ['payment' => $payment->transaction_reference ?: $payment->gateway_transaction_id ?: $payment->getKey()]) }}" class="text-blue-700 hover:underline">{{ $payment->transaction_reference ?: $payment->gateway_transaction_id ?: 'PAY'.str_pad((string) $payment->getKey(), 6, '0', STR_PAD_LEFT) }}</a>
+                            @else
+                                —
+                            @endif
+                        </dd>
+                    </div>
                     <div class="min-w-0 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"><dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Stripe Payment Intent ID</dt><dd class="mt-0.5 break-all font-mono text-xs font-medium leading-4 text-slate-800">{{ $payment?->gateway_name === 'stripe' ? $payment?->gateway_transaction_id : 'Not a Stripe payment' }}</dd></div>
                     <div class="min-w-0 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"><dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Payment method</dt><dd class="mt-0.5 text-sm font-medium leading-4 text-slate-800">{{ $payment?->display_method ?: '—' }}</dd></div>
                     <div class="min-w-0 rounded-lg border border-indigo-100 bg-indigo-50/70 px-3 py-2"><dt class="text-[10px] font-semibold uppercase tracking-wide text-indigo-700">Original amount</dt><dd class="mt-0.5 text-sm font-semibold tabular-nums leading-4 text-slate-900">{{ number_format((float) ($payment?->amount ?? 0), 2) }} {{ $currency }}</dd></div>

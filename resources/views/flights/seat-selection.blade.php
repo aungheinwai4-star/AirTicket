@@ -84,7 +84,8 @@
     <div
         data-seat-hold-countdown
         data-hold-expires-at="{{ $seatHoldExpiresAt ?? '' }}"
-        data-expired-url="{{ route('flights.seat-hold-expired', ['booking_id' => $booking->getKey(), 'seat_hold_expired' => 1]) }}"
+        data-expired-url="{{ route('flights.seat-hold-expired', ['booking_id' => $booking->getKey(), 'seat_hold_expired' => 1], false) }}"
+        data-seat-selection-url="{{ route('flights.seats', ['booking_id' => $booking->getKey(), 'seat_hold_expired' => 1], false) }}"
         class="mx-auto mt-5 flex max-w-[1440px] justify-end sm:mx-6 lg:mx-8"
         hidden
     >
@@ -278,8 +279,8 @@
                                         $seatColumnCount = $seatColumns->count();
                                         $isFirstClass = $legMap['is_first_class'];
                                         $isBusinessClass = $legMap['is_business_class'];
-                                        $aisleAfter = (int) ceil($seatColumnCount / 2);
-                                        $seatGridColumns = $isFirstClass || $seatColumnCount <= 1
+                                        $aisleAfter = $isFirstClass ? 2 : (int) ceil($seatColumnCount / 2);
+                                        $seatGridColumns = $seatColumnCount <= 1
                                             ? "2rem repeat({$seatColumnCount}, minmax(0, 1fr))"
                                             : "2rem repeat({$aisleAfter}, minmax(0, 1fr)) 1.5rem repeat(" . ($seatColumnCount - $aisleAfter) . ", minmax(0, 1fr))";
                                     @endphp
@@ -302,13 +303,13 @@
                                                 <span aria-hidden="true"></span>
                                                 @foreach ($seatColumns as $columnIndex => $column)
                                                     <span class="text-center text-xs font-extrabold uppercase text-[#142f72]">{{ $column }}</span>
-                                                    @if (! $isFirstClass && $seatColumnCount > 1 && $columnIndex + 1 === $aisleAfter)
+                                                    @if ($seatColumnCount > 1 && $columnIndex + 1 === $aisleAfter)
                                                         <span aria-hidden="true"></span>
                                                     @endif
                                                 @endforeach
 
                                                 @foreach ($legMap['rows'] as $row)
-                                                    <span class="text-center text-xs font-bold text-[#142f72]">{{ $row['number'] }}</span>
+                                                    <span class="bg-transparent text-center text-xs font-bold !text-[#142f72]">{{ $row['number'] }}</span>
                                                     @foreach ($seatColumns as $columnIndex => $column)
                                                         @php
                                                             $seatEntry = $row['seats']->first(fn ($entry) => $entry['column'] === $column);
@@ -319,6 +320,7 @@
                                                                 $seatLabel = $seat->aircraftSeat->seat_number;
                                                                 $seatClassLabel = $seat->aircraftSeat->seatClass->label;
                                                                 $seatTypeLabel = $seat->aircraftSeat->seatType?->label;
+                                                                $seatClassColor = \App\Support\SeatClassColors::forKey($seat->aircraftSeat->seatClass?->key);
                                                                 $seatIsBooked = $seat->status?->key === 'booked' || $seat->bookingSeats->isNotEmpty();
                                                                 $seatStateLabel = $seat->customer_selectable
                                                                     ? 'Available'
@@ -332,12 +334,12 @@
                                                                 :aria-label="'Seat {{ $seatLabel }}, {{ $seatClassLabel }}{{ $seatTypeLabel ? ', '.$seatTypeLabel : '' }}. ' + (isSeatSelected({{ $leg->getKey() }}, {{ $seat->getKey() }}) ? 'Selected' : @js($seatStateLabel)) + '. {{ $booking->currency->value }} ' + (hasPrice(@js($seat->customer_seat_prices)) ? priceFor(@js($seat->customer_seat_prices)) : 'price unavailable')"
                                                                 :title="'Seat {{ $seatLabel }} · {{ $seatClassLabel }} · {{ $booking->currency->value }} ' + (hasPrice(@js($seat->customer_seat_prices)) ? priceFor(@js($seat->customer_seat_prices)) : '—')"
                                                                 :class="!{{ $seat->customer_selectable ? 'true' : 'false' }} ? 'cursor-not-allowed' : 'hover:border-blue-500'"
-                                                                :style="isSeatSelected({{ $leg->getKey() }}, {{ $seat->getKey() }}) ? 'background: linear-gradient(180deg, #38bdf8 0%, #2563eb 100%); border-color: #1d4ed8; color: #ffffff' : ({{ $seat->customer_selectable ? 'true' : 'false' }} ? 'background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%); border-color: #cbd5e1; color: {{ $row['number'] <= 3 ? '#0b347b' : '#60a5fa' }}' : (@js($seatIsBooked) ? 'background: linear-gradient(180deg, #cbd5e1 0%, #94a3b8 100%); border-color: #94a3b8; color: #475569' : 'background: repeating-linear-gradient(135deg, #dbeafe 0px, #dbeafe 5px, #bfdbfe 5px, #bfdbfe 10px); border-color: #bfdbfe; color: #3b82f6'))"
+                                                                :style="isSeatSelected({{ $leg->getKey() }}, {{ $seat->getKey() }}) ? 'background: linear-gradient(180deg, #38bdf8 0%, #2563eb 100%); border-color: #1d4ed8; color: #ffffff' : ({{ $seat->customer_selectable ? 'true' : 'false' }} ? 'background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%); border-color: #cbd5e1; color: {{ $seatClassColor }}' : (@js($seatIsBooked) ? 'background: linear-gradient(180deg, #cbd5e1 0%, #94a3b8 100%); border-color: #94a3b8; color: #475569' : 'background: repeating-linear-gradient(135deg, #dbeafe 0px, #dbeafe 5px, #bfdbfe 5px, #bfdbfe 10px); border-color: #bfdbfe; color: #3b82f6'))"
                                                                 class="mx-auto flex h-9 w-10 items-center justify-center rounded-lg border shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed"
                                                             >
                                                                 <svg x-show="isSeatSelected({{ $leg->getKey() }}, {{ $seat->getKey() }})" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
                                                                 <svg x-show="!isSeatSelected({{ $leg->getKey() }}, {{ $seat->getKey() }}) && @js($seatIsBooked)" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
-                                                                <svg x-show="!isSeatSelected({{ $leg->getKey() }}, {{ $seat->getKey() }}) && {{ $seat->customer_selectable ? 'true' : 'false' }}" class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v7H7V5ZM5 10h14v5a2 2 0 0 1-2 2h-1v3h-2v-3h-4v3H8v-3H7a2 2 0 0 1-2-2v-5Z"/></svg>
+                                                                <svg x-show="!isSeatSelected({{ $leg->getKey() }}, {{ $seat->getKey() }}) && {{ $seat->customer_selectable ? 'true' : 'false' }}" class="h-5 w-5 translate-y-0.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v7H7V5ZM5 10h14v5a2 2 0 0 1-2 2h-1v3h-2v-3h-4v3H8v-3H7a2 2 0 0 1-2-2v-5Z"/></svg>
                                                             </button>
                                                         @elseif ($isBusinessClass)
                                                             <button
@@ -352,7 +354,7 @@
                                                         @else
                                                             <span aria-hidden="true"></span>
                                                         @endif
-                                                        @if (! $isFirstClass && $seatColumnCount > 1 && $columnIndex + 1 === $aisleAfter)
+                                                        @if ($seatColumnCount > 1 && $columnIndex + 1 === $aisleAfter)
                                                             <span aria-hidden="true"></span>
                                                         @endif
                                                     @endforeach

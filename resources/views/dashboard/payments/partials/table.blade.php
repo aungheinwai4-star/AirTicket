@@ -17,7 +17,11 @@
                 @forelse ($payments as $index => $payment)
                     <tr class="text-slate-700 transition hover:bg-slate-50">
                         <td class="px-4 py-3.5 text-slate-500">{{ ($payments->firstItem() ?? 1) + $index }}</td>
-                        <td class="whitespace-nowrap px-4 py-3.5 font-semibold text-[#18315d]">{{ $payment['payment_id'] }}</td>
+                        <td class="whitespace-nowrap px-4 py-3.5 font-semibold text-[#18315d]">
+                            <a href="{{ route('role.payments.show', ['payment' => $payment['payment_id']]) }}" class="rounded-sm hover:text-blue-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" aria-label="View payment {{ $payment['payment_id'] }}">
+                                {{ $payment['payment_id'] }}
+                            </a>
+                        </td>
                         <td class="whitespace-nowrap px-4 py-3.5">{{ $payment['customer'] }}</td>
                         <td class="whitespace-nowrap px-4 py-3.5 font-semibold">{{ $payment['currency'] }} {{ number_format($payment['amount'], 2) }}</td>
                         <td class="whitespace-nowrap px-4 py-3.5">{{ $payment['method'] }}</td>

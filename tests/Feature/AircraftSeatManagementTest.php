@@ -96,6 +96,41 @@ class AircraftSeatManagementTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_aircraft_can_have_the_same_seat_number_in_different_cabins(): void
+    {
+        $user = $this->createSeatManager();
+        $references = $this->createSeatReferences();
+        $businessClass = $this->createMasterDataItem('seat-class', 'business', 'Business');
+        $role = ['roleSlug' => 'seat-manager'];
+
+        $this->actingAs($user)
+            ->post(route('role.seats.aircraft-seats.store', $role), [
+                'aircraft_id' => $references['aircraft']->getKey(),
+                'seat_class_id' => $references['seatClass']->getKey(),
+                'seat_number' => '1A',
+                'is_active' => '1',
+            ])
+            ->assertRedirect(route('role.seats.aircraft-seats.index', $role))
+            ->assertSessionHasNoErrors();
+
+        $this->post(route('role.seats.aircraft-seats.store', $role), [
+            'aircraft_id' => $references['aircraft']->getKey(),
+            'seat_class_id' => $businessClass->getKey(),
+            'seat_number' => '1A',
+            'is_active' => '1',
+        ])
+            ->assertRedirect(route('role.seats.aircraft-seats.index', $role))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(
+            2,
+            AircraftSeat::query()
+                ->where('aircraft_id', $references['aircraft']->getKey())
+                ->where('seat_number', '1A')
+                ->count()
+        );
+    }
+
     private function createSeatManager(): User
     {
         $permission = Permission::create(['name' => 'manage flights', 'guard_name' => 'web']);
@@ -140,11 +175,10 @@ class AircraftSeatManagementTest extends TestCase
 
     private function createMasterDataItem(string $categoryKey, string $key, string $value): MasterDataItem
     {
-        $category = MasterDataCategory::create([
-            'key' => $categoryKey,
-            'name' => $value,
-            'is_active' => true,
-        ]);
+        $category = MasterDataCategory::firstOrCreate(
+            ['key' => $categoryKey],
+            ['name' => $value, 'is_active' => true]
+        );
 
         return MasterDataItem::create([
             'master_data_category_id' => $category->id,

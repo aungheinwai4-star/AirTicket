@@ -4,7 +4,7 @@
 
 @section('content')
 <section class="space-y-5" aria-labelledby="payment-history-heading">
-    @include('dashboard.payments.partials.navigation')
+    @include('dashboard.payments.partials.feedback')
 
     <nav class="text-xs font-medium text-slate-500" aria-label="Breadcrumb">
         <a href="{{ route('role.dashboard') }}" class="hover:text-blue-700">Dashboard</a>
@@ -52,7 +52,11 @@
                 <tbody class="divide-y divide-slate-100">
                     @forelse ($history as $record)
                         <tr class="text-slate-700 hover:bg-slate-50">
-                            <td class="whitespace-nowrap px-4 py-3.5 font-semibold text-[#18315d]">{{ $record['payment_id'] }}</td>
+                            <td class="whitespace-nowrap px-4 py-3.5 font-semibold text-[#18315d]">
+                                <a href="{{ route('role.payments.show', ['payment' => $record['payment_id']]) }}" class="rounded-sm hover:text-blue-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                                    {{ $record['payment_id'] }}
+                                </a>
+                            </td>
                             <td class="px-4 py-3.5">{{ $record['remarks'] !== '' ? 'Verification updated' : 'Status updated' }}</td>
                             <td class="px-4 py-3.5">{{ $record['previous_status'] }}</td>
                             <td class="px-4 py-3.5">{{ $record['status'] }}</td>
