@@ -38,12 +38,13 @@ class FlightSeatManagementTest extends TestCase
         $this->post(route('role.seats.flight-seats.store', $role), [
             'flight_id' => $references['flight']->id,
             'aircraft_seat_id' => $references['aircraftSeat']->id,
-            'status_id' => $references['available']->id,
+            'status_id' => $references['blocked']->id,
         ])
             ->assertRedirect(route('role.seats.flight-seats.index', $role))
             ->assertSessionHasNoErrors();
 
         $flightSeat = FlightSeat::query()->firstOrFail();
+        $this->assertSame($references['available']->id, $flightSeat->status_id);
 
         $this->get(route('role.seats.flight-seats.show', $role + ['flightSeat' => $flightSeat->id]))
             ->assertOk()

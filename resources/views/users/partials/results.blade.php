@@ -51,7 +51,7 @@
                             <td class="whitespace-nowrap px-5 py-3.5 text-sm text-slate-500">{{ $user->created_at?->format('M j, Y') }}</td>
                             <td class="px-5 py-3.5 sm:px-6">
                                 <div class="flex justify-end gap-1">
-                                    <a href="{{ route('role.users.show', ['user' => $user]) }}" class="icon-button" aria-label="View {{ $user->name }}"><x-icon name="arrow-up-right" class="h-4 w-4" /></a>
+                                    <a href="{{ route('role.users.show', ['user' => $user]) }}" class="icon-button" aria-label="View {{ $user->name }}"><x-icon name="eye" class="h-4 w-4" /></a>
                                     @can('update', $user)
                                         <a href="{{ route('role.users.edit', ['user' => $user]) }}" class="icon-button" aria-label="Edit {{ $user->name }}"><x-icon name="pencil" class="h-4 w-4" /></a>
                                     @endcan

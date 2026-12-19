@@ -22,6 +22,9 @@ use Illuminate\Validation\ValidationException;
 class CustomerSeatSelection
 {
     private const HOLD_DURATION_MINUTES = 2;
+    private const LAYOUT_COLUMNS = ['A', 'B', 'C'];
+    private const BUSINESS_LAYOUT_COLUMNS = ['A', 'B', 'C', 'D'];
+    private const BUSINESS_LAYOUT_ROWS = [1, 2, 3, 4, 5];
     private ?array $seatRulesByClass = null;
 
     public function __construct(
@@ -201,23 +204,33 @@ class CustomerSeatSelection
                 );
             }
 
-            $rows = $seats
-                ->sortBy(fn (FlightSeat $seat): string => \sprintf(
-                    '%08d-%s-%s',
-                    $seat->aircraftSeat->row_number ?? 0,
-                    $seat->aircraftSeat->seat_column ?? '',
-                    $seat->aircraftSeat->seat_number
-                ))
-                ->groupBy(fn (FlightSeat $seat): int => (int) ($seat->aircraftSeat->row_number ?? 0))
-                ->map(fn (Collection $rowSeats, int $rowNumber): array => [
-                    'number' => $rowNumber > 0 ? $rowNumber : '—',
-                    'seats' => $rowSeats->values(),
-                ])
-                ->values();
+            $legCabin = $legFares
+                ->firstWhere('booking_leg_id', $leg->getKey())
+                ?->fare
+                ?->seatClass
+                ?->key;
+            $isFirstClass = $this->isFirstClassCabin($legCabin);
+            $isBusinessClass = $this->isBusinessCabin($legCabin);
+            $rows = $this->layoutRows($seats, $legCabin);
 
             $seatMaps[$leg->getKey()] = [
                 'leg' => $leg,
                 'rows' => $rows,
+                'columns' => $isFirstClass
+                    ? array_values(self::LAYOUT_COLUMNS)
+                    : ($isBusinessClass
+                        ? array_values(self::BUSINESS_LAYOUT_COLUMNS)
+                        : $rows
+                        ->flatMap(fn (array $row) => $row['seats']->map(
+                            fn (array $entry) => $entry['column']
+                        ))
+                        ->filter()
+                        ->unique()
+                        ->sort()
+                        ->values()
+                        ->all()),
+                'is_first_class' => $isFirstClass,
+                'is_business_class' => $isBusinessClass,
             ];
         }
 
@@ -232,6 +245,90 @@ class CustomerSeatSelection
                 ? $currentHolds->min(fn (SeatHold $hold): int => $hold->expires_at->getTimestamp()) * 1000
                 : null,
         ];
+    }
+
+    private function layoutRows(Collection $seats, ?string $cabin): Collection
+    {
+        if ($this->isBusinessCabin($cabin)) {
+            $seats = $seats->filter(
+                fn (FlightSeat $seat): bool => $this->isBusinessCabin(
+                    $seat->aircraftSeat->seatClass?->key
+                )
+            );
+
+            return collect(self::BUSINESS_LAYOUT_ROWS)
+                ->map(function (int $rowNumber) use ($seats): array {
+                    $rowSeats = collect(self::BUSINESS_LAYOUT_COLUMNS)
+                        ->map(function (string $column) use ($seats, $rowNumber): array {
+                            $seat = $seats->first(function (FlightSeat $seat) use ($rowNumber, $column): bool {
+                                $seatRow = $seat->aircraftSeat->row_number
+                                    ?? (int) preg_replace('/[A-Z]+$/', '', $seat->aircraftSeat->seat_number);
+                                $seatColumn = strtoupper((string) (
+                                    $seat->aircraftSeat->seat_column
+                                    ?: preg_replace('/^\d+/', '', $seat->aircraftSeat->seat_number)
+                                ));
+
+                                return (int) $seatRow === $rowNumber && $seatColumn === $column;
+                            });
+
+                            return [
+                                'seat' => $seat,
+                                'column' => $column,
+                            ];
+                        })
+                        ->values();
+
+                    return [
+                        'number' => $rowNumber,
+                        'seats' => $rowSeats,
+                    ];
+                })
+                ->values();
+        }
+
+        if ($this->isFirstClassCabin($cabin)) {
+            $seats = $seats->filter(
+                fn (FlightSeat $seat): bool => $this->isFirstClassCabin(
+                    $seat->aircraftSeat->seatClass?->key
+                )
+            );
+        }
+
+        return $seats
+            ->sortBy(fn (FlightSeat $seat): string => \sprintf(
+                '%08d-%s-%s',
+                $seat->aircraftSeat->row_number ?? 0,
+                $seat->aircraftSeat->seat_column ?? '',
+                $seat->aircraftSeat->seat_number
+            ))
+            ->groupBy(fn (FlightSeat $seat): int => (int) ($seat->aircraftSeat->row_number ?? 0))
+            ->map(fn (Collection $rowSeats, int $rowNumber): array => [
+                'number' => $rowNumber > 0 ? $rowNumber : '—',
+                'seats' => $rowSeats
+                    ->map(fn (FlightSeat $seat): array => [
+                        'seat' => $seat,
+                        'column' => strtoupper((string) (
+                            $seat->aircraftSeat->seat_column
+                            ?: preg_replace('/^\d+/', '', $seat->aircraftSeat->seat_number)
+                        )),
+                    ])
+                    ->values(),
+            ])
+            ->values();
+    }
+
+    private function isFirstClassCabin(?string $cabin): bool
+    {
+        $normalized = strtolower(preg_replace('/[^a-z0-9]+/', '', (string) $cabin));
+
+        return \in_array($normalized, ['first', 'firstclass'], true);
+    }
+
+    private function isBusinessCabin(?string $cabin): bool
+    {
+        $normalized = strtolower(preg_replace('/[^a-z0-9]+/', '', (string) $cabin));
+
+        return \in_array($normalized, ['business', 'businessclass'], true);
     }
 
     public function saveSelection(?User $user, int $bookingId, array $selections, ?string $guestToken = null): Booking

@@ -14,5 +14,6 @@ class SeatLayout extends BaseModel
 
     public function aircraft(): BelongsTo { return $this->belongsTo(Aircraft::class); }
     public function seatMap(): HasOne { return $this->hasOne(SeatLayoutMap::class); }
+    public function cabinAssignments(): HasMany { return $this->hasMany(SeatLayoutCabin::class); }
     public function history(): HasMany { return $this->hasMany(SeatManagementHistory::class); }
 }

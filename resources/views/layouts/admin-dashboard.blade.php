@@ -212,8 +212,8 @@
             :data-open="sidebarOpen ? 'true' : 'false'"
             aria-label="Admin navigation"
         >
-            <a href="{{ route('home') }}" class="flex h-[118px] shrink-0 flex-col justify-center border-b border-white/10 px-6">
-                <div class="w-fit origin-left scale-50">
+            <a href="{{ route('home') }}" class="flex h-16 shrink-0 flex-col justify-center border-b border-white/10 px-6">
+                <div class="w-fit">
                     <span class="flex items-center gap-2">
                         <svg class="h-9 w-9 text-[#1683ff]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                             <path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/>

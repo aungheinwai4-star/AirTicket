@@ -86,6 +86,7 @@
                     return this.seatMap[seat] === 'Unavailable' ? 'blocked' : 'available';
                 },
                 setSeatType(seat) {
+                    if (['held', 'booked'].includes(this.seatState(seat))) return;
                     this.seatMap[seat] = this.currentSeatType;
                     if (this.hasSelectedFlight) {
                         this.seatStates[seat] = this.currentSeatType === 'Unavailable'
@@ -184,10 +185,19 @@
                             </header>
                             <div class="seat-map-cabin-shell mx-auto w-full max-w-[520px] border-x-[7px] border-t-[7px] px-3 pb-4 pt-5 shadow-[inset_0_8px_24px_rgba(59,130,246,0.08)] sm:px-5">
                                 <div class="seat-map-cabin-scroll">
-                                    <div class="seat-map-grid mx-auto" role="grid" aria-label="Seat layout map">
+                                    <div
+                                        class="seat-map-grid mx-auto"
+                                        role="grid"
+                                        aria-label="Seat layout map"
+                                        @if ($is_first_class)
+                                            style="width: 100%; grid-template-columns: 2rem repeat(3, minmax(0, 1fr)); column-gap: 0; row-gap: .5rem"
+                                        @elseif ($is_business_class)
+                                            style="width: 100%; grid-template-columns: 2rem repeat(4, minmax(0, 1fr)); column-gap: 0; row-gap: .5rem"
+                                        @endif
+                                    >
                                         <span aria-hidden="true"></span>
                                         @foreach ($seatColumns as $column)
-                                            @if ($column === 'D')
+                                            @if ($column === 'D' && ! $is_business_class)
                                                 <span class="seat-map-aisle" aria-hidden="true"></span>
                                             @endif
                                             <span class="pb-1 text-center text-xs font-extrabold uppercase text-[#142f72]">{{ $column }}</span>
@@ -200,7 +210,7 @@
                                                 'text-[#142f72]' => !in_array($rowNumber, $emergencyExitRows, true),
                                             ]) aria-label="Row {{ $rowNumber }}{{ in_array($rowNumber, $emergencyExitRows, true) ? ', emergency exit row' : '' }}">{{ $rowNumber }}</span>
                                             @foreach ($rowSeats as $seat)
-                                                @if (str_ends_with($seat, 'D'))
+                                                @if (str_ends_with($seat, 'D') && ! $is_business_class)
                                                     <span class="seat-map-aisle" aria-hidden="true"></span>
                                                 @endif
                                                 <div class="relative">
@@ -214,14 +224,24 @@
                                                         :data-seat-type="seatMap['{{ $seat }}']"
                                                         data-seat-state="{{ $seatStates[$seat] ?? 'blocked' }}"
                                                         :data-seat-state="seatState('{{ $seat }}')"
+                                                        :disabled="['held', 'booked'].includes(seatState('{{ $seat }}'))"
+                                                        :aria-disabled="['held', 'booked'].includes(seatState('{{ $seat }}'))"
                                                         :aria-label="'Seat {{ $seat }}: ' + seatMap['{{ $seat }}'] + ', ' + seatState('{{ $seat }}')"
                                                         :aria-describedby="activeSeat === '{{ $seat }}' ? 'seat-detail-tooltip' : null"
                                                         :title="'Seat {{ $seat }} · ' + seatMap['{{ $seat }}'] + ' · ' + seatState('{{ $seat }}')"
-                                                        class="seat-map-seat flex items-center justify-center rounded-lg transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+                                                        :style="seatState('{{ $seat }}') === 'held'
+                                                            ? 'height: 2.25rem; width: 2.5rem; background: linear-gradient(180deg, #38bdf8 0%, #2563eb 100%); border-color: #1d4ed8; color: #ffffff; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); transform: none; filter: none'
+                                                            : (seatState('{{ $seat }}') === 'booked'
+                                                                ? 'height: 2.25rem; width: 2.5rem; background: linear-gradient(180deg, #cbd5e1 0%, #94a3b8 100%); border-color: #94a3b8; color: #475569; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); transform: none; filter: none'
+                                                                : (seatState('{{ $seat }}') === 'blocked'
+                                                                    ? 'height: 2.25rem; width: 2.5rem; background: repeating-linear-gradient(135deg, #dbeafe 0px, #dbeafe 5px, #bfdbfe 5px, #bfdbfe 10px); border-color: #bfdbfe; color: #3b82f6; box-shadow: none; transform: none; filter: none'
+                                                                    : 'height: 2.25rem; width: 2.5rem; background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%); border-color: #cbd5e1; color: {{ $rowNumber <= 3 ? '#0b347b' : '#60a5fa' }}; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); transform: none; filter: none'))"
+                                                        :class="['held', 'booked'].includes(seatState('{{ $seat }}')) ? 'cursor-not-allowed' : 'hover:border-blue-500'"
+                                                        class="seat-map-seat flex items-center justify-center rounded-lg transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed"
                                                     >
-                                                        <svg x-show="seatState('{{ $seat }}') === 'available'" class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v7H7V5ZM5 10h14v5a2 2 0 0 1-2 2h-1v3h-2v-3h-4v3H8v-3H7a2 2 0 0 1-2-2v-5Z"/></svg>
-                                                        <svg x-show="seatState('{{ $seat }}') === 'held'" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
+                                                        <svg x-show="seatState('{{ $seat }}') === 'held'" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
                                                         <svg x-show="seatState('{{ $seat }}') === 'booked'" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+                                                        <svg x-show="seatState('{{ $seat }}') === 'available'" class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v7H7V5ZM5 10h14v5a2 2 0 0 1-2 2h-1v3h-2v-3h-4v3H8v-3H7a2 2 0 0 1-2-2v-5Z"/></svg>
                                                     </button>
                                                     <input type="hidden" name="seat_map[{{ $seat }}]" x-model="seatMap['{{ $seat }}']">
                                                 </div>

@@ -16,10 +16,12 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\SeatHold;
 use App\Models\SeatLayout;
+use App\Models\SeatLayoutCabin;
 use App\Models\SeatLayoutMap;
 use App\Models\User;
 use App\Services\SeatManagement;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Database\QueryException;
 use Tests\TestCase;
 
 class SeatManagementTest extends TestCase
@@ -60,6 +62,35 @@ class SeatManagementTest extends TestCase
             ->assertSee('Reset unavailable seats?', false)
             ->assertSee('>OK</button>', false)
             ->assertSee('>Cancel</button>', false);
+    }
+
+    public function test_customer_hold_is_visible_as_held_on_admin_seat_map(): void
+    {
+        $manager = $this->createSeatManager();
+        $fixtures = $this->createLiveSeatMapFixtures($manager);
+        $heldSeat = FlightSeat::query()
+            ->where('flight_id', $fixtures['flight']->getKey())
+            ->whereHas('aircraftSeat', fn ($query) => $query->where('seat_number', '1A'))
+            ->firstOrFail();
+        $heldSeat->update(['status_id' => $fixtures['seatStatuses']['available']->getKey()]);
+
+        $data = app(SeatManagement::class)->mapData(
+            $fixtures['layout']->getKey(),
+            $fixtures['flight']->getKey()
+        );
+
+        $this->assertSame('held', $data['seatStates']['1A']);
+
+        $this->actingAs($manager)
+            ->get(route('role.seats.map', [
+                'roleSlug' => 'seat-manager',
+                'layout' => $fixtures['layout']->getKey(),
+                'flight_id' => $fixtures['flight']->getKey(),
+            ]))
+            ->assertOk()
+            ->assertSee('data-seat-state="held"', false)
+            ->assertSee('x-show="seatState(\'1A\') === \'held\'"', false)
+            ->assertSee(':disabled="[\'held\', \'booked\'].includes(seatState(\'1A\'))"', false);
     }
 
     public function test_one_way_seat_map_save_does_not_change_round_trip_inventory(): void
@@ -196,6 +227,30 @@ class SeatManagementTest extends TestCase
             ->assertSessionHasErrors('seat_map');
 
         $this->assertSame('held', $heldSeat->fresh()->status->key);
+    }
+
+    public function test_seat_map_save_does_not_overwrite_booked_seat(): void
+    {
+        $manager = $this->createSeatManager();
+        $fixtures = $this->createLiveSeatMapFixtures($manager);
+        $seatMap = $fixtures['layout']->seatMap->seat_map;
+        $seatMap['1B'] = 'Unavailable';
+        $bookedSeat = FlightSeat::query()
+            ->where('flight_id', $fixtures['flight']->getKey())
+            ->whereHas('aircraftSeat', fn ($query) => $query->where('seat_number', '1B'))
+            ->firstOrFail();
+
+        $this->actingAs($manager)
+            ->put(route('role.seats.map.save', [
+                'roleSlug' => 'seat-manager',
+                'layout' => $fixtures['layout']->getKey(),
+            ]), [
+                'flight_id' => $fixtures['flight']->getKey(),
+                'seat_map' => $seatMap,
+            ])
+            ->assertSessionHasErrors('seat_map');
+
+        $this->assertSame('booked', $bookedSeat->fresh()->status->key);
     }
 
     public function test_seat_map_save_can_unblock_selected_flight_seat(): void
@@ -435,6 +490,264 @@ class SeatManagementTest extends TestCase
         $this->assertNotEmpty(session('admin_demo_seat_history'));
     }
 
+    public function test_first_class_layout_is_limited_to_fifteen_seats(): void
+    {
+        $manager = $this->createSeatManager();
+        $fixtures = $this->createLiveSeatMapFixtures($manager);
+        $firstClass = MasterDataItem::create([
+            'master_data_category_id' => $fixtures['economy']->master_data_category_id,
+            'key' => 'first',
+            'value' => 'First Class',
+            'label' => 'First Class',
+            'is_active' => true,
+        ]);
+        $this->actingAs($manager)
+            ->post(route('role.seats.store', ['roleSlug' => 'seat-manager']), [
+                'aircraft_id' => $fixtures['aircraft']->getKey(),
+                'layout_name' => 'First Class 15 Seat Layout',
+                'total_seats' => 16,
+                'cabins' => [$firstClass->getKey()],
+                'status' => 'Active',
+            ])
+            ->assertSessionHasErrors('total_seats');
+
+        $this->actingAs($manager)
+            ->post(route('role.seats.store', ['roleSlug' => 'seat-manager']), [
+                'aircraft_id' => $fixtures['aircraft']->getKey(),
+                'layout_name' => 'First Class 15 Seat Layout',
+                'total_seats' => 15,
+                'cabins' => [$firstClass->getKey()],
+                'status' => 'Active',
+            ])
+            ->assertRedirect();
+
+        $layout = SeatLayout::query()
+            ->where('layout_name', 'First Class 15 Seat Layout')
+            ->firstOrFail();
+        $legacyMap = [];
+        foreach (range(1, 7) as $row) {
+            foreach (['A', 'B', 'C'] as $column) {
+                $legacyMap[$row.$column] = 'First Class';
+            }
+
+        }
+        $layout->forceFill(['total_seats' => 21])->save();
+        $layout->seatMap()->update(['seat_map' => $legacyMap]);
+        $data = app(SeatManagement::class)->mapData($layout->getKey());
+
+        $this->assertSame(15, $data['layout']['total_seats']);
+        $this->assertCount(15, $data['layout']['seat_map']);
+        $this->assertTrue($data['is_first_class']);
+        $this->assertSame(['A', 'B', 'C'], $data['seatColumns']);
+        $this->assertCount(5, $data['seatRows']);
+        $this->assertCount(3, $data['seatRows'][0]);
+        $this->assertSame('2A', $data['seatRows'][1][0]);
+        $this->assertSame('2B', $data['seatRows'][1][1]);
+        $this->assertSame('2C', $data['seatRows'][1][2]);
+        $this->assertCount(21, $layout->seatMap->seat_map);
+        $this->assertSame('First Class', $layout->seatMap->seat_map['2A']);
+        $this->assertSame('First Class', $data['layout']['seat_map']['2A']);
+        $this->assertSame('First Class', $data['layout']['seat_map']['4A']);
+
+        $this->actingAs($manager)
+            ->get(route('role.seats.map', [
+                'roleSlug' => 'seat-manager',
+                'layout' => $layout->getKey(),
+            ]))
+            ->assertOk()
+            ->assertSee('grid-template-columns: 2rem repeat(3, minmax(0, 1fr))', false)
+            ->assertSee('column-gap: 0', false)
+            ->assertSee('height: 2.25rem; width: 2.5rem', false)
+            ->assertSee('data-seat="2A"', false)
+            ->assertSee('data-seat="4A"', false)
+            ->assertSee('>15</span> Seats', false)
+            ->assertDontSee('data-seat="6A"', false)
+            ->assertSee('color: #60a5fa', false);
+    }
+
+    public function test_business_layout_uses_twenty_seats_in_five_rows_and_four_columns(): void
+    {
+        $manager = $this->createSeatManager();
+        $fixtures = $this->createLiveSeatMapFixtures($manager);
+        $business = MasterDataItem::create([
+            'master_data_category_id' => $fixtures['economy']->master_data_category_id,
+            'key' => 'business',
+            'value' => 'Business',
+            'label' => 'Business Class',
+            'is_active' => true,
+        ]);
+        $layout = SeatLayout::create([
+            'aircraft_id' => $fixtures['aircraft']->getKey(),
+            'layout_name' => 'Business 20 Seat Layout',
+            'total_seats' => 20,
+            'cabins' => [$business->getKey()],
+            'status' => 'Active',
+        ]);
+        $legacyMap = [];
+        foreach (range(1, 4) as $row) {
+            foreach (['A', 'B', 'C', 'D', 'E', 'F'] as $column) {
+                if (count($legacyMap) >= 20) {
+                    break;
+                }
+                $legacyMap[$row.$column] = 'Business';
+            }
+        }
+        SeatLayoutMap::create([
+            'seat_layout_id' => $layout->getKey(),
+            'seat_map' => $legacyMap,
+        ]);
+
+        $data = app(SeatManagement::class)->mapData($layout->getKey());
+
+        $this->assertTrue($data['is_business_class']);
+        $this->assertSame(['A', 'B', 'C', 'D'], $data['seatColumns']);
+        $this->assertCount(5, $data['seatRows']);
+        $this->assertCount(4, $data['seatRows'][0]);
+        $this->assertCount(20, $data['layout']['seat_map']);
+        $this->assertArrayHasKey('5D', $data['layout']['seat_map']);
+        $this->assertArrayNotHasKey('1E', $data['layout']['seat_map']);
+        $this->assertSame('Business Class', $data['layout']['seat_map']['5D']);
+
+        $this->actingAs($manager)
+            ->get(route('role.seats.map', [
+                'roleSlug' => 'seat-manager',
+                'layout' => $layout->getKey(),
+            ]))
+            ->assertOk()
+            ->assertSee('grid-template-columns: 2rem repeat(4, minmax(0, 1fr))', false)
+            ->assertSee('data-seat="5D"', false)
+            ->assertDontSee('data-seat="1E"', false);
+    }
+
+    public function test_seat_layout_duplicate_combinations_are_rejected(): void
+    {
+        $manager = $this->createSeatManager();
+        $fixtures = $this->createLiveSeatMapFixtures($manager);
+        $economy = $fixtures['economy'];
+        $aircraft = $fixtures['aircraft'];
+        $message = 'A seat layout already exists for this airline, aircraft, and cabin class.';
+
+        $this->actingAs($manager)
+            ->post(route('role.seats.store', ['roleSlug' => 'seat-manager']), [
+                'aircraft_id' => $aircraft->getKey(),
+                'layout_name' => 'Duplicate Economy Layout',
+                'total_seats' => 180,
+                'cabins' => [$economy->getKey()],
+                'status' => 'Active',
+            ])
+            ->assertSessionHasErrors(['cabins' => $message]);
+
+        $business = MasterDataItem::create([
+            'master_data_category_id' => $economy->master_data_category_id,
+            'key' => 'business',
+            'value' => 'Business',
+            'label' => 'Business Class',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($manager)
+            ->post(route('role.seats.store', ['roleSlug' => 'seat-manager']), [
+                'aircraft_id' => $aircraft->getKey(),
+                'layout_name' => 'Business Layout',
+                'total_seats' => 12,
+                'cabins' => [$business->getKey()],
+                'status' => 'Active',
+            ])
+            ->assertRedirect();
+
+        $otherAirline = Airline::create([
+            'status_id' => $fixtures['active']->getKey(),
+            'name' => 'Other Seat Layout Airline',
+            'airline_code' => 'OSA',
+        ]);
+        $otherAircraft = Aircraft::create([
+            'airline_id' => $otherAirline->getKey(),
+            'status_id' => $fixtures['active']->getKey(),
+            'aircraft_code' => 'OSA-A1',
+            'model' => 'Other Seat Layout Aircraft',
+        ]);
+
+        $this->actingAs($manager)
+            ->post(route('role.seats.store', ['roleSlug' => 'seat-manager']), [
+                'aircraft_id' => $otherAircraft->getKey(),
+                'layout_name' => 'Other Airline Economy',
+                'total_seats' => 180,
+                'cabins' => [$economy->getKey()],
+                'status' => 'Active',
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($manager)
+            ->put(route('role.seats.update', [
+                'roleSlug' => 'seat-manager',
+                'layout' => $fixtures['layout']->getKey(),
+            ]), [
+                'aircraft_id' => $aircraft->getKey(),
+                'layout_name' => 'Updated Economy Layout',
+                'total_seats' => 180,
+                'cabins' => [$economy->getKey()],
+                'status' => 'Active',
+            ])
+            ->assertRedirect();
+
+        $existingAircraft = Aircraft::create([
+            'airline_id' => $fixtures['airline']->getKey(),
+            'status_id' => $fixtures['active']->getKey(),
+            'aircraft_code' => 'SMT-A2',
+            'model' => 'Existing Economy Aircraft',
+        ]);
+        SeatLayout::create([
+            'aircraft_id' => $existingAircraft->getKey(),
+            'layout_name' => 'Existing Economy',
+            'total_seats' => 180,
+            'cabins' => [$economy->getKey()],
+            'status' => 'Active',
+        ]);
+
+        $this->actingAs($manager)
+            ->put(route('role.seats.update', [
+                'roleSlug' => 'seat-manager',
+                'layout' => $fixtures['layout']->getKey(),
+            ]), [
+                'aircraft_id' => $existingAircraft->getKey(),
+                'layout_name' => 'Changed Into Duplicate',
+                'total_seats' => 180,
+                'cabins' => [$economy->getKey()],
+                'status' => 'Active',
+            ])
+            ->assertSessionHasErrors(['cabins' => $message]);
+    }
+
+    public function test_database_rejects_duplicate_seat_layout_cabin_assignments(): void
+    {
+        $manager = $this->createSeatManager();
+        $fixtures = $this->createLiveSeatMapFixtures($manager);
+
+        SeatLayoutCabin::create([
+            'seat_layout_id' => $fixtures['layout']->getKey(),
+            'airline_id' => $fixtures['airline']->getKey(),
+            'aircraft_id' => $fixtures['aircraft']->getKey(),
+            'cabin_id' => $fixtures['economy']->getKey(),
+        ]);
+
+        $duplicateLayout = SeatLayout::create([
+            'aircraft_id' => $fixtures['aircraft']->getKey(),
+            'layout_name' => 'Concurrent Duplicate',
+            'total_seats' => 180,
+            'cabins' => [$fixtures['economy']->getKey()],
+            'status' => 'Active',
+        ]);
+
+        $this->expectException(QueryException::class);
+
+        SeatLayoutCabin::create([
+            'seat_layout_id' => $duplicateLayout->getKey(),
+            'airline_id' => $fixtures['airline']->getKey(),
+            'aircraft_id' => $fixtures['aircraft']->getKey(),
+            'cabin_id' => $fixtures['economy']->getKey(),
+        ]);
+    }
+
     private function createSeatManager(): User
     {
         $permission = Permission::create(['name' => 'manage flights', 'guard_name' => 'web']);
@@ -583,6 +896,7 @@ class SeatManagementTest extends TestCase
             'layout',
             'aircraft',
             'airline',
+            'economy',
             'active',
             'scheduled',
             'departureAirport',

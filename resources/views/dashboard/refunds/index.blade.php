@@ -96,7 +96,11 @@
                             <td class="whitespace-nowrap px-4 py-3 font-semibold">{{ $refund->amount === null ? 'Awaiting approval' : number_format((float) $refund->amount, 2).' '.($refund->payment?->currency?->key ?: '') }}</td>
                             <td class="whitespace-nowrap px-4 py-3"><span class="rounded-full px-2.5 py-1 text-xs font-bold {{ $badgeClass }}">{{ $refund->status?->label ?: 'Unknown' }}</span></td>
                             <td class="whitespace-nowrap px-4 py-3 text-slate-600">{{ $refund->requested_at?->format('M d, Y H:i') ?: '—' }}</td>
-                            <td class="whitespace-nowrap px-4 py-3"><a href="{{ route('role.refunds.show', ['refund' => $refund->id]) }}" class="font-semibold text-blue-700 hover:underline">View</a></td>
+                            <td class="whitespace-nowrap px-4 py-3">
+                                <a href="{{ route('role.refunds.show', ['refund' => $refund->id]) }}" class="inline-flex h-8 w-8 items-center justify-center rounded-md bg-blue-50 text-blue-700 hover:bg-blue-100" aria-label="View refund" title="View refund">
+                                    <x-icon name="eye" class="h-4 w-4" />
+                                </a>
+                            </td>
                         </tr>
                     @empty
                         <tr><td colspan="8" class="px-4 py-10 text-center text-slate-500">No refunds match these filters.</td></tr>

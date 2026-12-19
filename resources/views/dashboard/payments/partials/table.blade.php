@@ -34,7 +34,7 @@
                         <td class="px-4 py-3.5 text-right">
                             <div class="inline-flex items-center gap-1.5">
                                 <a href="{{ route('role.payments.show', ['payment' => $payment['payment_id']]) }}" class="inline-flex h-8 w-8 items-center justify-center rounded-md bg-blue-50 text-blue-700 transition hover:bg-blue-100" aria-label="View payment {{ $payment['payment_id'] }}" title="View details">
-                                    <x-icon name="arrow-up-right" class="h-4 w-4" />
+                                    <x-icon name="eye" class="h-4 w-4" />
                                 </a>
                             </div>
                         </td>

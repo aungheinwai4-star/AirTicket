@@ -7,12 +7,15 @@ use App\Models\AircraftSeat;
 use App\Models\Flight;
 use App\Models\FlightSeat;
 use App\Models\SeatLayout;
+use App\Models\SeatLayoutCabin;
 use App\Models\SeatLayoutMap;
 use App\Models\SeatManagementHistory;
 use App\Models\SeatRule;
 use App\Models\MasterDataItem;
 use App\Repositories\SeatManagementRepository;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -20,18 +23,49 @@ use Illuminate\Validation\ValidationException;
 
 class SeatManagement
 {
+    private const DUPLICATE_LAYOUT_MESSAGE = 'A seat layout already exists for this airline, aircraft, and cabin class.';
     private const TYPES = ['Unavailable', 'Exit Row'];
     private const CONDITIONS = ['Window Seats', 'Aisle Seats', 'Exit Row Seats'];
 
     public function __construct(private SeatManagementRepository $repository) {}
 
-    public function layoutRules(): array
+    public function layoutRules(?int $ignoreId = null): array
     {
         return [
             'aircraft_id' => ['required', 'integer', 'exists:aircraft,id'],
             'layout_name' => ['required', 'string', 'max:120'],
-            'total_seats' => ['required', 'integer', 'between:1,600'],
-            'cabins' => ['required', 'array', 'min:1'],
+            'total_seats' => [
+                'required',
+                'integer',
+                'between:1,600',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    $cabinIds = array_map('intval', (array) request()->input('cabins', []));
+
+                    if ($this->isFirstClassOnly($cabinIds) && (int) $value !== 15) {
+                        $fail('A First Class layout must have exactly 15 seats.');
+                    }
+                },
+            ],
+            'cabins' => [
+                'required',
+                'array',
+                'min:1',
+                function (string $attribute, mixed $value, Closure $fail) use ($ignoreId): void {
+                    $aircraftId = (int) request()->input('aircraft_id');
+                    $cabinIds = array_map('intval', (array) $value);
+                    $currentLayout = $ignoreId === null
+                        ? null
+                        : SeatLayout::query()->find($ignoreId);
+
+                    if ($currentLayout !== null && (int) $currentLayout->aircraft_id === $aircraftId) {
+                        $cabinIds = array_values(array_diff($cabinIds, $currentLayout->cabins));
+                    }
+
+                    if ($this->hasDuplicateCabinCombination($aircraftId, $cabinIds, $ignoreId)) {
+                        $fail(self::DUPLICATE_LAYOUT_MESSAGE);
+                    }
+                },
+            ],
             'cabins.*' => ['required', 'integer', Rule::in($this->repository->cabinOptions()->modelKeys())],
             'status' => ['required', Rule::in(['Active', 'Inactive'])],
         ];
@@ -100,34 +134,53 @@ class SeatManagement
             'layout' => $id === null ? null : $this->layoutData($id),
             'aircraft' => $this->repository->aircraftOptions(),
             'cabins' => $this->repository->cabinOptions(),
+            'existingCabinCombinations' => $this->existingCabinCombinations($id),
         ];
     }
 
     public function createLayout(array $data): SeatLayout
     {
-        return DB::transaction(function () use ($data) {
-            $aircraft = Aircraft::query()->with('airline')->findOrFail($data['aircraft_id']);
-            $layout = SeatLayout::query()->create($this->normalizeLayout($data));
-            $layout->seatMap()->create(['seat_map' => $this->buildSeatMap($layout->total_seats, $this->cabinLabels($layout->cabins))]);
-            $this->record('Added seat layout', $aircraft->model, $layout->layout_name, $layout);
-            return $layout;
-        });
+        try {
+            return DB::transaction(function () use ($data) {
+                $aircraft = Aircraft::query()->with('airline')->findOrFail($data['aircraft_id']);
+                $layout = SeatLayout::query()->create($this->normalizeLayout($data));
+                $this->createCabinAssignments($layout, $aircraft->airline_id);
+                $layout->seatMap()->create(['seat_map' => $this->buildSeatMap($layout->total_seats, $this->cabinLabels($layout->cabins))]);
+                $this->record('Added seat layout', $aircraft->model, $layout->layout_name, $layout);
+                return $layout;
+            });
+        } catch (QueryException $exception) {
+            $this->throwDuplicateLayoutValidation($exception);
+        }
     }
 
     public function updateLayout(int $id, array $data): SeatLayout
     {
-        return DB::transaction(function () use ($id, $data) {
-            $layout = SeatLayout::query()->with(['aircraft.airline', 'seatMap'])->findOrFail($id);
-            $oldName = $layout->layout_name;
-            $oldAircraft = $layout->aircraft?->model;
-            $layout->fill($this->normalizeLayout($data));
-            $changedMap = $layout->isDirty(['total_seats', 'cabins']);
-            $layout->save();
-            if ($changedMap) $layout->seatMap()->updateOrCreate([], ['seat_map' => $this->buildSeatMap($layout->total_seats, $this->cabinLabels($layout->cabins))]);
-            $layout->load('aircraft');
-            $this->record('Updated seat layout', $layout->aircraft?->model ?? $oldAircraft, $oldName.' → '.$layout->layout_name, $layout);
-            return $layout;
-        });
+        try {
+            return DB::transaction(function () use ($id, $data) {
+                $layout = SeatLayout::query()->with(['aircraft.airline', 'seatMap'])->findOrFail($id);
+                $oldName = $layout->layout_name;
+                $oldAircraft = $layout->aircraft?->model;
+                $oldAircraftId = (int) $layout->aircraft_id;
+                $oldCabins = $layout->cabins;
+                $layout->fill($this->normalizeLayout($data));
+                $changedMap = $layout->isDirty(['total_seats', 'cabins']);
+                $aircraftChanged = $layout->isDirty('aircraft_id');
+                $cabinsChanged = $layout->isDirty('cabins');
+                $layout->save();
+
+                if ($aircraftChanged || $cabinsChanged) {
+                    $this->syncCabinAssignments($layout, $oldAircraftId, $oldCabins);
+                }
+
+                if ($changedMap) $layout->seatMap()->updateOrCreate([], ['seat_map' => $this->buildSeatMap($layout->total_seats, $this->cabinLabels($layout->cabins))]);
+                $layout->load('aircraft');
+                $this->record('Updated seat layout', $layout->aircraft?->model ?? $oldAircraft, $oldName.' → '.$layout->layout_name, $layout);
+                return $layout;
+            });
+        } catch (QueryException $exception) {
+            $this->throwDuplicateLayoutValidation($exception);
+        }
     }
 
     public function layoutData(int $id): array
@@ -140,7 +193,14 @@ class SeatManagement
         $layout = $this->repository->layouts()->findOrFail($id);
         $data = $this->serializeLayout($layout);
         $layoutMap = $data['seat_map'];
-        $map = $layoutMap;
+        $isFirstClass = $this->isFirstClassOnlyLabels($data['cabins']);
+        $isBusiness = $this->isBusinessOnlyLabels($data['cabins']);
+        $map = $isFirstClass
+            ? $this->normalizeFirstClassMap($layoutMap, true)
+            : ($isBusiness
+                ? $this->normalizeBusinessMap($layoutMap, true)
+                : $layoutMap);
+        $data['seat_map'] = $map;
         /** @var \Illuminate\Database\Eloquent\Collection<int, Flight> $flights */
         $flights = Flight::query()
             ->where('aircraft_id', $layout->aircraft_id)
@@ -168,7 +228,7 @@ class SeatManagement
                 fn ($seatType): string => $seatType === 'Unavailable'
                     ? ($data['cabins'][0] ?? 'Unavailable')
                     : $seatType,
-                $layoutMap
+                $map
             );
             $data['seat_map'] = $map;
         }
@@ -211,8 +271,14 @@ class SeatManagement
 
         return [
             'layout' => $data,
-            'seatRows' => array_chunk(array_keys($map), 6),
-            'seatColumns' => ['A', 'B', 'C', 'D', 'E', 'F'],
+            'seatRows' => $this->seatRowsForMap($layoutMap, $isFirstClass, $isBusiness),
+            'seatColumns' => $isFirstClass
+                ? ['A', 'B', 'C']
+                : ($isBusiness
+                    ? ['A', 'B', 'C', 'D']
+                    : ['A', 'B', 'C', 'D', 'E', 'F']),
+            'is_first_class' => $isFirstClass,
+            'is_business_class' => $isBusiness,
             'seatTypes' => array_values(array_unique(array_merge($data['cabins'], self::TYPES))),
             'seatTypeColors' => $this->seatTypeColors($data['cabin_ids']),
             'emergencyExitRows' => $data['total_seats'] > 24 ? [12, 13] : [],
@@ -332,6 +398,7 @@ class SeatManagement
         ])->validate()['seat_map'];
         $expected = array_keys($data['seat_map']); $actual = array_keys($validated); sort($expected); sort($actual);
         if ($expected !== $actual) throw ValidationException::withMessages(['seat_map' => 'The submitted seat map does not match this layout.']);
+        $this->assertProtectedSeatsUnchanged($layout, $data['seat_map'], $validated, $flightId);
         DB::transaction(function () use ($layout, $validated, $data, $flightId) {
             $layoutSeatMap = $data['seat_map'];
             if ($flightId !== null) {
@@ -347,6 +414,53 @@ class SeatManagement
             $this->syncMapToInventory($layout, $validated, $flightId);
             $this->record('Updated seat map', $layout->aircraft?->model, $layout->layout_name, $layout);
         });
+    }
+
+    private function assertProtectedSeatsUnchanged(
+        SeatLayout $layout,
+        array $existingMap,
+        array $submitted,
+        ?int $flightId
+    ): void {
+        $changedSeats = [];
+
+        foreach ($submitted as $seatNumber => $seatLabel) {
+            $existingLabel = $existingMap[$seatNumber] ?? null;
+            $changed = $flightId === null
+                ? $seatLabel !== $existingLabel
+                : ($seatLabel === 'Unavailable'
+                    ? $existingLabel !== 'Unavailable'
+                    : $seatLabel !== $existingLabel);
+
+            if ($changed) {
+                $changedSeats[] = $seatNumber;
+            }
+        }
+
+        if ($changedSeats === []) {
+            return;
+        }
+
+        $protectedSeat = FlightSeat::query()
+            ->whereHas('aircraftSeat', fn ($query) => $query
+                ->where('aircraft_id', $layout->aircraft_id)
+                ->whereIn('seat_number', $changedSeats))
+            ->when($flightId !== null, fn ($query) => $query->where('flight_id', $flightId))
+            ->where(function ($query): void {
+                $query->whereHas('bookingSeats')
+                    ->orWhereHas('seatHold', fn ($hold) => $hold->where('expires_at', '>', now()))
+                    ->orWhereHas('status', fn ($status) => $status
+                        ->whereIn('key', ['held', 'booked'])
+                        ->whereHas('category', fn ($category) => $category
+                            ->where('key', 'flight-seat-status')));
+            })
+            ->exists();
+
+        if ($protectedSeat) {
+            throw ValidationException::withMessages([
+                'seat_map' => 'Held and booked seats cannot be changed.',
+            ]);
+        }
     }
 
     public function resetUnavailableSeats(int $layoutId, int $flightId): void
@@ -561,11 +675,100 @@ class SeatManagement
 
     private function normalizeLayout(array $data): array
     {
+        $cabins = array_values(array_unique(array_map('intval', $data['cabins'])));
+        $isFirstClass = $this->isFirstClassOnly($cabins);
+
         return [
             'aircraft_id' => (int) $data['aircraft_id'], 'layout_name' => trim($data['layout_name']),
-            'total_seats' => (int) $data['total_seats'], 'cabins' => array_values(array_unique(array_map('intval', $data['cabins']))),
+            'total_seats' => $isFirstClass ? 15 : (int) $data['total_seats'], 'cabins' => $cabins,
             'status' => $data['status'],
         ];
+    }
+
+    private function existingCabinCombinations(?int $ignoreId): array
+    {
+        return SeatLayout::query()
+            ->when($ignoreId !== null, fn ($query) => $query->where('id', '!=', $ignoreId))
+            ->get(['aircraft_id', 'cabins'])
+            ->groupBy('aircraft_id')
+            ->map(fn ($layouts) => $layouts
+                ->flatMap(fn ($layout) => array_map('intval', $layout->cabins))
+                ->unique()
+                ->values()
+                ->all())
+            ->all();
+    }
+
+    private function hasDuplicateCabinCombination(int $aircraftId, array $cabinIds, ?int $ignoreId): bool
+    {
+        if ($aircraftId < 1 || $cabinIds === []) {
+            return false;
+        }
+
+        $cabinIds = array_map('intval', $cabinIds);
+
+        return SeatLayout::query()
+            ->where('aircraft_id', $aircraftId)
+            ->when($ignoreId !== null, fn ($query) => $query->where('id', '!=', $ignoreId))
+            ->get(['cabins'])
+            ->contains(fn ($layout) => array_intersect($cabinIds, array_map('intval', $layout->cabins)) !== []);
+    }
+
+    private function createCabinAssignments(SeatLayout $layout, int $airlineId): void
+    {
+        foreach ($layout->cabins as $cabinId) {
+            SeatLayoutCabin::query()->create([
+                'seat_layout_id' => $layout->id,
+                'airline_id' => $airlineId,
+                'aircraft_id' => $layout->aircraft_id,
+                'cabin_id' => (int) $cabinId,
+            ]);
+        }
+    }
+
+    private function syncCabinAssignments(SeatLayout $layout, int $oldAircraftId, array $oldCabins): void
+    {
+        $newAircraftId = (int) $layout->aircraft_id;
+        $newCabins = array_map('intval', $layout->cabins);
+
+        if ($oldAircraftId !== $newAircraftId) {
+            SeatLayoutCabin::query()->where('seat_layout_id', $layout->id)->delete();
+            $aircraft = Aircraft::query()->findOrFail($newAircraftId);
+            $this->createCabinAssignments($layout, (int) $aircraft->airline_id);
+            return;
+        }
+
+        $oldCabins = array_map('intval', $oldCabins);
+        $removedCabins = array_diff($oldCabins, $newCabins);
+        $addedCabins = array_diff($newCabins, $oldCabins);
+
+        if ($removedCabins !== []) {
+            SeatLayoutCabin::query()
+                ->where('seat_layout_id', $layout->id)
+                ->whereIn('cabin_id', $removedCabins)
+                ->delete();
+        }
+
+        if ($addedCabins !== []) {
+            $aircraft = Aircraft::query()->findOrFail($newAircraftId);
+            $layout->cabins = array_values($addedCabins);
+            $this->createCabinAssignments($layout, (int) $aircraft->airline_id);
+            $layout->cabins = $newCabins;
+        }
+    }
+
+    private function throwDuplicateLayoutValidation(QueryException $exception): never
+    {
+        $message = strtolower($exception->getMessage());
+
+        if (str_contains($message, 'seat_layout_cabins')
+            && (str_contains($message, 'duplicate') || str_contains($message, 'unique'))) {
+            throw ValidationException::withMessages([
+                'cabins' => [self::DUPLICATE_LAYOUT_MESSAGE],
+            ]);
+        }
+
+        throw $exception;
     }
 
     private function flightSeatQuery(int $flightId): Builder
@@ -639,12 +842,24 @@ class SeatManagement
     {
         $layout->loadMissing(['aircraft.airline', 'seatMap']);
         $cabins = $this->cabinLabels($layout->cabins ?? []);
+        $isFirstClass = $this->isFirstClassOnlyLabels($cabins);
+        $isBusiness = $this->isBusinessOnlyLabels($cabins);
+        $seatMap = $layout->seatMap?->seat_map ?? $this->buildSeatMap($layout->total_seats, $cabins);
+
+        if ($isFirstClass) {
+            $seatMap = $this->normalizeFirstClassMap($seatMap, true);
+        } elseif ($isBusiness) {
+            $seatMap = $this->normalizeBusinessMap($seatMap, true);
+        }
+
         return [
             'id' => $layout->id, 'aircraft_id' => $layout->aircraft_id, 'airline' => $layout->aircraft?->airline?->name ?? '—',
             'aircraft_type' => $layout->aircraft?->model ?? '—', 'aircraft_code' => $layout->aircraft?->aircraft_code ?? '—',
-            'layout_name' => $layout->layout_name, 'total_seats' => $layout->total_seats, 'cabins' => $cabins,
+            'layout_name' => $layout->layout_name,
+            'total_seats' => $isFirstClass ? 15 : ($isBusiness ? 20 : $layout->total_seats),
+            'cabins' => $cabins,
             'cabin_ids' => $layout->cabins ?? [], 'status' => $layout->status,
-            'seat_map' => $layout->seatMap?->seat_map ?? $this->buildSeatMap($layout->total_seats, $cabins),
+            'seat_map' => $seatMap,
             'created_at' => $layout->created_at,
         ];
     }
@@ -694,6 +909,30 @@ class SeatManagement
 
     private function buildSeatMap(int $total, array $cabins): array
     {
+        if ($this->isFirstClassOnlyLabels($cabins)) {
+            $map = [];
+
+            foreach (range(1, 5) as $row) {
+                foreach (['A', 'B', 'C'] as $column) {
+                    $map[$row.$column] = 'First Class';
+                }
+            }
+
+            return $map;
+        }
+
+        if ($this->isBusinessOnlyLabels($cabins)) {
+            $map = [];
+
+            foreach (range(1, 5) as $row) {
+                foreach (['A', 'B', 'C', 'D'] as $column) {
+                    $map[$row.$column] = 'Business Class';
+                }
+            }
+
+            return $map;
+        }
+
         $map = []; $columns = ['A', 'B', 'C', 'D', 'E', 'F'];
         for ($i = 0; $i < $total; $i++) {
             $row = intdiv($i, 6) + 1; $column = $columns[$i % 6];
@@ -703,6 +942,93 @@ class SeatManagement
             $map[$row.$column] = $type;
         }
         return $map;
+    }
+
+    private function normalizeFirstClassMap(array $map, bool $isFirstClass): array
+    {
+        if (! $isFirstClass) {
+            return $map;
+        }
+
+        $baseMap = $this->buildSeatMap(15, ['First Class']);
+        $normalized = array_replace(
+            $baseMap,
+            array_intersect_key($map, $baseMap)
+        );
+
+        return $normalized;
+    }
+
+    private function normalizeBusinessMap(array $map, bool $isBusiness): array
+    {
+        if (! $isBusiness) {
+            return $map;
+        }
+
+        $baseMap = $this->buildSeatMap(20, ['Business']);
+
+        return array_replace(
+            $baseMap,
+            array_intersect_key($map, $baseMap)
+        );
+    }
+
+    private function seatRowsForMap(array $map, bool $isFirstClass, bool $isBusiness): array
+    {
+        if ($isBusiness) {
+            return array_chunk(array_keys($map), 4);
+        }
+
+        if (! $isFirstClass) {
+            return array_chunk(array_keys($map), 6);
+        }
+
+        $rows = [];
+
+        foreach (range(1, 5) as $row) {
+            $rows[] = [
+                $row.'A',
+                $row.'B',
+                $row.'C',
+            ];
+        }
+
+        return $rows;
+    }
+
+    private function isFirstClassOnly(array $cabinIds): bool
+    {
+        if (count($cabinIds) !== 1) {
+            return false;
+        }
+
+        return $this->isFirstClassOnlyLabels($this->cabinLabels($cabinIds));
+    }
+
+    private function isFirstClassOnlyLabels(array $cabins): bool
+    {
+        return count($cabins) === 1
+            && $this->isFirstClassCabin($cabins[0] ?? null);
+    }
+
+    private function isBusinessOnlyLabels(array $cabins): bool
+    {
+        return count($cabins) === 1
+            && $this->isBusinessCabin($cabins[0] ?? null);
+    }
+
+    private function isBusinessCabin(?string $cabin): bool
+    {
+        $normalized = strtolower(preg_replace('/[^a-z0-9]+/i', '', (string) $cabin));
+
+        return \in_array($normalized, ['business', 'businessclass'], true);
+    }
+
+    private function isFirstClassCabin(?string $cabin): bool
+    {
+        $normalized = strtolower(preg_replace('/[^a-z0-9]+/i', '', (string) $cabin));
+
+        return \in_array($normalized, ['first', 'firstclass'], true);
     }
 
     private function record(string $action, ?string $aircraft, string $details, ?SeatLayout $layout = null): void

@@ -2164,6 +2164,171 @@ class FlightSearchTest extends TestCase
         $this->assertSame('160.00', $bookingData['booking']->fresh()->total_amount);
     }
 
+    public function test_first_class_seat_map_has_fifteen_seat_positions(): void
+    {
+        $flight = $this->createBookableFlight(
+            'RGN',
+            'NPT',
+            'UB',
+            'UB101',
+            now()->addDay()->toDateString(),
+            0
+        );
+
+        $firstClass = $this->createMasterDataItem('seat-class', 'first', 'First Class');
+        $firstFare = Fare::create([
+            'flight_id' => $flight->getKey(),
+            'seat_class_id' => $firstClass->getKey(),
+            'currency_id' => $this->usdCurrency->getKey(),
+            'base_fare' => '200.00',
+            'tax_amount' => '20.00',
+            'service_fee' => '5.00',
+            'total_fare' => '225.00',
+            'is_active' => true,
+        ]);
+        $blockedStatus = $this->createMasterDataItem(
+            'flight-seat-status',
+            'blocked',
+            'Blocked'
+        );
+
+        foreach ([1, 2, 3, 4, 5] as $rowNumber) {
+            foreach (['A', 'B', 'C'] as $column) {
+                $aircraftSeat = AircraftSeat::create([
+                    'aircraft_id' => $flight->aircraft_id,
+                    'seat_class_id' => $firstClass->getKey(),
+                    'seat_number' => $rowNumber.$column,
+                    'row_number' => $rowNumber,
+                    'seat_column' => $column,
+                    'is_active' => true,
+                ]);
+                FlightSeat::create([
+                    'flight_id' => $flight->getKey(),
+                    'aircraft_seat_id' => $aircraftSeat->getKey(),
+                    'status_id' => $rowNumber === 4 && $column === 'A'
+                        ? $blockedStatus->getKey()
+                        : $this->availableSeatStatus->getKey(),
+                ]);
+            }
+        }
+
+        $economySeat = AircraftSeat::create([
+            'aircraft_id' => $flight->aircraft_id,
+            'seat_class_id' => $this->economyClass->getKey(),
+            'seat_number' => '6A',
+            'row_number' => 6,
+            'seat_column' => 'A',
+            'is_active' => true,
+        ]);
+        FlightSeat::create([
+            'flight_id' => $flight->getKey(),
+            'aircraft_seat_id' => $economySeat->getKey(),
+            'status_id' => $this->availableSeatStatus->getKey(),
+        ]);
+
+        $user = User::factory()->create();
+        $bookingData = $this->createCustomerBooking($flight, $user);
+        BookingLegFare::query()
+            ->where('booking_leg_id', $bookingData['leg']->getKey())
+            ->update([
+                'fare_id' => $firstFare->getKey(),
+                'base_fare' => $firstFare->base_fare,
+                'tax_amount' => $firstFare->tax_amount,
+                'service_fee' => $firstFare->service_fee,
+                'total_fare' => $firstFare->total_fare,
+            ]);
+        $data = app(CustomerSeatSelection::class)->pageData(
+            $user,
+            $bookingData['booking']->getKey()
+        );
+        $seatMap = $data['seatMaps'][$bookingData['leg']->getKey()];
+
+        $this->assertSame(['A', 'B', 'C'], $seatMap['columns']);
+        $this->assertSame([1, 2, 3, 4, 5], $seatMap['rows']->pluck('number')->all());
+        $this->assertTrue($seatMap['is_first_class']);
+        $this->assertSame(
+            15,
+            $seatMap['rows']->sum(fn (array $row): int => $row['seats']->count())
+        );
+        $blockedSeat = $seatMap['rows'][3]['seats'][0]['seat'];
+        $this->assertFalse($blockedSeat->customer_selectable);
+
+        $this->actingAs($user)
+            ->get(route('flights.seats', ['booking_id' => $bookingData['booking']->getKey()]))
+            ->assertOk()
+            ->assertSee('Blocked (Unavailable)')
+            ->assertSee('repeating-linear-gradient(135deg, #dbeafe', false);
+        $this->assertSame('2A', $seatMap['rows'][1]['seats'][0]['seat']->aircraftSeat->seat_number);
+        $this->assertSame('4A', $seatMap['rows'][3]['seats'][0]['seat']->aircraftSeat->seat_number);
+    }
+
+    public function test_business_seat_map_has_twenty_seat_positions(): void
+    {
+        $flight = $this->createBookableFlight(
+            'RGN',
+            'NPT',
+            'UB',
+            'UB102',
+            now()->addDay()->toDateString(),
+            0
+        );
+        $businessClass = $this->createMasterDataItem('seat-class', 'business', 'Business');
+        $businessFare = Fare::create([
+            'flight_id' => $flight->getKey(),
+            'seat_class_id' => $businessClass->getKey(),
+            'currency_id' => $this->usdCurrency->getKey(),
+            'base_fare' => '140.00',
+            'tax_amount' => '15.00',
+            'service_fee' => '5.00',
+            'total_fare' => '160.00',
+            'is_active' => true,
+        ]);
+
+        foreach ([1, 2, 3, 4, 5] as $rowNumber) {
+            foreach (['A', 'B', 'C', 'D'] as $column) {
+                $aircraftSeat = AircraftSeat::create([
+                    'aircraft_id' => $flight->aircraft_id,
+                    'seat_class_id' => $businessClass->getKey(),
+                    'seat_number' => $rowNumber.$column,
+                    'row_number' => $rowNumber,
+                    'seat_column' => $column,
+                    'is_active' => true,
+                ]);
+                FlightSeat::create([
+                    'flight_id' => $flight->getKey(),
+                    'aircraft_seat_id' => $aircraftSeat->getKey(),
+                    'status_id' => $this->availableSeatStatus->getKey(),
+                ]);
+            }
+        }
+
+        $user = User::factory()->create();
+        $bookingData = $this->createCustomerBooking($flight, $user);
+        BookingLegFare::query()
+            ->where('booking_leg_id', $bookingData['leg']->getKey())
+            ->update([
+                'fare_id' => $businessFare->getKey(),
+                'base_fare' => $businessFare->base_fare,
+                'tax_amount' => $businessFare->tax_amount,
+                'service_fee' => $businessFare->service_fee,
+                'total_fare' => $businessFare->total_fare,
+            ]);
+
+        $data = app(CustomerSeatSelection::class)->pageData(
+            $user,
+            $bookingData['booking']->getKey()
+        );
+        $seatMap = $data['seatMaps'][$bookingData['leg']->getKey()];
+
+        $this->assertTrue($seatMap['is_business_class']);
+        $this->assertSame(['A', 'B', 'C', 'D'], $seatMap['columns']);
+        $this->assertSame([1, 2, 3, 4, 5], $seatMap['rows']->pluck('number')->all());
+        $this->assertSame(
+            20,
+            $seatMap['rows']->sum(fn (array $row): int => $row['seats']->count())
+        );
+    }
+
     public function test_seat_selection_requires_exact_passenger_count_for_two_through_four_passengers(): void
     {
         foreach ([2, 3, 4] as $passengerCount) {

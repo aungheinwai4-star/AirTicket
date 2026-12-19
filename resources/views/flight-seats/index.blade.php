@@ -101,14 +101,6 @@
                                                 :href="route('role.seats.flight-seats.edit', ['flightSeat' => $seat->id])"
                                                 label="Edit flight seat"
                                             />
-                                            @if ((int) $seat->booking_seats_count === 0 && ! $seat->has_seat_hold_record)
-                                                <x-crud.delete-button
-                                                    :action="route('role.seats.flight-seats.destroy', ['flightSeat' => $seat->id])"
-                                                    title="Delete flight seat assignment?"
-                                                    :message="'Remove seat ' . ($seat->aircraftSeat?->seat_number ?: '') . ' from flight ' . ($seat->flight?->flight_number ?: '') . '?'"
-                                                    aria-label="Delete flight seat assignment"
-                                                />
-                                            @endif
                                         @endcan
                                     </div>
                                 </td>

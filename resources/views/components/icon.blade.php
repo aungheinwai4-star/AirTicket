@@ -35,6 +35,9 @@
         @case('search')
             <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
             @break
+        @case('eye')
+            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>
+            @break
         @case('plus')
             <path d="M12 5v14M5 12h14"/>
             @break

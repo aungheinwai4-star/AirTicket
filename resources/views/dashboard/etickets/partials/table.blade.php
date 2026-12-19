@@ -34,7 +34,7 @@
                         <td class="px-4 py-3.5 text-right">
                             <div class="inline-flex items-center gap-1.5">
                                 <a href="{{ route('role.etickets.show', ['ticket' => $ticket['reference']]) }}" class="inline-flex h-8 w-8 items-center justify-center rounded-md bg-blue-50 text-blue-700 transition hover:bg-blue-100" aria-label="View e-ticket {{ $ticket['reference'] }}" title="View details">
-                                    <x-icon name="arrow-up-right" class="h-4 w-4" />
+                                    <x-icon name="eye" class="h-4 w-4" />
                                 </a>
                                 @can('manage flights')
                                     <a href="{{ route('role.etickets.edit', ['id' => $ticket['id']]) }}" class="inline-flex h-8 items-center rounded-md border border-slate-200 px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Edit</a>

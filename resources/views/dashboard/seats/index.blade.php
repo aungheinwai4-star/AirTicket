@@ -64,8 +64,7 @@
                             </td>
                             <td class="px-4 py-3.5">
                                 <div class="flex justify-end gap-1.5">
-                                    <a href="{{ route('role.seats.show', ['layout' => $layout['id']]) }}" class="inline-flex h-8 w-8 items-center justify-center rounded-md bg-blue-50 text-blue-700 hover:bg-blue-100" aria-label="View {{ $layout['layout_name'] }}" title="View layout"><x-icon name="search" class="h-4 w-4" /></a>
-                                    <a href="{{ route('role.seats.edit', ['layout' => $layout['id']]) }}" class="inline-flex h-8 w-8 items-center justify-center rounded-md bg-blue-50 text-blue-700 hover:bg-blue-100" aria-label="Edit {{ $layout['layout_name'] }}" title="Edit layout"><x-icon name="pencil" class="h-4 w-4" /></a>
+                                    <a href="{{ route('role.seats.show', ['layout' => $layout['id']]) }}" class="inline-flex h-8 w-8 items-center justify-center rounded-md bg-blue-50 text-blue-700 hover:bg-blue-100" aria-label="View {{ $layout['layout_name'] }}" title="View layout"><x-icon name="eye" class="h-4 w-4" /></a>
                                     <a href="{{ route('role.seats.map', ['layout' => $layout['id']]) }}" class="inline-flex h-8 w-8 items-center justify-center rounded-md bg-indigo-50 text-indigo-700 hover:bg-indigo-100" aria-label="Design map for {{ $layout['layout_name'] }}" title="Design seat map"><x-icon name="seat" class="h-4 w-4" /></a>
                                     <a href="{{ route('role.seats.delete.confirm', ['layout' => $layout['id']]) }}" class="inline-flex h-8 w-8 items-center justify-center rounded-md bg-rose-50 text-rose-700 hover:bg-rose-100" aria-label="Delete {{ $layout['layout_name'] }}" title="Delete layout"><x-icon name="trash-2" class="h-4 w-4" /></a>
                                 </div>

@@ -83,7 +83,7 @@
                             </td>
                             <td class="px-4 py-3.5">
                                 <div class="flex justify-end gap-1">
-                                    <a href="{{ route('role.fares.show', ['fare' => $fare['id']]) }}" class="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-500 hover:bg-blue-50 hover:text-blue-700" aria-label="View fare"><x-icon name="arrow-up-right" class="h-4 w-4" /></a>
+                                    <a href="{{ route('role.fares.show', ['fare' => $fare['id']]) }}" class="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-500 hover:bg-blue-50 hover:text-blue-700" aria-label="View fare"><x-icon name="eye" class="h-4 w-4" /></a>
                                     <a href="{{ route('role.fares.edit', ['fare' => $fare['id']]) }}" class="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-500 hover:bg-blue-50 hover:text-blue-700" aria-label="Edit fare"><x-icon name="pencil" class="h-4 w-4" /></a>
                                     <a href="{{ route('role.fares.delete.confirm', ['fare' => $fare['id']]) }}" class="inline-flex h-8 w-8 items-center justify-center rounded-md text-rose-600 hover:bg-rose-50" aria-label="Delete fare"><x-icon name="trash-2" class="h-4 w-4" /></a>
                                 </div>

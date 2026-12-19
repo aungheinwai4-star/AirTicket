@@ -92,6 +92,20 @@ class FlightSeats extends Common
     {
         $this->validateReferences($data);
 
+        $availableStatusId = MasterDataItem::query()
+            ->where('key', 'available')
+            ->where('is_active', true)
+            ->whereHas('category', fn (Builder $query) => $query->where('key', 'flight-seat-status'))
+            ->value('id');
+
+        if (! $availableStatusId) {
+            throw ValidationException::withMessages([
+                'status_id' => 'The available flight seat status is missing.',
+            ]);
+        }
+
+        $data['status_id'] = $availableStatusId;
+
         return parent::create($data);
     }
 

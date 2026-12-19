@@ -48,7 +48,7 @@ class SeatManagementController
     public function update(Request $request): RedirectResponse
     {
         $layout = $this->layoutId();
-        $this->seats->updateLayout($layout, $request->validate($this->seats->layoutRules()));
+        $this->seats->updateLayout($layout, $request->validate($this->seats->layoutRules($layout)));
 
         return redirect()->route('role.seats.show', ['layout' => $layout])->with('status', 'Seat layout updated.');
     }

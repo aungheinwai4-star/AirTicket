@@ -20,10 +20,6 @@
         <div class="flex flex-wrap gap-2">
             @can('manage flights')
                 <a href="{{ route('role.etickets.edit', ['id' => $ticket['id']]) }}" class="inline-flex min-h-10 items-center rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50">Edit E-Ticket</a>
-                <form method="POST" action="{{ route('role.etickets.destroy', ['id' => $ticket['id']]) }}" onsubmit="return confirm('Delete this e-ticket?');">
-                    @csrf @method('DELETE')
-                    <button type="submit" class="inline-flex min-h-10 items-center rounded-lg border border-rose-200 bg-white px-4 text-sm font-semibold text-rose-700 hover:bg-rose-50">Delete</button>
-                </form>
             @endcan
             <a href="{{ route('role.etickets.index') }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"><x-icon name="arrow-left" class="h-4 w-4" />Back to List</a>
         </div>
