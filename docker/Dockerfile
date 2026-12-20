@@ -1,8 +1,10 @@
-FROM php:8.3-fpm AS php-base
+FROM php:8.3-fpm-bookworm AS php-base
 
 WORKDIR /var/www/html/backend
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN if [ -f /etc/apt/sources.list ]; then sed -i 's|https*://deb.debian.org|https://cdn-aws.deb.debian.org|g' /etc/apt/sources.list; fi \
+    && find /etc/apt/sources.list.d -type f -exec sed -i 's|https*://deb.debian.org|https://cdn-aws.deb.debian.org|g' {} + \
+    && apt-get update && apt-get install -y --no-install-recommends \
     libcurl4-openssl-dev \
     libfreetype6-dev \
     libgmp-dev \
