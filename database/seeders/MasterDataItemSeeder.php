@@ -126,7 +126,6 @@ class MasterDataItemSeeder extends Seeder
 
             'seat-class' => [
                 ['key' => 'economy', 'value' => 'Economy', 'label' => 'Economy Class'],
-                ['key' => 'premium-economy', 'value' => 'Premium Economy', 'label' => 'Premium Economy'],
                 ['key' => 'business', 'value' => 'Business', 'label' => 'Business Class'],
                 ['key' => 'first', 'value' => 'First', 'label' => 'First Class'],
             ],
@@ -211,5 +210,11 @@ class MasterDataItemSeeder extends Seeder
                 );
             }
         }
+
+        $seatClassCategory = MasterDataCategory::query()->where('key', 'seat-class')->firstOrFail();
+        MasterDataItem::query()
+            ->where('master_data_category_id', $seatClassCategory->getKey())
+            ->where('key', 'premium-economy')
+            ->update(['is_active' => false]);
     }
 }

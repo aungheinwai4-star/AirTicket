@@ -4,7 +4,7 @@
 
 @section('content')
 <section aria-labelledby="admin-dashboard-heading">
-    <header class="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <header class="mb-3 flex flex-wrap items-end justify-between gap-3">
         <div>
             <h1 id="admin-dashboard-heading" class="text-2xl font-bold tracking-tight text-[#122b56]">Admin Dashboard</h1>
             <p class="mt-1 text-sm text-[#62799f]">Welcome back, {{ auth()->user()->first_name ?: 'Admin' }}! Here's what's happening with your airline system today.</p>
@@ -16,7 +16,7 @@
         </span>
     </header>
 
-    <div class="mb-4 flex justify-end">
+    <div class="mb-3 flex justify-end">
         <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-800">
             <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
             Live database metrics
@@ -26,7 +26,7 @@
     <div class="admin-dashboard-stat-grid grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
         @foreach ($stats as $stat)
             <article @class([
-                'admin-kpi-card relative isolate min-h-[142px] overflow-hidden rounded-xl p-5 text-white shadow-sm',
+                'admin-kpi-card relative isolate overflow-hidden rounded-xl text-white shadow-sm',
                 'bg-gradient-to-br from-blue-500 to-sky-400' => $stat['tone'] === 'blue',
                 'bg-gradient-to-br from-teal-500 to-emerald-400' => $stat['tone'] === 'teal',
                 'bg-gradient-to-br from-amber-500 to-orange-300' => $stat['tone'] === 'amber',
@@ -35,21 +35,21 @@
                 <span class="absolute -bottom-5 -right-2 -z-10 opacity-15">
                     <x-icon :name="$stat['icon']" class="h-28 w-28" />
                 </span>
-                <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-white/20">
+                <span class="admin-kpi-icon flex items-center justify-center rounded-lg bg-white/20">
                     <x-icon :name="$stat['icon']" class="h-5 w-5" />
                 </span>
                 <p @class([
-                    'mt-2 font-bold leading-tight tracking-tight',
+                    'admin-kpi-value font-bold leading-tight tracking-tight',
                     'text-[26px]' => $stat['tone'] !== 'violet',
                     'break-words text-lg' => $stat['tone'] === 'violet',
                 ])>{{ $stat['value'] }}</p>
                 <p class="mt-1 text-xs font-medium text-white/95">{{ $stat['label'] }}</p>
-                <p class="mt-2 text-[10px] font-semibold text-white/90">{{ $stat['change'] }}</p>
+                <p class="admin-kpi-change text-[10px] font-semibold text-white/90">{{ $stat['change'] }}</p>
             </article>
         @endforeach
     </div>
 
-    <div class="admin-dashboard-feature-grid mt-4 grid gap-3 xl:grid-cols-[1.4fr_1fr_0.95fr]">
+    <div class="admin-dashboard-feature-grid mt-3 grid gap-3 xl:grid-cols-[1.4fr_1fr_0.95fr]">
         <section class="min-w-0 rounded-xl border border-[#dce5f2] bg-white p-4 shadow-sm" aria-labelledby="booking-statistics-heading">
             <div class="mb-2 flex items-center justify-between gap-3">
                 <h2 id="booking-statistics-heading" class="flex items-center gap-2 text-sm font-bold text-[#132c58]">
@@ -58,7 +58,7 @@
                 </h2>
                 <span class="rounded-md border border-slate-200 px-2.5 py-1 text-[10px] font-medium text-slate-600">Last 6 Months</span>
             </div>
-            <svg class="h-[180px] w-full" viewBox="0 0 430 190" role="img" aria-label="Booking counts across the last six months">
+            <svg class="h-[150px] w-full" viewBox="0 0 430 190" role="img" aria-label="Booking counts across the last six months">
                 <defs>
                     <linearGradient id="booking-area" x1="0" x2="0" y1="0" y2="1">
                         <stop offset="0%" stop-color="#3784f6" stop-opacity=".22"/>
@@ -123,7 +123,7 @@
             </div>
         </section>
 
-        <section class="admin-promo relative flex min-h-[220px] flex-col justify-between overflow-hidden rounded-xl p-5 text-white shadow-sm" aria-label="AirNova travel partner">
+        <section class="admin-promo relative flex min-h-[190px] flex-col justify-between overflow-hidden rounded-xl p-4 text-white shadow-sm" aria-label="AirNova travel partner">
             <div class="absolute -right-5 top-2 rotate-[-18deg] text-white/25">
                 <x-icon name="plane" class="h-36 w-36" />
             </div>

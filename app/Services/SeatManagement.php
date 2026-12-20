@@ -37,6 +37,10 @@ class SeatManagement
 
     public function layoutRules(?int $ignoreId = null): array
     {
+        $currentLayout = $ignoreId === null ? null : SeatLayout::query()->find($ignoreId);
+        $currentCabins = $currentLayout?->cabins ?? [];
+        $allowedCabinIds = $this->cabinOptions($currentCabins)->pluck('id')->all();
+
         return [
             'aircraft_id' => ['required', 'integer', 'exists:aircraft,id'],
             'layout_name' => ['required', 'string', 'max:120'],
@@ -57,12 +61,9 @@ class SeatManagement
                 'required',
                 'array',
                 'min:1',
-                function (string $attribute, mixed $value, Closure $fail) use ($ignoreId): void {
+                function (string $attribute, mixed $value, Closure $fail) use ($currentLayout): void {
                     $aircraftId = (int) request()->input('aircraft_id');
                     $cabinIds = array_values(array_unique(array_map('intval', (array) $value)));
-                    $currentLayout = $ignoreId === null
-                        ? null
-                        : SeatLayout::query()->find($ignoreId);
 
                     $standardTypes = collect($this->cabinLabels($cabinIds))
                         ->map(fn (string $cabin): ?string => $this->standardCabinType($cabin))
@@ -87,21 +88,27 @@ class SeatManagement
                         $cabinIds = array_values(array_diff($cabinIds, $currentLayout->cabins));
                     }
 
-                    if ($this->hasDuplicateCabinCombination($aircraftId, $cabinIds, $ignoreId)) {
+                    if ($this->hasDuplicateCabinCombination($aircraftId, $cabinIds, $currentLayout?->getKey())) {
                         $fail(self::DUPLICATE_LAYOUT_MESSAGE);
                     }
                 },
             ],
-            'cabins.*' => ['required', 'integer', Rule::in($this->repository->cabinOptions()->modelKeys())],
+            'cabins.*' => ['required', 'integer', Rule::in($allowedCabinIds)],
             'status' => ['required', Rule::in(['Active', 'Inactive'])],
         ];
     }
 
     public function ruleRules(): array
     {
+        $ruleId = request()->route('rule');
+        $currentRule = $ruleId === null ? null : SeatRule::query()->find((int) $ruleId);
+        $allowedCabinIds = $this->cabinOptions(
+            $currentRule === null ? [] : [(int) $currentRule->seat_class_id]
+        )->pluck('id')->all();
+
         return [
             'name' => ['required', 'string', 'max:120', Rule::unique('seat_rules', 'name')->ignore(request()->route('rule'))],
-            'seat_class_id' => ['required', 'integer', Rule::in($this->repository->cabinOptions()->modelKeys())],
+            'seat_class_id' => ['required', 'integer', Rule::in($allowedCabinIds)],
             'action' => ['required', Rule::in(['Allow', 'Restrict'])],
             'description' => ['required', 'string', 'max:500'],
             'conditions' => ['required', 'array', 'min:1'],
@@ -156,10 +163,12 @@ class SeatManagement
 
     public function layoutFormData(?int $id = null): array
     {
+        $layout = $id === null ? null : $this->layoutData($id);
+
         return [
-            'layout' => $id === null ? null : $this->layoutData($id),
+            'layout' => $layout,
             'aircraft' => $this->repository->aircraftOptions(),
-            'cabins' => $this->repository->cabinOptions(),
+            'cabins' => $this->cabinOptions($layout['cabin_ids'] ?? []),
             'existingCabinCombinations' => $this->existingCabinCombinations($id),
         ];
     }
@@ -1195,11 +1204,31 @@ class SeatManagement
 
     public function ruleFormData(?int $id = null): array
     {
+        $rule = $id === null ? null : $this->serializeRule($this->repository->rules()->findOrFail($id));
+
         return [
-            'rule' => $id === null ? null : $this->serializeRule($this->repository->rules()->findOrFail($id)),
-            'cabins' => $this->repository->cabinOptions(),
+            'rule' => $rule,
+            'cabins' => $this->cabinOptions($rule === null ? [] : [(int) $rule['seat_class_id']]),
             'ruleTypes' => ['Allow', 'Restrict'], 'conditions' => self::CONDITIONS,
         ];
+    }
+
+    private function cabinOptions(array $preservedIds = [])
+    {
+        $options = $this->repository->cabinOptions();
+
+        if ($preservedIds === []) {
+            return $options;
+        }
+
+        $preserved = MasterDataItem::query()
+            ->whereIn('id', $preservedIds)
+            ->whereHas('category', fn ($query) => $query->where('key', 'seat-class'))
+            ->orderBy('sort_order')
+            ->orderBy('value')
+            ->get(['id', 'key', 'value', 'label']);
+
+        return $options->concat($preserved)->unique('id')->values();
     }
 
     public function createRule(array $data): SeatRule

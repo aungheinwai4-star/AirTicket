@@ -136,6 +136,24 @@
         .admin-dashboard-stat-grid, .admin-dashboard-feature-grid, .admin-dashboard-lower-grid { display: grid; gap: .75rem; }
         .admin-dashboard-stat-grid { grid-template-columns: repeat(1, minmax(0, 1fr)); }
         .admin-dashboard-feature-grid, .admin-dashboard-lower-grid { grid-template-columns: minmax(0, 1fr); }
+        .admin-dashboard-main > main {
+            max-width: 1380px;
+        }
+        .admin-kpi-card {
+            min-height: 124px;
+            padding: 1rem;
+        }
+        .admin-kpi-card .admin-kpi-icon {
+            height: 2rem;
+            width: 2rem;
+        }
+        .admin-kpi-card .admin-kpi-value {
+            margin-top: .35rem;
+            font-size: 1.35rem;
+        }
+        .admin-kpi-card .admin-kpi-change {
+            margin-top: .35rem;
+        }
         .admin-kpi-card[data-tone="blue"] { background: linear-gradient(135deg, #3b82f6, #38bdf8); }
         .admin-kpi-card[data-tone="teal"] { background: linear-gradient(135deg, #14b8a6, #34d399); }
         .admin-kpi-card[data-tone="amber"] { background: linear-gradient(135deg, #f59e0b, #fdba74); }

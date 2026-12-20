@@ -47,16 +47,13 @@
                 class="mx-auto flex h-[76px] items-center {{ request()->routeIs('home') ? 'w-[90%] max-w-[1344px]' : 'max-w-[1344px] px-6 lg:px-10' }}"
                 aria-label="Main navigation"
             >
-                <a href="{{ route('home') }}" @click="activeNav = 'home'" class="inline-flex items-center gap-3">
-                    <span class="flex h-11 w-11 items-center justify-center rounded-[11px] bg-[#2f82ed] text-white shadow-sm">
-                        <svg class="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M22 2 11.2 12.8"/><path d="M22 2 15 22l-4-9-9-4Z"/>
-                        </svg>
-                    </span>
-                    <span class="leading-none">
-                        <span class="block text-[23px] font-extrabold tracking-tight text-[#0b4ab4]">AIRNOVA</span>
-                        <span class="mt-0.5 block text-[12px] font-bold text-[#1680e8]">Airlines</span>
-                    </span>
+                <a href="{{ route('home') }}" @click="activeNav = 'home'" class="inline-flex items-center">
+                    <img
+                        src="{{ asset('images/airnova-brand-logo.png') }}"
+                        alt="AIRNOVA Airlines - Fly Beyond Borders"
+                        class="h-[64px] w-auto max-w-[160px] object-contain"
+                        style="height: 64px; width: auto; max-width: 160px; object-fit: contain;"
+                    >
                 </a>
 
                 @if (request()->routeIs('home'))

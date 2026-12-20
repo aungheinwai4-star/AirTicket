@@ -14,8 +14,6 @@
     $economyDefaultSeatCount = old('total_seats') !== null
         ? (int) old('total_seats')
         : (!$editing ? 180 : null);
-    $premiumEconomyCabin = $cabins->first(fn ($cabin) => (string) $cabin->key === 'premium-economy');
-    $premiumEconomyCabinId = $premiumEconomyCabin !== null ? (string) $premiumEconomyCabin->id : '';
     $businessCabin = $cabins->first(fn ($cabin) => (string) $cabin->key === 'business');
     $businessCabinId = $businessCabin !== null ? (string) $businessCabin->id : '';
     $firstCabin = $cabins->first(fn ($cabin) => (string) $cabin->key === 'first');
@@ -44,10 +42,6 @@
             $initialCounts[(string) $firstCabin->id] = 15;
         }
 
-        if ($premiumEconomyCabin !== null) {
-            $initialCounts[(string) $premiumEconomyCabin->id] = 25;
-        }
-
         if ($businessCabin !== null) {
             $initialCounts[(string) $businessCabin->id] = 20;
         }
@@ -74,7 +68,6 @@
             counts: @js($initialCounts),
             economyCabinId: @js($economyCabinId),
             economyDefaultSeatCount: @js($economyDefaultSeatCount),
-            premiumEconomyCabinId: @js($premiumEconomyCabinId),
             businessCabinId: @js($businessCabinId),
             firstCabinId: @js($firstCabinId),
             currentCabins: @js(array_map('intval', $layout['cabin_ids'] ?? [])),
@@ -106,14 +99,6 @@
                     this.counts[this.economyCabinId] = this.economyDefaultSeatCount;
                 }
             },
-            ensurePremiumEconomyDefault() {
-                if (
-                    this.premiumEconomyCabinId !== ''
-                    && this.selectedCabins.includes(this.premiumEconomyCabinId)
-                ) {
-                    this.counts[this.premiumEconomyCabinId] = 25;
-                }
-            },
             ensureBusinessDefault() {
                 if (
                     this.businessCabinId !== ''
@@ -135,7 +120,6 @@
 
                 if (checked) {
                     this.selectedCabins = [cabinId];
-                    if (cabinKey === 'premium-economy') this.counts[cabinId] = 25;
                     if (cabinKey === 'business') this.counts[cabinId] = 20;
                     if (cabinKey === 'first') this.counts[cabinId] = 15;
                 } else {
@@ -176,7 +160,7 @@
                 return true;
             }
         }"
-        x-init="ensureExclusiveSelection(); ensureEconomyDefault(); ensurePremiumEconomyDefault(); ensureBusinessDefault(); ensureFirstDefault(); $watch('selectedCabins', () => { ensureExclusiveSelection(); ensureEconomyDefault(); ensurePremiumEconomyDefault(); ensureBusinessDefault(); ensureFirstDefault(); })"
+        x-init="ensureExclusiveSelection(); ensureEconomyDefault(); ensureBusinessDefault(); ensureFirstDefault(); $watch('selectedCabins', () => { ensureExclusiveSelection(); ensureEconomyDefault(); ensureBusinessDefault(); ensureFirstDefault(); })"
         @submit="if (!validateDuplicate()) $event.preventDefault()"
         class="space-y-6 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_20px_60px_-35px_rgba(15,23,42,0.35)] sm:p-6"
     >
@@ -244,7 +228,6 @@
                         $cabinLabel = $cabin->label ?: $cabin->value;
                         $cabinDescriptions = [
                             'economy' => 'Standard economy seating for most passengers.',
-                            'premium-economy' => 'More comfort for your journey.',
                             'business' => 'Premium business seating.',
                             'first' => 'The ultimate travel experience.',
                         ];
@@ -276,7 +259,7 @@
                             <span class="block text-sm font-bold text-[#18315d]">{{ $cabinLabel }}</span>
                             <span class="mt-0.5 block text-xs leading-4 text-slate-500">{{ $cabinDescription }}</span>
                         </span>
-                        @if (in_array($cabinKey, ['economy', 'premium-economy', 'business', 'first'], true))
+                        @if (in_array($cabinKey, ['economy', 'business', 'first'], true))
                             <span class="ml-auto flex h-8 min-w-16 items-center justify-center rounded-lg border border-blue-100 bg-blue-50 px-3 text-sm font-bold text-[#18315d]">
                                 <span x-text="counts['{{ $cabin->id }}']">{{ $initialCounts[(string) $cabin->id] }}</span>
                             </span>
