@@ -212,7 +212,10 @@
                                         @php
                                             $aisleAfter = $section['aisle_after'];
                                             $seatColumnCount = count($section['columns']);
-                                            $seatGridColumns = "2rem repeat({$aisleAfter}, minmax(0, 1fr)) 1.25rem repeat(" . ($seatColumnCount - $aisleAfter) . ", minmax(0, 1fr))";
+                                            $isFirstClassSection = str_contains(strtolower((string) $section['label']), 'first');
+                                            $seatGridColumns = $isFirstClassSection
+                                                ? "2rem repeat({$seatColumnCount}, 2.5rem)"
+                                                : "2rem repeat({$aisleAfter}, 2.5rem) 1.25rem repeat(" . ($seatColumnCount - $aisleAfter) . ", 2.5rem)";
                                             $sectionRows = $section['rows'];
                                             $sectionFirstRow = $sectionRows[0]['number'] ?? null;
                                             $sectionLastRow = $sectionRows[count($sectionRows) - 1]['number'] ?? null;
@@ -223,15 +226,18 @@
                                                 <p class="text-xs font-semibold text-slate-500">{{ $section['seat_count'] }} seats · Rows {{ $sectionFirstRow }}–{{ $sectionLastRow }}</p>
                                             </header>
                                             <div
-                                                class="seat-map-grid mx-auto"
+                                                @class([
+                                                    'seat-map-grid mx-auto w-fit justify-items-center px-3 py-3' => $isFirstClassSection,
+                                                    'seat-map-grid mx-auto w-fit justify-items-center px-3 py-1' => !$isFirstClassSection,
+                                                ])
                                                 role="grid"
                                                 aria-label="{{ $section['label'] }} seat layout"
-                                                style="width: 100%; grid-template-columns: {{ $seatGridColumns }}; column-gap: 0; row-gap: .5rem"
+                                                style="grid-template-columns: {{ $seatGridColumns }}; column-gap: {{ $isFirstClassSection ? '1.25rem' : '.75rem' }}; row-gap: {{ $isFirstClassSection ? '1.75rem' : '.5rem' }}"
                                             >
                                                 <span aria-hidden="true"></span>
                                                 @foreach ($section['columns'] as $columnIndex => $column)
-                                                    <span class="pb-1 text-center text-xs font-extrabold uppercase text-[#142f72]">{{ $column }}</span>
-                                                    @if ($columnIndex + 1 === $aisleAfter)
+                                                    <span class="w-10 pb-1 text-center text-xs font-extrabold uppercase text-[#142f72]">{{ $column }}</span>
+                                                    @if (!$isFirstClassSection && $columnIndex + 1 === $aisleAfter)
                                                         <span class="seat-map-aisle" aria-hidden="true"></span>
                                                     @endif
                                                 @endforeach
@@ -280,7 +286,7 @@
                                                         @else
                                                             <span aria-hidden="true"></span>
                                                         @endif
-                                                        @if ($columnIndex + 1 === $aisleAfter)
+                                                        @if (!$isFirstClassSection && $columnIndex + 1 === $aisleAfter)
                                                             <span class="seat-map-aisle" aria-hidden="true"></span>
                                                         @endif
                                                     @endforeach

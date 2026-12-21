@@ -4,7 +4,7 @@
 @section('description', 'Manage workspace accounts and their access.')
 
 @section('content')
-<section aria-labelledby="users-heading">
+<section class="admin-management-page" aria-labelledby="users-heading">
     <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
             <h2 id="users-heading" class="text-lg font-semibold tracking-tight text-slate-900">All users</h2>
@@ -15,7 +15,7 @@
         @endcan
     </div>
 
-    <form method="GET" action="{{ route('role.users.index') }}" data-live-search data-results="#users-results" data-default-sort="created_at" data-default-direction="desc" class="surface-card mb-4 grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-[minmax(15rem,1fr)_13rem_13rem_auto_auto]">
+    <form method="GET" action="{{ route('role.users.index') }}" data-live-search data-results="#users-results" data-default-sort="created_at" data-default-direction="desc" class="admin-filter-bar mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(15rem,1fr)_13rem_13rem_auto_auto]">
         <div class="relative min-w-0">
             <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input type="search" name="search" value="{{ $filters['search'] ?? '' }}" class="input-control pl-9" placeholder="Search name, email or role" aria-label="Search users" data-live-input>

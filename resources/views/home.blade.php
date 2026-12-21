@@ -32,6 +32,19 @@
             $airportLabels = $airports->mapWithKeys(fn ($airport) => [
                 $airport->airport_code => $airport->display_name,
             ])->all();
+            $airportStates = $airports->mapWithKeys(function ($airport) {
+                $state = trim((string) ($airport->address?->state?->name
+                    ?: $airport->address?->district?->name
+                    ?: ''));
+
+                $state = preg_replace('/\s+(Region|State|Division)$/iu', '', $state) ?: $state;
+
+                if ($state === '') {
+                    $state = preg_replace('/\s+(International\s+)?Airport$/iu', '', (string) $airport->name);
+                }
+
+                return [$airport->airport_code => trim((string) $state)];
+            })->all();
             $defaultFrom = $airportCodes[0] ?? '';
             $defaultTo = collect($airportCodes)->first(fn ($code) => $code !== $defaultFrom) ?? '';
             $selectedDestination = $selectedDestination ?? null;
@@ -56,7 +69,8 @@
             departDate: @js($departDate),
             returnDate: @js($returnDate),
             airportLabels: @js($airportLabels),
-            cityName(code) { return this.airportLabels[code] || '' },
+            airportStates: @js($airportStates),
+            cityName(code) { return this.airportStates[code] || '' },
             formatFlightDate(value) {
                 if (!value) return 'Select date';
                 const date = new Date(value + 'T00:00:00');
@@ -101,21 +115,21 @@
                     <div class="relative col-span-1 grid grid-cols-2 gap-2 sm:col-span-2 lg:col-span-1">
                         <label class="relative flex h-[68px] min-w-0 flex-col justify-center rounded-lg border border-slate-200 bg-white px-4 transition focus-within:border-blue-400">
                             <span class="text-[26px] font-semibold leading-none text-[#0b3c83]" x-text="from">{{ $fromCode }}</span>
-                            <span class="mt-0.5 text-[13px] font-medium leading-5 tracking-[0.1em] text-[#111827]" x-text="cityName(from)">{{ $airportLabels[$fromCode] ?? 'Select airport' }}</span>
+                            <span class="mt-0.5 text-[13px] font-medium leading-5 tracking-[0.1em] text-[#111827]" x-text="cityName(from)">{{ $airportStates[$fromCode] ?? 'Select state' }}</span>
                             <select name="from" x-model="from" aria-label="Departure city" required class="absolute inset-0 h-full w-full cursor-pointer opacity-0 focus:outline-none">
                                 <option value="">Select departure airport</option>
                                 @foreach ($airports as $airport)
-                                    <option value="{{ $airport->airport_code }}" @selected($fromCode === $airport->airport_code)>{{ $airport->display_name }} ({{ $airport->airport_code }})</option>
+                                    <option value="{{ $airport->airport_code }}" @selected($fromCode === $airport->airport_code)>{{ $airport->airport_code }} — {{ $airportStates[$airport->airport_code] ?? 'State' }}</option>
                                 @endforeach
                             </select>
                         </label>
                         <label class="relative flex h-[68px] min-w-0 flex-col justify-center rounded-lg border border-slate-200 bg-white px-4 transition focus-within:border-blue-400">
                             <span class="text-[26px] font-semibold leading-none text-[#0b3c83]" x-text="to">{{ $toCode }}</span>
-                            <span class="mt-0.5 text-[13px] font-medium leading-5 tracking-[0.1em] text-[#111827]" x-text="cityName(to)">{{ $airportLabels[$toCode] ?? 'Select airport' }}</span>
+                            <span class="mt-0.5 text-[13px] font-medium leading-5 tracking-[0.1em] text-[#111827]" x-text="cityName(to)">{{ $airportStates[$toCode] ?? 'Select state' }}</span>
                             <select name="to" x-model="to" aria-label="Destination city" required class="absolute inset-0 h-full w-full cursor-pointer opacity-0 focus:outline-none">
                                 <option value="">Select destination airport</option>
                                 @foreach ($airports as $airport)
-                                    <option value="{{ $airport->airport_code }}" @selected($toCode === $airport->airport_code)>{{ $airport->display_name }} ({{ $airport->airport_code }})</option>
+                                    <option value="{{ $airport->airport_code }}" @selected($toCode === $airport->airport_code)>{{ $airport->airport_code }} — {{ $airportStates[$airport->airport_code] ?? 'State' }}</option>
                                 @endforeach
                             </select>
                         </label>

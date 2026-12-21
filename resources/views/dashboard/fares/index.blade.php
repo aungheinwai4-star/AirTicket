@@ -3,7 +3,7 @@
 @section('title', 'Fare List')
 
 @section('content')
-<section class="space-y-5" aria-labelledby="fare-list-heading">
+<section class="admin-management-page space-y-4" aria-labelledby="fare-list-heading">
     @include('dashboard.fares.partials.navigation')
 
     <header class="flex flex-wrap items-end justify-between gap-3">
@@ -16,7 +16,7 @@
         </a>
     </header>
 
-    <form method="GET" action="{{ route('role.fares.index') }}" class="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 xl:grid-cols-7">
+    <form method="GET" action="{{ route('role.fares.index') }}" class="admin-filter-bar grid gap-3 sm:grid-cols-2 xl:grid-cols-7">
         <label class="text-xs font-semibold text-slate-600 xl:col-span-2">Search
             <input type="search" name="search" value="{{ $filters['search'] ?? '' }}" placeholder="Airline, route, or class" class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500">
         </label>
@@ -56,7 +56,7 @@
         </div>
     </form>
 
-    <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+    <div class="admin-data-panel overflow-hidden border bg-white">
         <div class="overflow-x-auto">
             <table class="w-full min-w-[900px] border-collapse text-left text-sm">
                 <thead class="bg-blue-50 text-xs font-bold uppercase tracking-wide text-[#31476d]">

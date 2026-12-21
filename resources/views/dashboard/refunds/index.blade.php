@@ -3,7 +3,7 @@
 @section('title', 'Refund Management')
 
 @section('content')
-<section class="space-y-5" aria-labelledby="refunds-heading">
+<section class="admin-management-page space-y-4" aria-labelledby="refunds-heading">
     @include('dashboard.payments.partials.feedback')
     <nav class="text-xs font-medium text-slate-500" aria-label="Breadcrumb">
         <a href="{{ route('role.dashboard') }}" class="hover:text-blue-700">Dashboard</a>
@@ -15,7 +15,7 @@
         <p class="mt-1 text-sm text-slate-500">Refunds are sent only to the original Stripe Payment Intent. A refund is completed only after Stripe confirms it.</p>
     </header>
 
-    <form method="GET" class="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm md:grid-cols-6">
+    <form method="GET" class="admin-filter-bar grid gap-3 md:grid-cols-6">
         <label class="md:col-span-2">
             <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Search</span>
             <input name="search" value="{{ $filters['search'] ?? '' }}" placeholder="Refund, cancellation or booking reference" class="mt-1 min-h-10 w-full rounded-lg border-slate-200 text-sm">
@@ -52,7 +52,7 @@
         </div>
     </form>
 
-    <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+    <div class="admin-data-panel overflow-hidden border bg-white">
         <div class="overflow-x-auto">
             <table class="min-w-full divide-y divide-slate-200 text-sm">
                 <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">

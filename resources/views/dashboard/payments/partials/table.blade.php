@@ -1,4 +1,4 @@
-<div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+<div class="admin-data-panel overflow-hidden border bg-white">
     <div class="overflow-x-auto">
         <table class="w-full min-w-[790px] border-collapse text-left text-sm">
             <thead class="bg-blue-50 text-xs font-bold uppercase tracking-wide text-[#31476d]">

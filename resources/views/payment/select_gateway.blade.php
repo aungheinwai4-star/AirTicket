@@ -4,7 +4,11 @@
 
 @section('content')
 <div class="min-h-[calc(100vh-172px)] bg-[#f7f8fa] pb-12">
-    <main class="mx-auto max-w-[1080px] px-4 pb-12 pt-7 sm:px-6">
+    <main
+        x-data="{ kpayModalOpen: false, kpayReceiptName: '', kpayReceiptPreview: '', kpayReceiptError: '' }"
+        @keydown.escape.window="kpayModalOpen = false"
+        class="mx-auto max-w-[1080px] px-4 pb-12 pt-7 sm:px-6"
+    >
         <a href="{{ route('flights.booking-review', $booking['bookingQuery'] ?? []) }}" class="inline-flex items-center gap-2 text-sm font-bold tracking-wide text-[#1265d8] hover:underline">
             <span aria-hidden="true">‹</span> BACK TO REVIEW
         </a>
@@ -114,7 +118,15 @@
                 </aside>
             </div>
 
-            <form id="payment-form" class="mt-6" method="POST" action="{{ route('payment.process') }}">
+            <form
+                id="payment-form"
+                x-ref="paymentForm"
+                class="mt-6"
+                method="POST"
+                action="{{ route('payment.process') }}"
+                enctype="multipart/form-data"
+                @submit.prevent="document.querySelector('input[name=gateway]:checked')?.value === 'kbz' ? (kpayReceiptName ? $refs.paymentForm.submit() : (kpayModalOpen = true, kpayReceiptError = 'Please upload a payment screenshot before confirming.')) : $refs.paymentForm.submit()"
+            >
                 @csrf
                 <input type="hidden" name="booking_id" value="{{ $booking['id'] }}">
                 <div class="flex flex-col gap-5 rounded border border-slate-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
@@ -127,6 +139,57 @@
                     </button>
                 </div>
             </form>
+
+            <div
+                x-cloak
+                x-show="kpayModalOpen"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="kpay-modal-title"
+                class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/75 p-4"
+                @click.self="kpayModalOpen = false"
+            >
+                <div
+                    class="overflow-y-auto rounded-xl bg-white p-3 shadow-2xl"
+                    style="width: 320px; height: 320px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px)"
+                >
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <h2 id="kpay-modal-title" class="text-base font-bold text-[#0b347b]">Scan KPay QR</h2>
+                            <p class="mt-0.5 text-xs text-slate-500">Complete the test payment confirmation.</p>
+                        </div>
+                        <button type="button" @click="kpayModalOpen = false" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100" aria-label="Close KPay payment modal">
+                            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+                        </button>
+                    </div>
+                    <div class="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-2 text-center">
+                        <img src="{{ asset('images/kpay_QR.png.webp') }}" alt="KPay test payment QR code" class="mx-auto h-28 w-28 max-w-full rounded-md object-contain">
+                        <p class="mt-1 text-[10px] font-semibold text-[#0b347b]">{{ $booking['currency'] }} {{ number_format($booking['total'], 2) }}</p>
+                    </div>
+                    <div class="mt-4">
+                        <input
+                            id="kpay_receipt"
+                            type="file"
+                            name="kpay_receipt"
+                            form="payment-form"
+                            accept="image/jpeg,image/png,image/webp"
+                            class="sr-only"
+                            @change="const file = $event.target.files[0]; kpayReceiptName = file ? file.name : ''; kpayReceiptError = ''; if (file) { const reader = new FileReader(); reader.onload = event => kpayReceiptPreview = event.target.result; reader.readAsDataURL(file); } else { kpayReceiptPreview = ''; }"
+                        >
+                        <label for="kpay_receipt" class="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-blue-300 bg-blue-50 px-4 text-sm font-bold text-blue-700 hover:bg-blue-100">
+                            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0L8 8m4-4 4 4"/><path d="M5 20h14"/></svg>
+                            Upload payment screenshot
+                        </label>
+                        <p x-show="kpayReceiptName" x-text="kpayReceiptName" class="mt-2 truncate text-center text-xs font-medium text-slate-600"></p>
+                        <img x-cloak x-show="kpayReceiptPreview" :src="kpayReceiptPreview" alt="Uploaded KPay payment screenshot preview" class="mx-auto mt-3 max-h-40 max-w-full rounded-lg border border-slate-200 object-contain">
+                        <p x-show="kpayReceiptError" x-text="kpayReceiptError" class="mt-2 text-center text-xs font-medium text-rose-600"></p>
+                    </div>
+                    <div class="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                        <button type="button" @click="kpayModalOpen = false" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-5 text-sm font-bold text-slate-700 hover:bg-slate-50">Cancel</button>
+                        <button type="submit" form="payment-form" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-blue-600 px-5 text-sm font-bold text-white hover:bg-blue-700">Confirm payment</button>
+                    </div>
+                </div>
+            </div>
         @else
             <section class="rounded border border-slate-200 bg-white p-6 text-sm text-slate-600 shadow-sm" role="status">
                 No booking was found. <a href="{{ route('home') }}" class="font-semibold text-[#1265d8] hover:underline">Search for a flight</a> to start a booking.

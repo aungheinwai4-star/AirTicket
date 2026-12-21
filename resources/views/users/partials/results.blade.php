@@ -1,4 +1,4 @@
-<div class="surface-card overflow-hidden">
+<div class="admin-data-panel surface-card overflow-hidden border">
     @if ($users->count())
         <div class="overflow-x-auto">
             <table class="w-full min-w-[48rem] text-left">

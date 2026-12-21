@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class Payment extends BaseModel
 {
@@ -41,8 +42,14 @@ class Payment extends BaseModel
 
     public function getDisplayMethodAttribute(): string
     {
-        if (strtolower((string) $this->gateway_name) === 'stripe') {
+        $gateway = strtolower((string) $this->gateway_name);
+
+        if ($gateway === 'stripe') {
             return 'Stripe';
+        }
+
+        if (in_array($gateway, ['kbz', 'kbz-test', 'kbz pay', 'kpay'], true)) {
+            return 'KBZ Pay';
         }
 
         return $this->paymentMethod?->label ?: $this->paymentMethod?->value ?: '—';
@@ -61,5 +68,10 @@ class Payment extends BaseModel
     public function refunds(): HasMany
     {
         return $this->hasMany(Refund::class);
+    }
+
+    public function media(): MorphMany
+    {
+        return $this->morphMany(Media::class, 'mediable');
     }
 }

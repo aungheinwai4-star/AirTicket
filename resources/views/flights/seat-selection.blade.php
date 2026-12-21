@@ -176,57 +176,45 @@
                     </div>
                 </div>
 
-                <div class="grid items-start gap-4 lg:grid-cols-[220px_minmax(0,1fr)_300px]">
-                    <aside class="space-y-4">
-                        <section class="rounded-3xl border border-blue-100 bg-white p-5 shadow-[0_8px_24px_rgba(27,72,125,0.08)]">
-                            <h2 class="flex items-center gap-3 text-sm font-extrabold text-[#142f72]">
-                                <svg class="h-6 w-6 shrink-0 text-blue-600" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21a8 8 0 0 1 16 0H4Z"/></svg>
-                                Assigning Seat To
-                            </h2>
-                            <div class="mt-3 flex flex-wrap gap-2">
-                                @foreach ($passengers as $passenger)
-                                    <button
-                                        type="button"
-                                        @click="activePassenger = {{ $passenger->getKey() }}"
-                                        :aria-pressed="Number(activePassenger) === {{ $passenger->getKey() }}"
-                                        :class="Number(activePassenger) === {{ $passenger->getKey() }} ? 'border-blue-600 bg-blue-600 text-white shadow-lg shadow-blue-600/20' : 'border-blue-200 bg-blue-50 text-blue-800'"
-                                        class="rounded-2xl border px-4 py-3 text-sm font-bold transition"
-                                    >
-                                        {{ $passenger->first_name ?: $passenger->last_name }}
-                                        {{ $passenger->first_name ? $passenger->last_name : '' }}
-                                    </button>
-                                @endforeach
-                            </div>
-                            <div class="mt-4">
-                                <h2 class="flex items-center gap-2 text-sm font-extrabold text-[#142f72]">
-                                    <svg class="h-5 w-5 shrink-0 text-blue-600" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 3h3v6H6V5a2 2 0 0 1 1-2ZM5 11h14v4a2 2 0 0 1-2 2h-1v4h-2v-4h-4v4H8v-4H7a2 2 0 0 1-2-2v-4Z"/></svg>
-                                    Current Selection
-                                </h2>
-                                <div class="mt-2 space-y-2" aria-live="polite">
-                                    <p
-                                        x-show="selectionCount(activeLeg) === 0"
-                                        class="rounded-xl border border-dashed border-blue-200 bg-blue-50/50 px-4 py-3 text-xs text-slate-500"
-                                    >No seats selected</p>
-                                    <template x-for="selection in currentSelections(activeLeg)" :key="selection.passengerId">
-                                        <button
-                                            type="button"
-                                            data-current-selection
-                                            :aria-label="`Seat ${selection.label} for ${passengerLabels[selection.passengerId] || 'passenger'}`"
-                                            @click="activePassenger = Number(selection.passengerId)"
-                                            :class="Number(activePassenger) === Number(selection.passengerId) ? 'ring-2 ring-blue-200' : ''"
-                                            class="flex w-full items-center justify-center rounded-xl border border-blue-700 bg-blue-600 px-3 py-2 text-center text-white transition"
-                                        >
-                                            <span
-                                                class="text-xs font-bold text-white"
-                                                x-text="selection.label"
-                                            ></span>
-                                        </button>
-                                    </template>
-                                </div>
-                            </div>
-                        </section>
+                <div class="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-[#dce7f5] bg-white px-3 py-2.5 shadow-[0_8px_20px_rgba(30,64,175,0.05)]">
+                    <div class="flex items-center gap-2 text-xs font-extrabold text-[#142f72]">
+                        <svg class="h-5 w-5 text-blue-600" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21a8 8 0 0 1 16 0H4Z"/></svg>
+                        Assigning Seat To
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        @foreach ($passengers as $passenger)
+                            <button
+                                type="button"
+                                @click="activePassenger = {{ $passenger->getKey() }}"
+                                :aria-pressed="Number(activePassenger) === {{ $passenger->getKey() }}"
+                                :class="Number(activePassenger) === {{ $passenger->getKey() }} ? 'border-blue-600 bg-blue-600 text-white shadow-md' : 'border-blue-200 bg-blue-50 text-blue-800'"
+                                class="rounded-lg border px-3 py-2 text-xs font-bold transition"
+                            >
+                                {{ $passenger->first_name ?: $passenger->last_name }}
+                                {{ $passenger->first_name ? $passenger->last_name : '' }}
+                            </button>
+                        @endforeach
+                    </div>
+                    <div class="ml-auto flex min-w-[180px] items-center justify-end gap-2" aria-live="polite">
+                        <span class="text-[10px] font-extrabold text-[#142f72]">Current Selection</span>
+                        <p x-show="selectionCount(activeLeg) === 0" class="text-[10px] text-slate-500">No seats selected</p>
+                        <template x-for="selection in currentSelections(activeLeg)" :key="selection.passengerId">
+                            <button
+                                type="button"
+                                data-current-selection
+                                :aria-label="`Seat ${selection.label} for ${passengerLabels[selection.passengerId] || 'passenger'}`"
+                                @click="activePassenger = Number(selection.passengerId)"
+                                class="rounded-md border border-blue-700 bg-blue-600 px-2.5 py-1.5 text-[10px] font-bold text-white"
+                            >
+                                <span x-text="selection.label"></span>
+                            </button>
+                        </template>
+                    </div>
+                </div>
 
-                        <section class="rounded-3xl border border-blue-100 bg-white p-5 shadow-[0_8px_24px_rgba(27,72,125,0.08)]">
+                <div class="seat-selection-workspace grid items-start gap-3 lg:grid-cols-[220px_minmax(0,1fr)_280px] xl:grid-cols-[240px_minmax(0,1fr)_300px]">
+                    <aside class="lg:sticky lg:top-24 lg:self-start">
+                        <section class="seat-map-panel rounded-xl border border-[#dce7f5] bg-white p-3 shadow-[0_12px_28px_rgba(30,64,175,0.07)]">
                             <h2 class="flex items-center gap-2 text-sm font-extrabold text-[#142f72]">
                                 <svg class="h-5 w-5 shrink-0 text-blue-600" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                                     <circle cx="12" cy="12" r="10"/>
@@ -234,27 +222,27 @@
                                 </svg>
                                 Seat Legend
                             </h2>
-                            <ul class="mt-4 space-y-3">
+                            <ul class="mt-3 space-y-2.5">
                                 <li class="flex items-center gap-3">
-                                    <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-slate-300 text-[#1e40af] shadow-[0_2px_3px_rgba(15,23,42,0.18)]" style="background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%)" aria-hidden="true">
-                                        <svg class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v7H7V5ZM5 10h14v5a2 2 0 0 1-2 2h-1v3h-2v-3h-4v3H8v-3H7a2 2 0 0 1-2-2v-5Z"/></svg>
+                                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-300 text-[#1e40af] shadow-[0_2px_3px_rgba(15,23,42,0.18)]" style="background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%)" aria-hidden="true">
+                                        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v7H7V5ZM5 10h14v5a2 2 0 0 1-2 2h-1v3h-2v-3h-4v3H8v-3H7a2 2 0 0 1-2-2v-5Z"/></svg>
                                     </span>
                                     <span class="text-sm font-semibold text-[#18315d]">Available</span>
                                 </li>
                                 <li class="flex items-center gap-3">
-                                    <span class="flex h-8 w-11 shrink-0 items-center justify-center rounded-lg border border-blue-700 text-white shadow-[0_2px_3px_rgba(15,23,42,0.2)]" style="background: linear-gradient(180deg, #38bdf8 0%, #2563eb 100%)" aria-hidden="true">
-                                        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>
+                                    <span class="flex h-8 w-9 shrink-0 items-center justify-center rounded-lg border border-blue-700 text-white shadow-[0_2px_3px_rgba(15,23,42,0.2)]" style="background: linear-gradient(180deg, #38bdf8 0%, #2563eb 100%)" aria-hidden="true">
+                                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>
                                     </span>
                                     <span class="text-sm font-semibold text-[#18315d]">Selected</span>
                                 </li>
                                 <li class="flex items-center gap-3">
-                                    <span class="flex h-8 w-11 shrink-0 items-center justify-center rounded-lg border border-slate-400 text-slate-600 shadow-[0_2px_3px_rgba(15,23,42,0.2)]" style="background: linear-gradient(180deg, #cbd5e1 0%, #94a3b8 100%)" aria-hidden="true">
-                                        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+                                    <span class="flex h-8 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-400 text-slate-600 shadow-[0_2px_3px_rgba(15,23,42,0.2)]" style="background: linear-gradient(180deg, #cbd5e1 0%, #94a3b8 100%)" aria-hidden="true">
+                                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
                                     </span>
                                     <span class="text-sm font-semibold text-[#18315d]">Booked</span>
                                 </li>
                                 <li class="flex items-center gap-3">
-                                    <span class="h-8 w-11 shrink-0 rounded-lg border border-blue-200 shadow-[0_2px_3px_rgba(15,23,42,0.12)]" style="background: repeating-linear-gradient(135deg, #dbeafe 0px, #dbeafe 5px, #bfdbfe 5px, #bfdbfe 10px)" aria-hidden="true"></span>
+                                    <span class="h-8 w-9 shrink-0 rounded-lg border border-blue-200 shadow-[0_2px_3px_rgba(15,23,42,0.12)]" style="background: repeating-linear-gradient(135deg, #dbeafe 0px, #dbeafe 5px, #bfdbfe 5px, #bfdbfe 10px)" aria-hidden="true"></span>
                                     <span class="text-sm font-semibold text-blue-800">Blocked<br>(Unavailable)</span>
                                 </li>
                             </ul>
@@ -269,7 +257,7 @@
                             <section
                                 x-show="Number(activeLeg) === {{ $leg->getKey() }}"
                                 role="tabpanel"
-                                class="overflow-hidden rounded-3xl border border-blue-100 bg-white shadow-[0_8px_24px_rgba(27,72,125,0.08)]"
+                                class="seat-map-panel overflow-hidden rounded-xl border border-[#dce7f5] bg-white shadow-[0_12px_28px_rgba(30,64,175,0.07)]"
                             >
                                 @if ($legMap['rows']->isEmpty())
                                     <p class="p-6 text-sm text-slate-500">No aircraft seats are configured for this flight.</p>
@@ -281,11 +269,11 @@
                                         $isBusinessClass = $legMap['is_business_class'];
                                         $aisleAfter = $isFirstClass ? 2 : (int) ceil($seatColumnCount / 2);
                                         $seatGridColumns = $seatColumnCount <= 1
-                                            ? "2rem repeat({$seatColumnCount}, minmax(0, 1fr))"
-                                            : "2rem repeat({$aisleAfter}, minmax(0, 1fr)) 1.5rem repeat(" . ($seatColumnCount - $aisleAfter) . ", minmax(0, 1fr))";
+                                            ? "2rem repeat({$seatColumnCount}, 2.25rem)"
+                                            : "2rem repeat({$aisleAfter}, 2.25rem) 1.5rem repeat(" . ($seatColumnCount - $aisleAfter) . ", 2.25rem)";
                                     @endphp
-                                    <div class="max-h-[720px] overflow-auto p-3 sm:p-4">
-                                        <div class="relative isolate overflow-hidden rounded-[2rem] border border-blue-100 p-3 shadow-inner sm:p-4" style="background: radial-gradient(ellipse at 50% 4%, #ffffff 0%, #eff6ff 42%, #dbeafe 100%)">
+                                    <div class="max-h-[720px] overflow-auto p-3 sm:p-4 [&::-webkit-scrollbar]:hidden" style="scrollbar-width:none">
+                                        <div class="seat-map-aircraft-shell relative isolate overflow-hidden rounded-[2rem] border border-blue-100 p-3 shadow-inner sm:p-4" style="background: radial-gradient(ellipse at 50% 4%, #ffffff 0%, #eff6ff 42%, #dbeafe 100%)">
                                             <div class="pointer-events-none absolute inset-x-0 top-[24%] h-[48%] opacity-70" style="clip-path: polygon(0 24%, 39% 0, 50% 30%, 61% 0, 100% 24%, 100% 70%, 58% 48%, 50% 100%, 42% 48%, 0 70%); background: linear-gradient(90deg, #dbeafe 0%, #bfdbfe 42%, #eff6ff 50%, #bfdbfe 58%, #dbeafe 100%)" aria-hidden="true"></div>
                                             <div class="relative z-10 mx-auto w-full max-w-[560px]">
                                                 <header class="flex items-center justify-between gap-3 px-2 pb-3 text-[#142f72]">
@@ -298,11 +286,11 @@
                                                         <span>Front of Aircraft</span>
                                                     </div>
                                                 </header>
-                                                <div class="mx-auto w-full max-w-[520px] border-x-[7px] border-t-[7px] border-blue-100/90 bg-white/65 px-3 pb-3 pt-5 shadow-[inset_0_8px_24px_rgba(59,130,246,0.08)] sm:px-5" style="border-radius: 48% 48% 24px 24px / 10% 10% 24px 24px">
-                                                    <div class="grid items-center gap-y-2" style="grid-template-columns: {{ $seatGridColumns }}">
+                                                <div class="mx-auto w-full max-w-[520px] rounded-2xl border-x-[7px] border-y-[7px] border-blue-100/90 bg-white/65 px-3 pb-3 pt-5 sm:px-5">
+                                                    <div class="mx-auto grid w-fit items-center justify-items-center gap-x-5 gap-y-3 px-2 py-1" style="grid-template-columns: {{ $seatGridColumns }}">
                                                 <span aria-hidden="true"></span>
                                                 @foreach ($seatColumns as $columnIndex => $column)
-                                                    <span class="text-center text-xs font-extrabold uppercase text-[#142f72]">{{ $column }}</span>
+                                                    <span class="w-9 justify-self-center text-center text-[11px] font-extrabold uppercase text-[#142f72]">{{ $column }}</span>
                                                     @if ($seatColumnCount > 1 && $columnIndex + 1 === $aisleAfter)
                                                         <span aria-hidden="true"></span>
                                                     @endif
@@ -335,11 +323,11 @@
                                                                 :title="'Seat {{ $seatLabel }} · {{ $seatClassLabel }} · {{ $booking->currency->value }} ' + (hasPrice(@js($seat->customer_seat_prices)) ? priceFor(@js($seat->customer_seat_prices)) : '—')"
                                                                 :class="!{{ $seat->customer_selectable ? 'true' : 'false' }} ? 'cursor-not-allowed' : 'hover:border-blue-500'"
                                                                 :style="isSeatSelected({{ $leg->getKey() }}, {{ $seat->getKey() }}) ? 'background: linear-gradient(180deg, #38bdf8 0%, #2563eb 100%); border-color: #1d4ed8; color: #ffffff' : ({{ $seat->customer_selectable ? 'true' : 'false' }} ? 'background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%); border-color: #cbd5e1; color: {{ $seatClassColor }}' : (@js($seatIsBooked) ? 'background: linear-gradient(180deg, #cbd5e1 0%, #94a3b8 100%); border-color: #94a3b8; color: #475569' : 'background: repeating-linear-gradient(135deg, #dbeafe 0px, #dbeafe 5px, #bfdbfe 5px, #bfdbfe 10px); border-color: #bfdbfe; color: #3b82f6'))"
-                                                                class="mx-auto flex h-9 w-10 items-center justify-center rounded-lg border shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed"
+                                                                class="mx-auto flex h-9 w-9 items-center justify-center rounded-lg border shadow-[0_2px_5px_rgba(15,23,42,0.1)] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed"
                                                             >
-                                                                <svg x-show="isSeatSelected({{ $leg->getKey() }}, {{ $seat->getKey() }})" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
-                                                                <svg x-show="!isSeatSelected({{ $leg->getKey() }}, {{ $seat->getKey() }}) && @js($seatIsBooked)" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
-                                                                <svg x-show="!isSeatSelected({{ $leg->getKey() }}, {{ $seat->getKey() }}) && {{ $seat->customer_selectable ? 'true' : 'false' }}" class="h-5 w-5 translate-y-0.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v7H7V5ZM5 10h14v5a2 2 0 0 1-2 2h-1v3h-2v-3h-4v3H8v-3H7a2 2 0 0 1-2-2v-5Z"/></svg>
+                                                                <svg x-show="isSeatSelected({{ $leg->getKey() }}, {{ $seat->getKey() }})" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
+                                                                <svg x-show="!isSeatSelected({{ $leg->getKey() }}, {{ $seat->getKey() }}) && @js($seatIsBooked)" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+                                                                <svg x-show="!isSeatSelected({{ $leg->getKey() }}, {{ $seat->getKey() }}) && {{ $seat->customer_selectable ? 'true' : 'false' }}" class="h-4 w-4 translate-y-0.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v7H7V5ZM5 10h14v5a2 2 0 0 1-2 2h-1v3h-2v-3h-4v3H8v-3H7a2 2 0 0 1-2-2v-5Z"/></svg>
                                                             </button>
                                                         @elseif ($isBusinessClass)
                                                             <button
@@ -347,9 +335,9 @@
                                                                 disabled
                                                                 aria-label="Unavailable seat position"
                                                                 style="background: repeating-linear-gradient(135deg, #dbeafe 0px, #dbeafe 5px, #bfdbfe 5px, #bfdbfe 10px); border-color: #bfdbfe; color: #3b82f6"
-                                                                class="mx-auto flex h-9 w-10 cursor-not-allowed items-center justify-center rounded-lg border shadow-sm"
+                                                                class="mx-auto flex h-9 w-9 cursor-not-allowed items-center justify-center rounded-lg border shadow-[0_2px_5px_rgba(15,23,42,0.1)]"
                                                             >
-                                                                <svg class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v7H7V5ZM5 10h14v5a2 2 0 0 1-2 2h-1v3h-2v-3h-4v3H8v-3H7a2 2 0 0 1-2-2v-5Z"/></svg>
+                                                                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v7H7V5ZM5 10h14v5a2 2 0 0 1-2 2h-1v3h-2v-3h-4v3H8v-3H7a2 2 0 0 1-2-2v-5Z"/></svg>
                                                             </button>
                                                         @else
                                                             <span aria-hidden="true"></span>
@@ -374,10 +362,10 @@
                         @endforeach
                     </div>
 
-                    <aside class="space-y-4 lg:sticky lg:top-24 lg:self-start">
-                        <section class="rounded-3xl border border-blue-100 bg-white p-5 shadow-[0_8px_24px_rgba(27,72,125,0.08)]" aria-labelledby="seat-flight-summary-title">
-                            <h2 id="seat-flight-summary-title" class="flex items-center gap-3 border-b border-blue-100 pb-4 text-base font-extrabold text-[#142f72]">
-                                <svg class="h-7 w-7 shrink-0 text-blue-600" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 3.5a1 1 0 0 0-1.1-.2L3.2 10.7a1 1 0 0 0 .1 1.9l6.3 2.1 2.1 6.3a1 1 0 0 0 1.9.1l7.4-16.7a1 1 0 0 0 0-.9ZM12.3 17.4l-1.2-3.6 6.1-6.1-8 5-3.6-1.2 12.1-5.3-5.4 12.2Z"/></svg>
+                    <aside class="lg:sticky lg:top-24 lg:self-start">
+                        <section class="seat-map-panel rounded-xl border border-[#dce7f5] bg-white p-3 shadow-[0_12px_28px_rgba(30,64,175,0.07)]" aria-labelledby="seat-flight-summary-title">
+                            <h2 id="seat-flight-summary-title" class="flex items-center gap-2 border-b border-blue-100 pb-2.5 text-sm font-extrabold text-[#142f72]">
+                                <svg class="h-5 w-5 shrink-0 text-blue-600" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 3.5a1 1 0 0 0-1.1-.2L3.2 10.7a1 1 0 0 0 .1 1.9l6.3 2.1 2.1 6.3a1 1 0 0 0 1.9.1l7.4-16.7a1 1 0 0 0 0-.9ZM12.3 17.4l-1.2-3.6 6.1-6.1-8 5-3.6-1.2 12.1-5.3-5.4 12.2Z"/></svg>
                                 Flight Summary
                             </h2>
 
@@ -388,7 +376,7 @@
                                         $summaryFare = $summaryFlight->fares->first();
                                         $isReturn = $leg->direction === 'return';
                                     @endphp
-                                    <article class="py-4 first:pt-4 last:pb-0">
+                                    <article class="py-2.5 first:pt-2.5 last:pb-0">
                                         <div class="flex items-center justify-between gap-3">
                                             <span class="rounded-full border border-blue-200 bg-blue-50 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide text-[#1265d8]">
                                                 {{ $isReturn ? 'Return flight' : 'Outbound flight' }}

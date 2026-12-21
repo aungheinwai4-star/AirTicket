@@ -774,7 +774,6 @@ class FlightSearchTest extends TestCase
             'passport_expiry' => '',
         ]);
         $invalidPayload['contact']['phone'] = '';
-        $invalidPayload['contact']['updates'] = '';
 
         $response = $this->from($pageUrl)->post(route('flights.passenger-details.store'), $invalidPayload);
 
@@ -789,7 +788,6 @@ class FlightSearchTest extends TestCase
                 'passengers.0.passport_issue_place',
                 'passengers.0.passport_expiry',
                 'contact.phone',
-                'contact.updates',
             ]);
 
         $this->get($pageUrl)
@@ -803,7 +801,6 @@ class FlightSearchTest extends TestCase
             ->assertSee('data-validation-for="passengers.0.passport_issue_place"', false)
             ->assertSee('data-validation-for="passengers.0.passport_expiry"', false)
             ->assertSee('data-validation-for="contact.phone"', false)
-            ->assertSee('data-validation-for="contact.updates"', false)
             ->assertSee('Please enter your first name.')
             ->assertSee('please enter your last name.')
             ->assertSee('Please enter your date of birth.')
@@ -1873,7 +1870,8 @@ class FlightSearchTest extends TestCase
 
         $this->get(route('payment.confirmation', ['booking_id' => $bookingId]))
             ->assertOk()
-            ->assertSee('Mobile Wallet')
+            ->assertSee('KBZ Pay')
+            ->assertDontSee('Mobile Wallet')
             ->assertSee('230.00')
             ->assertSee('UB-KBZ')
             ->assertSee('Seat Passenger')

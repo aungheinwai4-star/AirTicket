@@ -3,7 +3,7 @@
 @section('title', 'Seat Layout List')
 
 @section('content')
-<section class="space-y-5" aria-labelledby="seat-list-heading">
+<section class="admin-management-page space-y-4" aria-labelledby="seat-list-heading">
     @include('dashboard.seats.partials.navigation')
 
     <header class="flex flex-wrap items-center justify-between gap-3">
@@ -14,7 +14,7 @@
         <a href="{{ route('role.seats.create') }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"><x-icon name="plus" class="h-4 w-4" />Add Seat Layout</a>
     </header>
 
-    <form method="GET" action="{{ route('role.seats.index') }}" class="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_190px_180px_150px_auto]">
+    <form method="GET" action="{{ route('role.seats.index') }}" class="admin-filter-bar grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_190px_180px_150px_auto]">
         <label class="sr-only" for="seat-search">Search aircraft or layout</label>
         <input id="seat-search" name="search" value="{{ $filters['search'] ?? '' }}" class="min-h-10 rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500" placeholder="Search aircraft or layout...">
         <label class="sr-only" for="seat-airline">Filter by airline</label>
@@ -41,7 +41,7 @@
         <button type="submit" class="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700"><x-icon name="search" class="h-4 w-4" />Search</button>
     </form>
 
-    <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+    <div class="admin-data-panel overflow-hidden border bg-white">
         <div class="overflow-x-auto">
             <table class="w-full min-w-[900px] border-collapse text-left text-sm">
                 <thead class="bg-blue-50 text-xs font-bold uppercase tracking-wide text-[#31476d]">

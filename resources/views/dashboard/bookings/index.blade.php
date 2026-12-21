@@ -3,7 +3,7 @@
 @section('title', $advanced ? 'Search & Filter Bookings' : 'Booking List')
 
 @section('content')
-<section class="space-y-5" aria-labelledby="bookings-heading">
+<section class="admin-management-page space-y-4" aria-labelledby="bookings-heading">
     <nav class="text-xs font-medium text-slate-500" aria-label="Breadcrumb">
         <a href="{{ route('role.dashboard') }}" class="hover:text-blue-700">Dashboard</a>
         <span class="mx-1.5">›</span><span class="text-slate-700">Booking Management</span>
@@ -40,7 +40,7 @@
     </header>
 
     <form method="GET" action="{{ $advanced ? route('role.bookings.search') : route('role.bookings.index') }}" @class([
-        'grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm',
+        'admin-filter-bar grid gap-3',
         'sm:grid-cols-2 xl:grid-cols-4' => $advanced,
         'sm:grid-cols-[minmax(0,2fr)_minmax(150px,1fr)_minmax(170px,1fr)_auto]' => !$advanced,
     ])>
@@ -88,7 +88,7 @@
         @endif
     </form>
 
-    <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+    <div class="admin-data-panel overflow-hidden border bg-white">
         <div class="overflow-x-auto">
             <table class="w-full min-w-[850px] border-collapse text-left text-sm">
                 <thead class="bg-blue-50 text-xs font-bold uppercase tracking-wide text-[#31476d]">

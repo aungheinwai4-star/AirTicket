@@ -5,7 +5,7 @@
 @section('title', 'Passenger List')
 
 @section('content')
-<section class="space-y-5" aria-labelledby="passengers-heading">
+<section class="admin-management-page space-y-4" aria-labelledby="passengers-heading">
     <nav class="text-xs font-medium text-slate-500" aria-label="Breadcrumb">
         <a href="{{ route('role.dashboard') }}" class="hover:text-blue-700">Dashboard</a>
         <span class="mx-1.5">›</span><span class="text-slate-700">Passenger Management</span>
@@ -20,9 +20,10 @@
             <a href="{{ route('role.passengers.create') }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"><x-icon name="plus" class="h-4 w-4" />Add Passenger</a>
         @endcan
     </header>
-    <form method="GET" action="{{ route('role.passengers.search') }}" class="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 xl:grid-cols-4">
-        <label class="text-xs font-semibold text-slate-600">Passenger or booking
-            <input name="search" value="{{ $filters['search'] ?? '' }}" class="mt-1 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500" placeholder="Name, passport, email, PNR...">
+    <form method="GET" action="{{ route('role.passengers.search') }}" class="passenger-filter-bar admin-filter-bar grid gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(240px,1.55fr)_minmax(150px,1fr)_minmax(150px,1fr)_auto]">
+        <label class="relative text-xs font-semibold text-slate-600">Passenger or booking
+            <x-icon name="search" class="pointer-events-none absolute left-3 bottom-[13px] h-4 w-4 text-slate-400" />
+            <input name="search" value="{{ $filters['search'] ?? '' }}" class="mt-1 min-h-10 w-full rounded-lg border-slate-200 pl-9 text-sm font-normal focus:border-blue-500 focus:ring-blue-500" placeholder="Name, passport, email, PNR...">
         </label>
         <label class="text-xs font-semibold text-slate-600">Booking
             <select name="booking_id" class="mt-1 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal text-slate-700 focus:border-blue-500 focus:ring-blue-500">
@@ -40,9 +41,9 @@
                 @endforeach
             </select>
         </label>
-        <div class="flex items-end gap-2"><button type="submit" class="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 text-sm font-semibold text-white hover:bg-blue-700"><x-icon name="search" class="h-4 w-4" />Search</button><a href="{{ route('role.passengers.index') }}" class="inline-flex min-h-10 items-center rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50">Reset</a></div>
+        <div class="flex items-end gap-2"><button type="submit" class="inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-blue-600 px-5 text-sm font-semibold text-white hover:bg-blue-700"><x-icon name="search" class="h-4 w-4" />Apply</button><a href="{{ route('role.passengers.index') }}" class="inline-flex min-h-10 items-center whitespace-nowrap rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50">Clear filters</a></div>
     </form>
-    <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+    <div class="admin-data-panel overflow-hidden border bg-white">
         <div class="overflow-x-auto">
             <table class="w-full min-w-[900px] border-collapse text-left text-sm">
                 <thead class="bg-blue-50 text-xs font-bold uppercase tracking-wide text-[#31476d]"><tr><th class="px-4 py-3">Passenger</th><th class="px-4 py-3">Booking / PNR</th><th class="px-4 py-3">Flight</th><th class="px-4 py-3">Email</th><th class="px-4 py-3">Country</th><th class="px-4 py-3">Booking Status</th><th class="px-4 py-3 text-right">Actions</th></tr></thead>

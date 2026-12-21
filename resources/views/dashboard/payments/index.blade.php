@@ -3,7 +3,7 @@
 @section('title', 'Payment List')
 
 @section('content')
-<section class="space-y-5" aria-labelledby="payments-heading">
+<section class="admin-management-page space-y-4" aria-labelledby="payments-heading">
     @include('dashboard.payments.partials.feedback')
 
     <nav class="text-xs font-medium text-slate-500" aria-label="Breadcrumb">
@@ -29,7 +29,7 @@
         </div>
     </header>
 
-    <form method="GET" action="{{ route('role.payments.index') }}" class="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 xl:grid-cols-[180px_170px_minmax(250px,1fr)_auto_auto]">
+    <form method="GET" action="{{ route('role.payments.index') }}" class="admin-filter-bar grid gap-3 sm:grid-cols-2 xl:grid-cols-[180px_170px_minmax(250px,1fr)_auto_auto]">
         <label class="text-xs font-semibold text-slate-600">Payment Method
             <select name="method" class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500">
                 <option value="">All Methods</option>

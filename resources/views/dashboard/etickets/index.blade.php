@@ -3,7 +3,7 @@
 @section('title', 'E-Ticket List')
 
 @section('content')
-<section class="space-y-5" aria-labelledby="eticket-list-heading">
+<section class="admin-management-page space-y-4" aria-labelledby="eticket-list-heading">
     @include('dashboard.etickets.partials.navigation')
 
     <nav class="text-xs font-medium text-slate-500" aria-label="Breadcrumb">
@@ -25,7 +25,7 @@
         </div>
     </header>
 
-    <form method="GET" action="{{ route('role.etickets.index') }}" class="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 xl:grid-cols-[minmax(240px,1fr)_200px_180px_auto]">
+    <form method="GET" action="{{ route('role.etickets.index') }}" class="admin-filter-bar grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(240px,1fr)_200px_180px_auto]">
         <label class="relative block">
             <span class="sr-only">Search by PNR or passenger</span>
             <x-icon name="search" class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />

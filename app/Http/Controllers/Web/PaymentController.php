@@ -288,6 +288,7 @@ class PaymentController
             'gateway' => ['required', Rule::in(['stripe', 'kbz'])],
             'terms' => ['accepted'],
             'booking_id' => ['required', 'integer', 'min:1'],
+            'kpay_receipt' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
         ]);
         $bookingId = (int) $data['booking_id'];
         if ($bookingId < 1) return redirect()->route('payment.select')->withErrors(['message' => 'No booking was found to pay for.']);
@@ -354,11 +355,24 @@ class PaymentController
             return redirect()->away($session->url);
         }
 
+        $receipt = $request->file('kpay_receipt');
+        $receiptData = null;
+        if ($receipt !== null) {
+            $receiptPath = $receipt->store('kpay-receipts', 'private');
+            $receiptData = [
+                'path' => $receiptPath,
+                'original_filename' => $receipt->getClientOriginalName(),
+                'mime_type' => $receipt->getMimeType() ?? 'application/octet-stream',
+                'size' => $receipt->getSize() ?? 0,
+            ];
+        }
+
         $request->session()->put('kbz_test_payment', [
             'booking_id' => $bookingId,
             'amount' => $booking['total'],
             'currency' => $booking['currency'],
             'transaction_reference' => $payments->generateTestTransactionReference(),
+            'receipt' => $receiptData,
         ]);
 
         return redirect()->route('payment.success', ['gateway' => 'kbz']);
@@ -398,6 +412,19 @@ class PaymentController
                     (float) $testPayment['amount'],
                     (string) $testPayment['currency']
                 );
+                if (is_array($testPayment['receipt'] ?? null)) {
+                    $receipt = $testPayment['receipt'];
+                    $payment->media()->updateOrCreate(
+                        ['mediable_type' => $payment->getMorphClass(), 'mediable_id' => $payment->getKey()],
+                        [
+                            'url' => $receipt['path'],
+                            'original_filename' => $receipt['original_filename'],
+                            'mime_type' => $receipt['mime_type'],
+                            'size' => $receipt['size'],
+                            'uploaded_at' => now(),
+                        ]
+                    );
+                }
                 $tickets->generateForBooking($bookingId);
             } catch (ValidationException $exception) {
                 if (\array_key_exists('seat_hold_expired', $exception->errors())) {
