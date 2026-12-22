@@ -13,6 +13,7 @@ use App\Models\MasterDataItem;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -25,6 +26,29 @@ class Bookings extends Common
         private SeatHoldInterface $seatHolds
     ) {
         parent::__construct($this->bookingRepository);
+    }
+
+    public function forCustomer(int $userId): LengthAwarePaginator
+    {
+        return $this->bookingRepository->query()
+            ->where('user_id', $userId)
+            ->with([
+                'status:id,master_data_category_id,key,value,label',
+                'currency:id,key,value,label',
+                'legs:id,booking_id,flight_id,direction,sequence',
+                'legs.flight:id,airline_id,departure_airport_id,arrival_airport_id,flight_number,departure_datetime,arrival_datetime',
+                'legs.flight.airline:id,name',
+                'legs.flight.departureAirport:id,airport_code,name',
+                'legs.flight.arrivalAirport:id,airport_code,name',
+                'passengers:id,booking_id,first_name,last_name',
+                'payments:id,booking_id,payment_method_id,payment_status_id',
+                'payments.paymentMethod:id,label,value',
+                'payments.paymentStatus:id,key,label,value',
+            ])
+            ->orderByDesc('booked_at')
+            ->orderByDesc('id')
+            ->paginate(10)
+            ->withQueryString();
     }
 
     public function create(array $data): Model

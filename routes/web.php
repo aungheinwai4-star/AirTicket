@@ -16,6 +16,7 @@ use App\Http\Controllers\Web\BookingReviewController;
 use App\Http\Controllers\Web\CancellationManagementController;
 use App\Http\Controllers\Web\CancellationPolicyManagementController;
 use App\Http\Controllers\Web\CustomerCancellationController;
+use App\Http\Controllers\Web\CustomerBookingController;
 use App\Http\Controllers\Web\CustomerRefundController;
 use App\Http\Controllers\Web\DashboardController;
 use App\Http\Controllers\Web\ETicketManagementController;
@@ -60,6 +61,24 @@ Route::get('/flights/seat-hold-expired', [PaymentController::class, 'seatHoldExp
 Route::get('/dashboard', DashboardController::class)
     ->middleware(['auth', 'verified', 'can:access-admin-dashboard'])
     ->name('dashboard');
+
+Route::get('/payment-methods/image/{method}', [PaymentManagementController::class, 'paymentMethodImage'])
+    ->whereNumber('method')
+    ->middleware(['auth', 'verified'])
+    ->name('payment-methods.image');
+
+Route::prefix('payment-methods')
+    ->name('payment-methods.')
+    ->middleware(['auth', 'verified', 'share.active.role', 'can:manage flights'])
+    ->controller(PaymentManagementController::class)
+    ->group(function () {
+        Route::get('/', 'paymentMethods')->name('index');
+        Route::get('/create', 'createPaymentMethod')->name('create');
+        Route::post('/', 'storePaymentMethod')->name('store');
+        Route::get('/edit/{method}', 'editPaymentMethod')->whereNumber('method')->name('edit');
+        Route::put('/edit/{method}', 'updatePaymentMethod')->whereNumber('method')->name('update');
+        Route::delete('/delete/{method}', 'destroyPaymentMethod')->whereNumber('method')->name('destroy');
+    });
 
 Route::post('/active-role', function (Request $request) {
     $validated = $request->validate([
@@ -327,11 +346,27 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
                 Route::get('/status', 'status')->name('status');
                 Route::put('/status', 'updateStatus')->name('status.update');
                 Route::get('/export', 'export')->name('export');
+                Route::get('/methods', 'paymentMethods')->name('methods.index');
+                Route::get('/methods/create', 'createPaymentMethod')->name('methods.create');
+                Route::post('/methods', 'storePaymentMethod')->name('methods.store');
+                Route::get('/methods/edit/{method}', 'editPaymentMethod')->whereNumber('method')->name('methods.edit');
+                Route::put('/methods/edit/{method}', 'updatePaymentMethod')->whereNumber('method')->name('methods.update');
+                Route::delete('/methods/delete/{method}', 'destroyPaymentMethod')->whereNumber('method')->name('methods.destroy');
                 Route::get('/{id}/edit', 'editPage')->whereNumber('id')->name('edit');
                 Route::put('/{id}', 'update')->whereNumber('id')->name('update');
                 Route::delete('/{id}', 'destroy')->whereNumber('id')->name('destroy');
                 Route::get('/{payment}', 'show')->name('show');
             });
+
+        Route::get('/payment-methods/edit/{method}', [PaymentManagementController::class, 'editPaymentMethod'])
+            ->whereNumber('method')
+            ->name('payment-method-alias.edit');
+        Route::put('/payment-methods/edit/{method}', [PaymentManagementController::class, 'updatePaymentMethod'])
+            ->whereNumber('method')
+            ->name('payment-method-alias.update');
+        Route::delete('/payment-methods/delete/{method}', [PaymentManagementController::class, 'destroyPaymentMethod'])
+            ->whereNumber('method')
+            ->name('payment-method-alias.destroy');
 
         Route::prefix('passengers')
             ->name('passengers.')
@@ -343,10 +378,7 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
                 Route::get('/create', 'createPage')->name('create');
                 Route::post('/', 'store')->name('store');
                 Route::get('/{id}/history', 'history')->name('history');
-                Route::get('/{id}/edit', 'editPage')->name('edit');
-                Route::put('/{id}', 'update')->name('update');
                 Route::get('/{id}', 'show')->name('show');
-                Route::delete('/{id}', 'destroy')->name('destroy');
             });
 
         Route::prefix('airlines')
@@ -523,6 +555,8 @@ Route::post('/payment/stripe/webhook', [PaymentController::class, 'stripeWebhook
     ->name('payment.stripe.webhook');
 
 Route::middleware('auth')->group(function () {
+    Route::get('/my-bookings', [CustomerBookingController::class, 'listBookings'])
+        ->name('customer.bookings.index');
     Route::get('/payment/select', [PaymentController::class, 'showPaymentForm'])->name('payment.select');
     Route::post('/payment/demo-confirmation', [PaymentController::class, 'confirmDemoBooking'])->name('payment.demo-confirmation');
     Route::get('/payment/confirmation', [PaymentController::class, 'showDemoConfirmation'])->name('payment.confirmation');

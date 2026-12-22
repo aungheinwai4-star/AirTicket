@@ -32,11 +32,6 @@
                 <x-icon name="plus" class="h-4 w-4" /> Create booking
             </a>
         @endcan
-        @if (!$advanced)
-            <a href="{{ route('role.bookings.search') }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50">
-                <x-icon name="search" class="h-4 w-4" /> Search &amp; Filter
-            </a>
-        @endif
     </header>
 
     <form method="GET" action="{{ $advanced ? route('role.bookings.search') : route('role.bookings.index') }}" @class([

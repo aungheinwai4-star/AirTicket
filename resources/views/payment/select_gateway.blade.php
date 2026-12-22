@@ -3,9 +3,31 @@
 @section('title', 'Payment')
 
 @section('content')
+@php
+    $manualPaymentOptions = $manualPaymentMethods->map(fn ($method) => [
+        'id' => (int) $method->id,
+        'label' => $method->label ?: $method->value,
+        'account_number' => $method->account_number,
+        'account_holder_name' => $method->account_holder_name,
+        'image_url' => $method->image_path
+            ? route('payment-methods.image', ['method' => $method->getKey()])
+            : null,
+    ])->values();
+@endphp
 <div class="min-h-[calc(100vh-172px)] bg-[#f7f8fa] pb-12">
     <main
-        x-data="{ kpayModalOpen: false, kpayReceiptName: '', kpayReceiptPreview: '', kpayReceiptError: '' }"
+        x-data="{
+            kpayModalOpen: false,
+            kpayReceiptName: '',
+            kpayReceiptPreview: '',
+            kpayReceiptError: '',
+            gateway: '',
+            manualPaymentOptions: @js($manualPaymentOptions),
+            selectedManualPaymentId: {{ $manualPaymentOptions->first()['id'] ?? 'null' }},
+            selectedManualPayment() {
+                return this.manualPaymentOptions.find(option => option.id === Number(this.selectedManualPaymentId)) || null;
+            }
+        }"
         @keydown.escape.window="kpayModalOpen = false"
         class="mx-auto max-w-[1080px] px-4 pb-12 pt-7 sm:px-6"
     >
@@ -28,7 +50,7 @@
                 hidden
             >
                 <p data-seat-hold-message aria-live="polite" class="sr-only">Complete your booking before the countdown ends.</p>
-                <time data-seat-hold-time aria-live="off" aria-label="Seat hold time remaining" class="inline-flex min-w-[5.5rem] items-center justify-center rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 font-mono text-xl font-bold tracking-wider tabular-nums text-[#0b347b] shadow-sm">02:00</time>
+                <time data-seat-hold-time aria-live="off" aria-label="Seat hold time remaining" class="inline-flex min-w-[5.5rem] items-center justify-center rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 font-mono text-xl font-bold tracking-wider tabular-nums text-[#0b347b] shadow-sm">10:00</time>
             </div>
             <x-seat-hold-expiration-modal />
 
@@ -41,20 +63,63 @@
                         <fieldset class="mt-4 space-y-3">
                             <legend class="sr-only">Choose payment method</legend>
                             <label class="flex cursor-pointer items-start gap-3 rounded border border-[#2879d0] bg-white p-4">
-                                <input type="radio" name="gateway" value="stripe" form="payment-form" required class="mt-1 border-slate-300 text-blue-700 focus:ring-blue-500">
+                                <input type="radio" name="gateway" value="stripe" form="payment-form" required @change="gateway = 'stripe'" class="mt-1 border-slate-300 text-blue-700 focus:ring-blue-500">
                                 <span>
                                     <span class="block font-semibold text-slate-800">Stripe Payment (Test)</span>
                                     <span class="mt-1 block text-xs leading-5 text-slate-500">Use Stripe test mode to complete a card payment.</span>
                                 </span>
                             </label>
                             <label class="flex cursor-pointer items-start gap-3 rounded border border-slate-300 bg-white p-4">
-                                <input type="radio" name="gateway" value="kbz" form="payment-form" required class="mt-1 border-slate-300 text-blue-700 focus:ring-blue-500">
-                                <span>
-                                    <span class="block font-semibold text-slate-800">KBZ Pay (Test)</span>
-                                    <span class="mt-1 block text-xs leading-5 text-slate-500">Use the test-mode KBZ Pay confirmation.</span>
-                                </span>
+                                <input type="radio" name="gateway" value="kbz" form="payment-form" required @change="gateway = 'kbz'" class="mt-1 border-slate-300 text-blue-700 focus:ring-blue-500">
+                                @php
+                                    $kbzPrimary = $manualPaymentOptions->first();
+                                @endphp
+                                @if ($kbzPrimary)
+                                    @if ($kbzPrimary['image_url'])
+                                        <img src="{{ $kbzPrimary['image_url'] }}" alt="{{ $kbzPrimary['label'] }}" class="h-12 w-12 shrink-0 rounded-lg border border-slate-200 object-contain">
+                                    @else
+                                        <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700"><x-icon name="credit-card" class="h-5 w-5" /></span>
+                                    @endif
+                                    <span class="min-w-0">
+                                        <span class="block font-semibold text-slate-800">{{ $kbzPrimary['label'] }}</span>
+                                        @if ($kbzPrimary['account_holder_name'])
+                                            <span class="mt-1 block text-xs leading-5 text-slate-600">{{ $kbzPrimary['account_holder_name'] }}</span>
+                                        @endif
+                                        @if ($kbzPrimary['account_number'])
+                                            <span class="block text-xs leading-5 text-slate-500">{{ $kbzPrimary['account_number'] }}</span>
+                                        @endif
+                                    </span>
+                                @else
+                                    <span>
+                                        <span class="block font-semibold text-slate-800">KBZ Pay (Test)</span>
+                                        <span class="mt-1 block text-xs leading-5 text-slate-500">No active payment account is configured.</span>
+                                    </span>
+                                @endif
                             </label>
                         </fieldset>
+
+                        <div x-show="gateway === 'kbz'" x-cloak class="mt-4 space-y-2">
+                            <p class="text-sm font-semibold text-slate-800">Choose a payment account</p>
+                            @foreach ($manualPaymentOptions as $manualPaymentMethod)
+                                <label class="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 bg-white p-3 hover:border-blue-300">
+                                    <input type="radio" name="manual_payment_method_id" value="{{ $manualPaymentMethod['id'] }}" form="payment-form" @change="selectedManualPaymentId = {{ $manualPaymentMethod['id'] }}" @checked($loop->first) class="border-slate-300 text-blue-700 focus:ring-blue-500">
+                                    @if ($manualPaymentMethod['image_url'])
+                                        <img src="{{ $manualPaymentMethod['image_url'] }}" alt="{{ $manualPaymentMethod['label'] }}" class="h-10 w-10 rounded-md border border-slate-200 object-contain">
+                                    @else
+                                        <span class="flex h-10 w-10 items-center justify-center rounded-md bg-blue-50 text-blue-700"><x-icon name="credit-card" class="h-5 w-5" /></span>
+                                    @endif
+                                    <span class="min-w-0">
+                                        <span class="block text-sm font-semibold text-slate-800">{{ $manualPaymentMethod['label'] }}</span>
+                                        @if ($manualPaymentMethod['account_holder_name'])
+                                            <span class="block text-xs text-slate-600">{{ $manualPaymentMethod['account_holder_name'] }}</span>
+                                        @endif
+                                        @if ($manualPaymentMethod['account_number'])
+                                            <span class="block text-xs text-slate-500">{{ $manualPaymentMethod['account_number'] }}</span>
+                                        @endif
+                                    </span>
+                                </label>
+                            @endforeach
+                        </div>
 
                         <div class="mt-4 flex flex-wrap items-center justify-between gap-3 bg-[#eef2f7] px-4 py-3">
                             <span class="font-semibold text-[#0b347b]">Total to be paid</span>
@@ -125,7 +190,7 @@
                 method="POST"
                 action="{{ route('payment.process') }}"
                 enctype="multipart/form-data"
-                @submit.prevent="document.querySelector('input[name=gateway]:checked')?.value === 'kbz' ? (kpayReceiptName ? $refs.paymentForm.submit() : (kpayModalOpen = true, kpayReceiptError = 'Please upload a payment screenshot before confirming.')) : $refs.paymentForm.submit()"
+                @submit.prevent="document.querySelector('input[name=gateway]:checked')?.value === 'kbz' ? (selectedManualPaymentId ? (kpayReceiptName ? $refs.paymentForm.submit() : (kpayModalOpen = true, kpayReceiptError = 'Please upload a payment screenshot before confirming.')) : (kpayReceiptError = 'Please choose a payment account before confirming.', kpayModalOpen = true)) : $refs.paymentForm.submit()"
             >
                 @csrf
                 <input type="hidden" name="booking_id" value="{{ $booking['id'] }}">
@@ -163,7 +228,18 @@
                         </button>
                     </div>
                     <div class="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-2 text-center">
-                        <img src="{{ asset('images/kpay_QR.png.webp') }}" alt="KPay test payment QR code" class="mx-auto h-28 w-28 max-w-full rounded-md object-contain">
+                        <template x-if="selectedManualPayment()">
+                            <div>
+                                <img
+                                    x-bind:src="selectedManualPayment().image_url || '{{ asset('images/kpay_QR.png.webp') }}'"
+                                    x-bind:alt="selectedManualPayment().label"
+                                    class="mx-auto h-28 w-28 max-w-full rounded-md object-contain"
+                                >
+                                <p x-text="selectedManualPayment().label" class="mt-1 text-xs font-semibold text-[#0b347b]"></p>
+                                <p x-show="selectedManualPayment().account_holder_name" x-text="selectedManualPayment().account_holder_name" class="mt-0.5 text-[9px] text-slate-600"></p>
+                                <p x-show="selectedManualPayment().account_number" x-text="selectedManualPayment().account_number" class="text-[9px] text-slate-600"></p>
+                            </div>
+                        </template>
                         <p class="mt-1 text-[10px] font-semibold text-[#0b347b]">{{ $booking['currency'] }} {{ number_format($booking['total'], 2) }}</p>
                     </div>
                     <div class="mt-4">

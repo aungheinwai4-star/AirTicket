@@ -10,9 +10,6 @@
 
 <nav class="flex flex-wrap gap-2 border-b border-slate-200 pb-4" aria-label="E-Ticket Management sections">
     @foreach ([
-        ['label' => 'E-Ticket List', 'route' => 'role.etickets.index', 'active' => request()->routeIs('role.etickets.index')],
-        ['label' => 'Search & Filter', 'route' => 'role.etickets.search', 'active' => request()->routeIs('role.etickets.search')],
-        ['label' => 'Ticket Details', 'route' => 'role.etickets.lookup', 'active' => request()->routeIs('role.etickets.lookup', 'role.etickets.show', 'role.etickets.print', 'role.etickets.download')],
         ['label' => 'Ticket Status', 'route' => 'role.etickets.status', 'active' => request()->routeIs('role.etickets.status*')],
     ] as $section)
         <a

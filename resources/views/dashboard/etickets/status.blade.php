@@ -22,8 +22,8 @@
             @csrf
             @method('PUT')
             <div class="grid gap-4 sm:grid-cols-2">
-                <label class="text-sm font-semibold text-slate-700">PNR / Booking Reference <span class="text-rose-600">*</span>
-                    <input name="pnr" value="{{ old('pnr', $pnr) }}" required maxlength="30" placeholder="Enter PNR..." class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal uppercase focus:border-blue-500 focus:ring-blue-500">
+                <label class="text-sm font-semibold text-slate-700">Ticket Number / PNR / Booking Reference <span class="text-rose-600">*</span>
+                    <input name="pnr" value="{{ old('pnr', $pnr) }}" required maxlength="100" placeholder="Enter ticket number or booking reference..." class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal uppercase focus:border-blue-500 focus:ring-blue-500">
                     @error('pnr')<span class="mt-1 block text-xs text-rose-700">{{ $message }}</span>@enderror
                 </label>
                 <label class="text-sm font-semibold text-slate-700">Status <span class="text-rose-600">*</span>
@@ -42,8 +42,21 @@
                     </div>
                     <span class="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-slate-700">Current: {{ $ticket['status'] }}</span>
                 </div>
+            @elseif ($matchingTickets->isNotEmpty())
+                <div class="space-y-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                    <p role="status">Multiple e-tickets match this booking. Choose the passenger ticket whose status you want to update.</p>
+                    <ul class="space-y-2">
+                        @foreach ($matchingTickets as $matchingTicket)
+                            <li>
+                                <a href="{{ route('role.etickets.status', ['pnr' => $matchingTicket['reference']]) }}" class="font-semibold text-blue-700 underline hover:text-blue-800">
+                                    {{ $matchingTicket['passenger'] }} — {{ $matchingTicket['reference'] }}
+                                </a>
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
             @elseif ($pnr !== '')
-                <p role="status" class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">No e-ticket was found for PNR {{ $pnr }}. Check the reference and try again.</p>
+                <p role="status" class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">No e-ticket was found for ticket number, PNR, or booking reference {{ $pnr }}. Check the reference and try again.</p>
             @endif
             <label class="block text-sm font-semibold text-slate-700">Remarks <span class="font-normal text-slate-400">(Optional)</span>
                 <textarea name="remarks" rows="4" maxlength="500" placeholder="Add a note about this status change..." class="mt-1.5 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500">{{ old('remarks') }}</textarea>

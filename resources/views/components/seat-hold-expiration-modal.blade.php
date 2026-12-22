@@ -12,7 +12,7 @@
             Seat Hold Expired
         </h2>
         <p id="seat-hold-expired-message" class="mt-3 text-sm leading-6 text-slate-600">
-            Your 2-minute seat reservation has expired. Your selected seat is now available for other customers.
+            Your 10-minute seat reservation has expired. Your selected seat is now available for other customers.
         </p>
         <button
             type="button"

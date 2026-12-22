@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Models\MasterDataCategory;
+use App\Models\MasterDataItem;
 use App\Models\Payment;
 use App\Services\Payments;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -13,6 +15,9 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class PaymentManagementController extends Controller
 {
@@ -79,6 +84,158 @@ class PaymentManagementController extends Controller
             'statuses' => self::STATUSES,
             'searched' => $request->query->count() > 0,
         ]);
+    }
+
+    public function paymentMethods(): View
+    {
+        $this->authorize('viewAny', Payment::class);
+        $category = $this->paymentMethodCategory();
+        $methods = MasterDataItem::query()
+            ->where('master_data_category_id', $category->getKey())
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('value')
+            ->paginate(15);
+
+        return view('dashboard.payments.methods.index', [
+            'methods' => $methods,
+            'category' => $category,
+        ]);
+    }
+
+    public function createPaymentMethod(): View
+    {
+        $this->authorize('viewAny', Payment::class);
+
+        return view('dashboard.payments.methods.form', [
+            'category' => $this->paymentMethodCategory(),
+            'method' => null,
+        ]);
+    }
+
+    public function paymentMethodImage(string $method): \Symfony\Component\HttpFoundation\BinaryFileResponse
+    {
+        $method = $this->findPaymentMethod($method);
+
+        abort_if(! $method->image_path, 404);
+        abort_unless(Storage::disk('public')->exists($method->image_path), 404);
+
+        return response()->file(
+            Storage::disk('public')->path($method->image_path),
+            [
+                'Content-Type' => Storage::disk('public')->mimeType($method->image_path) ?: 'application/octet-stream',
+                'Cache-Control' => 'private, no-store, max-age=0',
+            ]
+        );
+    }
+
+    public function storePaymentMethod(Request $request): RedirectResponse
+    {
+        $this->authorize('viewAny', Payment::class);
+        $category = $this->paymentMethodCategory();
+        $validated = $this->validatePaymentMethod($request, $category);
+        $validated['master_data_category_id'] = $category->getKey();
+        $validated['is_active'] = $request->boolean('is_active');
+        $methodName = trim($validated['label']);
+        $baseKey = Str::slug($methodName);
+        $baseKey = $baseKey !== '' ? Str::limit($baseKey, 80, '') : 'payment-method';
+        $key = $baseKey;
+        $counter = 2;
+        while (MasterDataItem::query()
+            ->where('master_data_category_id', $category->getKey())
+            ->where('key', $key)
+            ->exists()) {
+            $key = Str::limit($baseKey, 76, '').'-'.$counter;
+            $counter++;
+        }
+        $validated['key'] = $key;
+        $validated['value'] = $methodName;
+        $validated['label'] = $methodName;
+        $validated['description'] = null;
+        $validated['sort_order'] = 0;
+
+        if ($request->hasFile('image')) {
+            $validated['image_path'] = $request->file('image')
+                ->store('payment-methods', 'public');
+        }
+
+        MasterDataItem::query()->create($validated);
+
+        return redirect()->route('payment-methods.index')
+            ->with('status', 'Payment method created successfully.');
+    }
+
+    public function editPaymentMethod(string $method): View
+    {
+        $this->authorize('viewAny', Payment::class);
+        $method = $this->findPaymentMethod($method);
+        abort_unless(
+            (int) $method->master_data_category_id === (int) $this->paymentMethodCategory()->getKey(),
+            404
+        );
+
+        return view('dashboard.payments.methods.form', [
+            'category' => $this->paymentMethodCategory(),
+            'method' => $method,
+        ]);
+    }
+
+    public function updatePaymentMethod(Request $request, string $method): RedirectResponse
+    {
+        $this->authorize('viewAny', Payment::class);
+        $category = $this->paymentMethodCategory();
+        $method = $this->findPaymentMethod($method);
+        abort_unless((int) $method->master_data_category_id === (int) $category->getKey(), 404);
+
+        $validated = $this->validatePaymentMethod($request, $category, $method);
+        $validated['is_active'] = $request->boolean('is_active');
+        $methodName = trim($validated['label']);
+        $validated['value'] = $methodName;
+        $validated['label'] = $methodName;
+
+        if ($request->hasFile('image')) {
+            $newImagePath = $request->file('image')
+                ->store('payment-methods', 'public');
+            if ($method->image_path) {
+                Storage::disk('public')->delete($method->image_path);
+            }
+            $validated['image_path'] = $newImagePath;
+        }
+
+        $method->update($validated);
+
+        return redirect()->route('payment-methods.index')
+            ->with('status', 'Payment method updated successfully.');
+    }
+
+    public function destroyPaymentMethod(string $method): RedirectResponse
+    {
+        $this->authorize('viewAny', Payment::class);
+        $method = $this->findPaymentMethod($method);
+        abort_unless(
+            (int) $method->master_data_category_id === (int) $this->paymentMethodCategory()->getKey(),
+            404
+        );
+
+        if (Payment::query()->where('payment_method_id', $method->getKey())->exists()) {
+            return back()->withErrors([
+                'method' => 'This payment method is linked to payment records and cannot be deleted.',
+            ]);
+        }
+
+        try {
+            if ($method->image_path) {
+                Storage::disk('public')->delete($method->image_path);
+            }
+            $method->delete();
+        } catch (QueryException) {
+            return back()->withErrors([
+                'method' => 'This payment method cannot be deleted because it is linked to other records.',
+            ]);
+        }
+
+        return redirect()->route('payment-methods.index')
+            ->with('status', 'Payment method deleted successfully.');
     }
 
     public function createPage(): View
@@ -249,6 +406,58 @@ class PaymentManagementController extends Controller
             }
             \fclose($output);
         }, 'payment-report.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    private function paymentMethodCategory(): MasterDataCategory
+    {
+        $category = MasterDataCategory::query()
+            ->where('key', 'payment-method')
+            ->first();
+
+        abort_if($category === null, 500, 'The payment-method master data category is missing.');
+
+        return $category;
+    }
+
+    private function findPaymentMethod(string $method): MasterDataItem
+    {
+        $id = ctype_digit($method) ? (int) $method : 0;
+        abort_if($id < 1, 404);
+
+        /** @var MasterDataItem $paymentMethod */
+        $paymentMethod = MasterDataItem::query()->findOrFail($id);
+
+        return $paymentMethod;
+    }
+
+    private function validatePaymentMethod(
+        Request $request,
+        MasterDataCategory $category,
+        ?MasterDataItem $method = null
+    ): array {
+        $validated = $request->validate([
+            'label' => ['required', 'string', 'max:255'],
+            'account_number' => ['nullable', 'string', 'max:100'],
+            'account_holder_name' => ['nullable', 'string', 'max:255'],
+            'image' => [
+                $method === null ? 'nullable' : 'nullable',
+                'image',
+                'mimes:jpg,jpeg,png,webp',
+                'max:4096',
+            ],
+        ]);
+
+        $validated['account_number'] = filled($validated['account_number'] ?? null)
+            ? trim($validated['account_number'])
+            : null;
+        $validated['account_holder_name'] = filled($validated['account_holder_name'] ?? null)
+            ? trim($validated['account_holder_name'])
+            : null;
+        $validated['label'] = trim($validated['label']);
+        unset($validated['image']);
+        $validated['sort_order'] = 0;
+
+        return $validated;
     }
 
     private function validateListFilters(Request $request): array

@@ -10,7 +10,6 @@
 
 <nav class="flex flex-wrap gap-2 border-b border-slate-200 pb-4" aria-label="Add-on management sections">
     @foreach ([
-        ['label' => 'Overview', 'route' => 'role.addons.dashboard', 'active' => request()->routeIs('role.addons.dashboard')],
         ['label' => 'Add-ons List', 'route' => 'role.addons.index', 'active' => request()->routeIs('role.addons.index', 'role.addons.show', 'role.addons.create', 'role.addons.edit', 'role.addons.delete.confirm')],
         ['label' => 'Pricing', 'route' => 'role.addons.pricing', 'active' => request()->routeIs('role.addons.pricing*')],
         ['label' => 'Rules', 'route' => 'role.addons.rules', 'active' => request()->routeIs('role.addons.rules*')],

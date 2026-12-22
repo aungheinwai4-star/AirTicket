@@ -88,7 +88,10 @@ class CancellationManagementTest extends TestCase
         $this->get(route('role.cancellations.show', $role + ['cancellation' => $cancellation->id]))
             ->assertOk()
             ->assertSee($cancellation->reference)
-            ->assertSee('Customer requested cancellation');
+            ->assertSee('Customer requested cancellation')
+            ->assertSee('Reject this cancellation request?')
+            ->assertSee('aria-modal="true"', false)
+            ->assertDontSee("onsubmit=\"return confirm('Reject this cancellation request?');\"", false);
 
         $this->post(route('role.cancellations.approve', $role + ['cancellation' => $cancellation->id]))
             ->assertRedirect(route('role.cancellations.show', $role + ['cancellation' => $cancellation->id]));
@@ -701,6 +704,49 @@ class CancellationManagementTest extends TestCase
         $this->assertSame($references['paid']->id, $payment->fresh()->payment_status_id);
     }
 
+    public function test_kbz_test_refund_is_simulated_without_transferring_money(): void
+    {
+        Notification::fake();
+        $references = $this->createReferences();
+        [$booking, $payment, $manager, $refund] = $this->createReadyRefund($references);
+        $payment->forceFill([
+            'gateway_name' => 'kbz-test',
+            'gateway_transaction_id' => 'KBZ-TEST-'.$payment->id,
+        ])->save();
+        $stripe = \Mockery::mock(StripeRefundGatewayInterface::class);
+        $stripe->shouldNotReceive('createRefund');
+        $this->instance(StripeRefundGatewayInterface::class, $stripe);
+        $role = ['roleSlug' => 'booking-manager'];
+
+        $this->actingAs($manager)
+            ->get(route('role.refunds.show', $role + ['refund' => $refund->id]))
+            ->assertOk()
+            ->assertSee('Simulate KBZ Pay test refund')
+            ->assertSee('No money will be transferred.');
+
+        $this->actingAs($manager)
+            ->post(route('role.refunds.process', $role + ['refund' => $refund->id]))
+            ->assertRedirect(route('role.refunds.show', $role + ['refund' => $refund->id]))
+            ->assertSessionHas('status', 'KBZ Pay test refund simulation completed. No money was transferred.');
+
+        $this->assertSame('completed', $refund->fresh()->status?->key);
+        $this->assertSame('simulated', $refund->fresh()->stripe_status);
+        $this->assertSame('KBZ-TEST-REFUND-'.$refund->id.'-1', $refund->fresh()->gateway_refund_id);
+        $this->assertSame('paid', $payment->fresh()->paymentStatus?->key);
+
+        $attempt = RefundAttempt::query()->where('refund_id', $refund->id)->firstOrFail();
+        $this->assertSame('completed', $attempt->status);
+        $this->assertSame('simulated', $attempt->gateway_status);
+        $this->assertTrue($attempt->gateway_response['simulated']);
+        $this->assertSame('Simulation only; no money was transferred.', $attempt->gateway_response['message']);
+        Notification::assertSentTo(
+            $booking->user,
+            \App\Notifications\CancellationRefundStatusNotification::class,
+            fn ($notification, array $channels): bool => in_array('mail', $channels, true)
+                && $notification->toMail($booking->user)->subject === 'KBZ Pay test refund simulation completed'
+        );
+    }
+
     public function test_rejected_cancellation_cancels_its_unprocessed_refund(): void
     {
         Notification::fake();
@@ -727,6 +773,21 @@ class CancellationManagementTest extends TestCase
         $this->assertSame('Fare rules do not permit cancellation.', $cancellation->fresh()->rejection_reason);
         $this->assertSame('cancelled', Refund::query()->firstOrFail()->status->key);
         $this->assertSame($references['confirmed']->id, $booking->fresh()->status_id);
+        Notification::assertSentTo(
+            $booking->user,
+            \App\Notifications\CancellationRefundStatusNotification::class,
+            function ($notification, array $channels) use ($booking, $cancellation): bool {
+                $email = $notification->toMail($booking->user);
+
+                return in_array('mail', $channels, true)
+                    && $email->subject === 'Cancellation request rejected'
+                    && in_array(
+                        'Your cancellation request was rejected. Rejection reason: '.$cancellation->fresh()->rejection_reason,
+                        $email->introLines,
+                        true
+                    );
+            }
+        );
     }
 
     public function test_failed_stripe_refund_can_be_retried_with_a_new_idempotency_key(): void

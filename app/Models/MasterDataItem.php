@@ -12,6 +12,9 @@ class MasterDataItem extends BaseModel
         'value',
         'label',
         'description',
+        'account_number',
+        'account_holder_name',
+        'image_path',
         'sort_order',
         'is_active',
     ];

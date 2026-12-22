@@ -45,7 +45,8 @@ class ETicketManagementTest extends TestCase
             ->assertOk()
             ->assertSee('E-Ticket List')
             ->assertSee('SJ2026117001')
-            ->assertSee('Ticket Details')
+            ->assertDontSee('Edit')
+            ->assertDontSee('Delete')
             ->assertSee('Ticket Status')
             ->assertDontSee('Create E-Ticket')
             ->assertSee(route('role.etickets.index', $role), false);
@@ -84,6 +85,7 @@ class ETicketManagementTest extends TestCase
         $this->get(route('role.etickets.show', $ticketRoute))
             ->assertOk()
             ->assertSee('E-Ticket Details')
+            ->assertDontSee('Edit E-Ticket')
             ->assertSee('Aung Hein Wai')
             ->assertSee('TST100')
             ->assertSee('12A');
@@ -114,6 +116,68 @@ class ETicketManagementTest extends TestCase
         $this->get(route('role.etickets.status', $role + ['pnr' => 'SJ2026117001']))
             ->assertOk()
             ->assertSee('Current: Used');
+    }
+
+    public function test_booking_references_find_all_passenger_tickets_without_ambiguously_updating_status(): void
+    {
+        $references = $this->createTicketReferences();
+        $this->createTicket($references['bookingSeat1'], $references['issued'], 'SJ2026117001');
+        $this->createTicket($references['bookingSeat2'], $references['issued'], 'SJ2026117002');
+        $role = ['roleSlug' => 'ticket-manager'];
+        $this->actingAs($this->createTicketManager());
+
+        foreach (['pnr-ticket-1001', 'bk-ticket-1001'] as $bookingReference) {
+            $this->post(route('role.etickets.lookup.submit', $role), ['pnr' => $bookingReference])
+                ->assertRedirect(route('role.etickets.index', $role + ['search' => strtoupper($bookingReference)]))
+                ->assertSessionHas('status', 'Multiple e-tickets were found for this booking. Select a passenger ticket from the list.');
+        }
+
+        $this->get(route('role.etickets.index', $role + ['search' => 'PNR-TICKET-1001']))
+            ->assertOk()
+            ->assertSee('SJ2026117001')
+            ->assertSee('SJ2026117002');
+
+        $this->get(route('role.etickets.search', $role + ['pnr' => 'PNR-TICKET-1001']))
+            ->assertOk()
+            ->assertSee('Search Results (2 found)')
+            ->assertSee('SJ2026117001')
+            ->assertSee('SJ2026117002');
+
+        $this->get(route('role.etickets.status', $role + ['pnr' => 'PNR-TICKET-1001']))
+            ->assertOk()
+            ->assertSee('Multiple e-tickets match this booking.')
+            ->assertSee('SJ2026117001')
+            ->assertSee('SJ2026117002');
+
+        $this->put(route('role.etickets.status.update', $role), [
+            'pnr' => 'PNR-TICKET-1001',
+            'status' => 'Used',
+        ])->assertRedirect(route('role.etickets.status', $role + ['pnr' => 'PNR-TICKET-1001']))
+            ->assertSessionHasErrors('pnr');
+
+        $this->assertDatabaseHas('tickets', [
+            'ticket_number' => 'SJ2026117001',
+            'ticket_status_id' => $references['issued']->id,
+        ]);
+        $this->assertDatabaseHas('tickets', [
+            'ticket_number' => 'SJ2026117002',
+            'ticket_status_id' => $references['issued']->id,
+        ]);
+
+        $this->put(route('role.etickets.status.update', $role), [
+            'pnr' => 'sj2026117001',
+            'status' => 'Used',
+        ])->assertRedirect(route('role.etickets.status', $role + ['pnr' => 'SJ2026117001']))
+            ->assertSessionHas('status', 'E-ticket status updated successfully.');
+
+        $this->assertDatabaseHas('tickets', [
+            'ticket_number' => 'SJ2026117001',
+            'ticket_status_id' => $references['used']->id,
+        ]);
+        $this->assertDatabaseHas('tickets', [
+            'ticket_number' => 'SJ2026117002',
+            'ticket_status_id' => $references['issued']->id,
+        ]);
     }
 
     public function test_automatic_ticket_generation_is_unique_for_multiple_passengers(): void

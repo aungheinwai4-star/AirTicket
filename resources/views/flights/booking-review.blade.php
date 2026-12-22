@@ -39,7 +39,7 @@
             hidden
         >
             <p data-seat-hold-message aria-live="polite" class="sr-only">Complete your booking before the countdown ends.</p>
-            <time data-seat-hold-time aria-live="off" aria-label="Seat hold time remaining" class="inline-flex min-w-[5.5rem] items-center justify-center rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 font-mono text-xl font-bold tracking-wider tabular-nums text-[#0b347b] shadow-sm">02:00</time>
+            <time data-seat-hold-time aria-live="off" aria-label="Seat hold time remaining" class="inline-flex min-w-[5.5rem] items-center justify-center rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 font-mono text-xl font-bold tracking-wider tabular-nums text-[#0b347b] shadow-sm">10:00</time>
         </div>
         <x-seat-hold-expiration-modal />
 
@@ -106,6 +106,11 @@
                             <li class="grid gap-2 py-3 sm:grid-cols-[1fr_1fr_auto] sm:items-center">
                                 <span class="text-sm font-semibold text-slate-800">{{ $passenger['name'] ?: 'Passenger '.$passenger['number'] }} · {{ $passenger['type'] }}</span>
                                 <span class="text-sm text-slate-600">
+                                    @forelse ($passenger['seats'] as $seat)
+                                        <span class="block font-semibold text-slate-800">Seat {{ $seat['seat_number'] }} · {{ $seat['direction'] }} · {{ $seat['flight_number'] }}</span>
+                                    @empty
+                                        <span class="block">No seats selected</span>
+                                    @endforelse
                                     @forelse ($passenger['addons'] as $addon)
                                         <span class="block">{{ $addon['name'] }} × {{ $addon['quantity'] }} — {{ $addon['currency'] }} {{ number_format($addon['total_price'], 2) }}</span>
                                     @empty

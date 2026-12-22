@@ -982,8 +982,7 @@ class FlightSearchTest extends TestCase
             ->assertSee('value="P123456"', false)
             ->assertSee('value="Yangon"', false)
             ->assertSee('value="+95"', false)
-            ->assertSee('name="booking_id" value="'.$booking->getKey().'"', false)
-            ->assertSee('value="whatsapp" checked', false);
+            ->assertSee('name="booking_id" value="'.$booking->getKey().'"', false);
 
         $this->post(route('flights.passenger-details.store'), array_merge($criteria, [
             'passengers' => [[
@@ -1178,6 +1177,24 @@ class FlightSearchTest extends TestCase
             ->assertSee('Your E-Tickets')
             ->assertSee('ETK')
             ->assertSee('Confirmed');
+    }
+
+    public function test_customer_booking_list_shows_only_the_signed_in_customers_bookings(): void
+    {
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-MY-BOOKINGS', now()->addDays(2)->toDateString());
+        $customer = User::factory()->create();
+        $otherCustomer = User::factory()->create();
+        $customerBooking = $this->createCustomerBooking($flight, $customer)['booking'];
+        $otherBooking = $this->createCustomerBooking($flight, $otherCustomer)['booking'];
+
+        $this->actingAs($customer)
+            ->get(route('customer.bookings.index'))
+            ->assertOk()
+            ->assertSee('My Bookings')
+            ->assertSee('My bookings')
+            ->assertSee($customerBooking->booking_reference)
+            ->assertSee('UB-MY-BOOKINGS')
+            ->assertDontSee($otherBooking->booking_reference);
     }
 
     public function test_seat_selection_shows_database_seats_only_to_the_booking_owner(): void
@@ -1838,7 +1855,7 @@ class FlightSearchTest extends TestCase
         $this->createBookingSeatForPassenger($flight, $bookingData['passenger']);
         $bookingData['booking']->update(['total_amount' => '230.00']);
         $this->createStripePaymentMasterData();
-        $this->createMasterDataItem('payment-method', 'mobile-wallet', 'Mobile Wallet');
+        $this->createMasterDataItem('payment-method', 'kbz-pay', 'KBZ Pay');
 
         $this->actingAs($user)
             ->post(route('payment.process'), [
@@ -1860,6 +1877,8 @@ class FlightSearchTest extends TestCase
             'gateway_name' => 'kbz-test',
             'amount' => '230.00',
         ]);
+        $payment = \App\Models\Payment::query()->where('booking_id', $bookingId)->firstOrFail();
+        $this->assertSame($payment->transaction_reference, $payment->gateway_transaction_id);
         $this->assertDatabaseHas('bookings', [
             'id' => $bookingId,
             'status_id' => MasterDataItem::query()
@@ -1876,6 +1895,41 @@ class FlightSearchTest extends TestCase
             ->assertSee('UB-KBZ')
             ->assertSee('Seat Passenger')
             ->assertSee('ETK');
+    }
+
+    public function test_manual_kbz_payment_shows_pending_confirmation_without_redirect_loop(): void
+    {
+        $flight = $this->createBookableFlight('RGN', 'NPT', 'UB', 'UB-KBZ-PENDING', now()->addDay()->toDateString());
+        $user = User::factory()->create();
+        $bookingData = $this->createCustomerBooking($flight, $user);
+        $bookingId = (int) $bookingData['booking']->getKey();
+        $this->createBookingSeatForPassenger($flight, $bookingData['passenger']);
+        $bookingData['booking']->update(['total_amount' => '230.00']);
+        $this->createStripePaymentMasterData();
+        $this->createMasterDataItem('payment-status', 'pending', 'Pending');
+        $manualPaymentMethod = $this->createMasterDataItem('payment-method', 'kbz-pay', 'KBZ Pay');
+
+        $this->actingAs($user)
+            ->post(route('payment.process'), [
+                'gateway' => 'kbz',
+                'manual_payment_method_id' => $manualPaymentMethod->getKey(),
+                'terms' => '1',
+                'booking_id' => $bookingId,
+            ])
+            ->assertRedirect(route('payment.success', ['gateway' => 'kbz']));
+
+        $this->get(route('payment.success', ['gateway' => 'kbz']))
+            ->assertRedirect(route('payment.confirmation', ['booking_id' => $bookingId]));
+
+        $this->get(route('payment.confirmation', ['booking_id' => $bookingId]))
+            ->assertOk()
+            ->assertSee('Your payment is being reviewed')
+            ->assertSee('Payment status: Pending')
+            ->assertSee('Your booking is not confirmed yet.')
+            ->assertDontSee('Your E-Tickets');
+
+        $this->get(route('payment.select', ['booking_id' => $bookingId]))
+            ->assertRedirect(route('payment.confirmation', ['booking_id' => $bookingId]));
     }
 
     public function test_confirmation_and_e_ticket_download_reject_another_customer(): void
@@ -2303,7 +2357,7 @@ class FlightSearchTest extends TestCase
 
         $response->assertRedirect(route('flights.add-ons', ['booking_id' => $bookingId]))
             ->assertSessionHasNoErrors()
-            ->assertSessionHas('status', 'Your seat selections have been saved for 2 minutes.');
+            ->assertSessionHas('status', 'Your seat selections have been saved for 10 minutes.');
         $this->assertDatabaseHas('seat_holds', [
             'flight_seat_id' => $businessFlightSeat->getKey(),
             'user_id' => $user->getKey(),
@@ -2316,7 +2370,7 @@ class FlightSearchTest extends TestCase
         $hold = SeatHold::query()
             ->where('flight_seat_id', $businessFlightSeat->getKey())
             ->firstOrFail();
-        $this->assertTrue($hold->expires_at->between(now()->addMinute(), now()->addMinutes(2)));
+        $this->assertTrue($hold->expires_at->between(now()->addMinutes(9), now()->addMinutes(10)));
         $countdownAttribute = 'data-hold-expires-at="'.($hold->expires_at->getTimestamp() * 1000).'"';
         $seatSelectionAttribute = 'data-seat-selection-url="'.e(route('flights.seats', [
             'booking_id' => $bookingId,
@@ -2328,9 +2382,9 @@ class FlightSearchTest extends TestCase
             ->assertSee('data-seat-hold-countdown', false)
             ->assertSee($countdownAttribute, false)
             ->assertSee($seatSelectionAttribute, false)
-            ->assertSee('02:00')
+            ->assertSee('10:00')
             ->assertSee('data-seat-hold-expired-modal', false)
-            ->assertSee('Your 2-minute seat reservation has expired. Your selected seat is now available for other customers.')
+            ->assertSee('Your 10-minute seat reservation has expired. Your selected seat is now available for other customers.')
             ->assertSee('OK – Back to Seat Selection');
         $this->get(route('flights.add-ons', ['booking_id' => $bookingId]))
             ->assertOk()
@@ -2341,7 +2395,8 @@ class FlightSearchTest extends TestCase
             ->assertSee('data-seat-hold-countdown', false)
             ->assertSee($countdownAttribute, false)
             ->assertSee($seatSelectionAttribute, false)
-            ->assertSee('02:00')
+            ->assertSee('Seat 6C')
+            ->assertSee('10:00')
             ->assertSee('data-seat-hold-expired-modal', false);
         $this->get(route('payment.select', ['booking_id' => $bookingId]))
             ->assertOk()

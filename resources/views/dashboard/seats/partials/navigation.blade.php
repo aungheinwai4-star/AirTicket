@@ -10,7 +10,6 @@
 
 <nav class="flex flex-wrap gap-2 border-b border-slate-200 pb-4" aria-label="Seat management sections">
     @foreach ([
-        ['label' => 'Dashboard', 'route' => 'role.seats.dashboard', 'active' => request()->routeIs('role.seats.dashboard')],
         ['label' => 'Seat List', 'route' => 'role.seats.index', 'active' => request()->routeIs('role.seats.index', 'role.seats.show', 'role.seats.create', 'role.seats.edit', 'role.seats.delete.confirm', 'role.seats.map*')],
         ['label' => 'Aircraft Seat Inventory', 'route' => 'role.seats.aircraft-seats.index', 'active' => request()->routeIs('role.seats.aircraft-seats.*')],
         ['label' => 'Flight Seat Inventory', 'route' => 'role.seats.flight-seats.index', 'active' => request()->routeIs('role.seats.flight-seats.*')],

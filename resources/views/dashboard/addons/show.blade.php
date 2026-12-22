@@ -7,8 +7,7 @@
     @include('dashboard.addons.partials.navigation')
 
     <nav class="text-xs font-medium text-slate-500" aria-label="Breadcrumb">
-        <a href="{{ route('role.addons.dashboard') }}" class="hover:text-blue-700">Overview</a>
-        <span class="mx-1.5">›</span><a href="{{ route('role.addons.index') }}" class="hover:text-blue-700">Add-ons List</a>
+        <a href="{{ route('role.addons.index') }}" class="hover:text-blue-700">Add-ons List</a>
         <span class="mx-1.5">›</span><span class="text-slate-700">{{ $addon['name'] }}</span>
     </nav>
 
@@ -26,7 +25,7 @@
     <div class="grid gap-5 lg:grid-cols-[minmax(220px,.7fr)_minmax(0,1.3fr)]">
         <div class="flex min-h-64 items-center justify-center rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
             @if ($addon['image'])
-                <img src="{{ asset('storage/'.$addon['image']) }}" alt="{{ $addon['name'] }}" class="max-h-64 rounded-lg object-contain">
+                <img src="{{ \Illuminate\Support\Facades\Storage::disk('local')->temporaryUrl($addon['image'], now()->addHours(2)) }}" alt="{{ $addon['name'] }}" class="max-h-64 rounded-lg object-contain">
             @else
                 <span class="flex h-32 w-32 items-center justify-center rounded-2xl bg-blue-50 text-blue-700"><x-icon name="package-plus" class="h-16 w-16" /></span>
             @endif

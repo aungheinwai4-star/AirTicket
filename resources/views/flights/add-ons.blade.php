@@ -52,7 +52,7 @@
         hidden
     >
         <p data-seat-hold-message aria-live="polite" class="sr-only">Complete your booking before the countdown ends.</p>
-        <time data-seat-hold-time aria-live="off" aria-label="Seat hold time remaining" class="inline-flex min-w-[5.5rem] items-center justify-center rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 font-mono text-xl font-bold tracking-wider tabular-nums text-[#0b347b] shadow-sm">02:00</time>
+        <time data-seat-hold-time aria-live="off" aria-label="Seat hold time remaining" class="inline-flex min-w-[5.5rem] items-center justify-center rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 font-mono text-xl font-bold tracking-wider tabular-nums text-[#0b347b] shadow-sm">10:00</time>
     </div>
     <x-seat-hold-expiration-modal />
     <form method="POST" action="{{ route('flights.add-ons.store', $booking['bookingQuery']) }}">

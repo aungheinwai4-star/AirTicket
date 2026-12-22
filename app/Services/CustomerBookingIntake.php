@@ -57,7 +57,7 @@ class CustomerBookingIntake
                 'contact_email' => $user?->email,
                 'contact_phone_country_code' => $hasNoMobile ? null : ($contact['phone_country_code'] ?? null),
                 'contact_phone' => $hasNoMobile ? null : ($contact['phone'] ?? null),
-                'contact_updates' => $contact['updates'],
+                'contact_updates' => $contact['updates'] ?? 'sms',
                 'marketing_opt_in' => filter_var($contact['marketing'] ?? false, FILTER_VALIDATE_BOOLEAN),
                 'has_no_mobile' => $hasNoMobile,
             ]);
@@ -151,7 +151,7 @@ class CustomerBookingIntake
             $booking->forceFill([
                 'contact_phone_country_code' => $hasNoMobile ? null : ($contact['phone_country_code'] ?? null),
                 'contact_phone' => $hasNoMobile ? null : ($contact['phone'] ?? null),
-                'contact_updates' => $contact['updates'],
+                'contact_updates' => $contact['updates'] ?? 'sms',
                 'marketing_opt_in' => filter_var($contact['marketing'] ?? false, FILTER_VALIDATE_BOOLEAN),
                 'has_no_mobile' => $hasNoMobile,
             ])->save();

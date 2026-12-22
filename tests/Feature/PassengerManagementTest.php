@@ -35,6 +35,8 @@ class PassengerManagementTest extends TestCase
             ->get(route('role.passengers.index', $role))
             ->assertOk()
             ->assertSee('Passenger List')
+            ->assertDontSee('Add Passenger')
+            ->assertDontSee('Edit Passenger')
             ->assertSee('May Thazin')
             ->assertSee('PAX-BOOK-1001');
 
@@ -46,8 +48,9 @@ class PassengerManagementTest extends TestCase
         $this->get(route('role.passengers.show', $role + ['id' => $passenger->id]))
             ->assertOk()
             ->assertSee('Passenger Details')
+            ->assertDontSee('Edit Passenger')
             ->assertSee('MAY100')
-            ->assertSee('Manage Seat Assignments');
+            ->assertDontSee('Manage Seat Assignments');
 
         $this->get(route('role.passengers.history', $role + ['id' => $passenger->id]))
             ->assertOk()
@@ -77,12 +80,41 @@ class PassengerManagementTest extends TestCase
             ->assertSeeInOrder(['Zulu Thazin', 'Alpha Thazin']);
     }
 
-    public function test_passenger_records_can_be_created_updated_and_deleted_through_admin_crud(): void
+    public function test_passenger_list_colors_booking_statuses(): void
+    {
+        $references = $this->createReferences();
+        $statuses = [
+            'pending' => $this->masterItem('booking-status', 'pending', 'Pending'),
+            'confirmed' => $references['bookingStatus'],
+            'cancelled' => $this->masterItem('booking-status', 'cancelled', 'Cancelled'),
+        ];
+
+        foreach ($statuses as $key => $status) {
+            $booking = $this->createBooking($references, 'PAX-STATUS-'.strtoupper($key));
+            $booking->update(['status_id' => $status->id]);
+            BookingPassenger::create($this->passengerPayload($booking, $references['gender'], 'STATUS'.strtoupper($key)));
+        }
+
+        $this->actingAs($this->createPassengerManager())
+            ->get(route('role.passengers.index', ['roleSlug' => 'passenger-manager']))
+            ->assertOk()
+            ->assertSee('Pending')
+            ->assertSee('bg-amber-100 text-amber-800')
+            ->assertSee('Confirmed')
+            ->assertSee('bg-emerald-100 text-emerald-800')
+            ->assertSee('Cancelled')
+            ->assertSee('bg-rose-100 text-rose-800');
+    }
+
+    public function test_passenger_records_can_be_created_but_not_deleted_through_admin_crud(): void
     {
         $references = $this->createReferences();
         $booking = $this->createBooking($references, 'PAX-CRUD-1001');
         $role = ['roleSlug' => 'passenger-manager'];
         $this->actingAs($this->createPassengerManager());
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('role.passengers.edit'));
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('role.passengers.update'));
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('role.passengers.destroy'));
 
         $this->get(route('role.passengers.create', $role))
             ->assertOk()->assertSee('Add Passenger')->assertSee('PAX-CRUD-1001');
@@ -94,19 +126,9 @@ class PassengerManagementTest extends TestCase
         $passenger = BookingPassenger::query()->where('passport_number', 'CRUD100')->firstOrFail();
         $this->assertDatabaseHas('booking_passengers', ['id' => $passenger->id, 'last_name' => 'Thazin']);
 
-        $this->get(route('role.passengers.edit', $role + ['id' => $passenger->id]))
-            ->assertOk()->assertSee('Edit Passenger Information');
-
-        $updated = $this->passengerPayload($booking, $references['gender'], 'CRUD100');
-        $updated['last_name'] = 'Updated';
-        $this->put(route('role.passengers.update', $role + ['id' => $passenger->id]), $updated)
-            ->assertRedirect(route('role.passengers.index', $role))
-            ->assertSessionHasNoErrors();
-        $this->assertDatabaseHas('booking_passengers', ['id' => $passenger->id, 'last_name' => 'Updated']);
-
-        $this->delete(route('role.passengers.destroy', $role + ['id' => $passenger->id]))
-            ->assertRedirect(route('role.passengers.index', $role));
-        $this->assertDatabaseMissing('booking_passengers', ['id' => $passenger->id]);
+        $this->get(route('role.passengers.show', $role + ['id' => $passenger->id]))
+            ->assertOk()
+            ->assertDontSee('Delete Passenger');
     }
 
     public function test_passenger_management_requires_the_existing_manage_flights_permission(): void

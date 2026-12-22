@@ -44,6 +44,7 @@
             ->countBy('passenger')
             ->sortDesc()
             ->take(5);
+        $popularAircraft = app(\App\Services\SeatManagement::class)->dashboardData()['popularAircraft'];
     @endphp
     <div class="admin-passenger-chart-grid mt-2 grid gap-3">
         <section class="min-w-0 rounded-xl border border-[#dce5f2] bg-white p-3 shadow-sm" aria-labelledby="passenger-growth-heading">
@@ -109,6 +110,26 @@
                     </div>
                 @empty
                     <p class="py-8 text-center text-xs text-slate-500">No passenger data yet</p>
+                @endforelse
+            </div>
+        </section>
+
+        <section class="rounded-xl border border-[#dce5f2] bg-white p-3 shadow-sm" aria-labelledby="popular-aircraft-heading">
+            <header class="flex items-center justify-between gap-2">
+                <h2 id="popular-aircraft-heading" class="text-sm font-bold text-[#132c58]">Popular Aircraft</h2>
+                <a href="{{ route('role.seats.index') }}" class="text-[10px] font-bold text-blue-600 hover:underline">View all</a>
+            </header>
+            <div class="mt-2 divide-y divide-slate-100">
+                @forelse ($popularAircraft as $aircraft)
+                    <div class="flex items-center justify-between gap-2 py-2">
+                        <span class="flex min-w-0 items-center gap-2">
+                            <x-icon name="plane" class="h-4 w-4 shrink-0 text-blue-600" />
+                            <span class="truncate text-[11px] font-bold text-[#29416b]">{{ $aircraft['name'] }}</span>
+                        </span>
+                        <span class="whitespace-nowrap text-[10px] font-semibold text-slate-500">{{ $aircraft['layouts'] }} layouts</span>
+                    </div>
+                @empty
+                    <p class="py-6 text-center text-xs text-slate-500">No seat layouts yet.</p>
                 @endforelse
             </div>
         </section>

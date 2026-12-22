@@ -186,6 +186,8 @@ class CustomerAddOnSelection
             'status', 'currency', 'legs.flight.airline', 'legs.flight.departureAirport.address',
             'legs.flight.arrivalAirport.address', 'passengers.bookingLegFares.fare.seatClass',
             'passengers.bookingAddOns.addOn', 'passengers.bookingAddOns.currency',
+            'passengers.seatHolds.flightSeat.aircraftSeat', 'passengers.seatHolds.flightSeat.flight',
+            'passengers.bookingSeats.flightSeat.aircraftSeat', 'passengers.bookingSeats.flightSeat.flight',
         ]);
         $seatHold = SeatHold::query()
             ->whereHas('bookingPassenger', fn ($query) => $query
@@ -201,17 +203,50 @@ class CustomerAddOnSelection
         $to = $flight->arrivalAirport?->airport_code ?? '';
         $baseFare = (float) $booking->passengers->sum(fn ($passenger) => $passenger->bookingLegFares->sum('total_fare'));
         $addOnTotal = (float) $booking->passengers->sum(fn ($passenger) => $passenger->bookingAddOns->sum('total_price'));
-        $passengers = $booking->passengers->values()->map(fn ($passenger, $index): array => [
-            'id' => (int) $passenger->getKey(), 'number' => $index + 1,
-            'type' => ucfirst($passenger->passenger_type ?? 'adult'),
-            'name' => trim(($passenger->first_name ?? '').' '.($passenger->last_name ?? '')),
-            'addons' => $passenger->bookingAddOns->map(fn ($item): array => [
-                'id' => (int) $item->add_on_id, 'name' => $item->addOn?->name ?? 'Add-on', 'quantity' => $item->quantity,
-                'unit_price' => (float) $item->unit_price, 'total_price' => (float) $item->total_price,
-                'currency' => $item->currency?->value ?? $booking->currency?->value ?? 'USD',
-            ])->all(),
-            'addOnTotal' => (float) $passenger->bookingAddOns->sum('total_price'),
-        ])->all();
+        $directionByFlightId = $legs->mapWithKeys(fn (BookingLeg $leg): array => [
+            (int) $leg->flight_id => ucfirst($leg->direction),
+        ]);
+        $passengers = $booking->passengers->values()->map(function ($passenger, $index) use ($booking, $directionByFlightId): array {
+            $selectedSeats = collect();
+
+            $passenger->bookingSeats
+                ->whereNull('released_at')
+                ->each(fn ($bookingSeat) => $selectedSeats->push($bookingSeat));
+            $passenger->seatHolds
+                ->where('expires_at', '>', now())
+                ->each(fn ($seatHold) => $selectedSeats->push($seatHold));
+
+            $seats = $selectedSeats
+                ->unique(fn ($seat): int => (int) $seat->flight_seat_id)
+                ->map(function ($seat) use ($directionByFlightId, $booking): array {
+                    $flightSeat = $seat->flightSeat;
+                    $flight = $flightSeat?->flight;
+
+                    return [
+                        'seat_number' => $flightSeat?->aircraftSeat?->seat_number ?? 'Seat',
+                        'flight_number' => $flight?->flight_number ?? 'Flight',
+                        'direction' => $directionByFlightId->get((int) ($flightSeat?->flight_id), 'Flight'),
+                        'seat_price' => (float) ($seat->seat_price ?? 0),
+                        'currency' => $booking->currency?->value ?? 'USD',
+                    ];
+                })
+                ->sortBy(fn (array $seat): string => $seat['direction'].' '.$seat['seat_number'])
+                ->values()
+                ->all();
+
+            return [
+                'id' => (int) $passenger->getKey(), 'number' => $index + 1,
+                'type' => ucfirst($passenger->passenger_type ?? 'adult'),
+                'name' => trim(($passenger->first_name ?? '').' '.($passenger->last_name ?? '')),
+                'addons' => $passenger->bookingAddOns->map(fn ($item): array => [
+                    'id' => (int) $item->add_on_id, 'name' => $item->addOn?->name ?? 'Add-on', 'quantity' => $item->quantity,
+                    'unit_price' => (float) $item->unit_price, 'total_price' => (float) $item->total_price,
+                    'currency' => $item->currency?->value ?? $booking->currency?->value ?? 'USD',
+                ])->all(),
+                'seats' => $seats,
+                'addOnTotal' => (float) $passenger->bookingAddOns->sum('total_price'),
+            ];
+        })->all();
         $fromName = $flight->departureAirport?->display_name ?? $flight->departureAirport?->name ?? $from;
         $toName = $flight->arrivalAirport?->display_name ?? $flight->arrivalAirport?->name ?? $to;
         $departure = $flight->departure_datetime;

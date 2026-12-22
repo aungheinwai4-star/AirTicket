@@ -81,7 +81,13 @@ class Tickets extends Common
         }
 
         if (! empty($filters['pnr'])) {
-            $query->where('ticket_number', 'like', '%'.trim($filters['pnr']).'%');
+            $pnr = trim($filters['pnr']);
+            $query->where(function (Builder $query) use ($pnr): void {
+                $query->where('ticket_number', 'like', "%{$pnr}%")
+                    ->orWhereHas('bookingSeat.passenger.booking', fn (Builder $bookingQuery) => $bookingQuery
+                        ->where('pnr', 'like', "%{$pnr}%")
+                        ->orWhere('booking_reference', 'like', "%{$pnr}%"));
+            });
         }
 
         if (! empty($filters['passenger'])) {
@@ -281,6 +287,30 @@ class Tickets extends Common
             ->firstOrFail();
 
         return $this->findById((int) $ticket->getKey());
+    }
+
+    public function findMatchesForAdmin(string $reference): Collection
+    {
+        $reference = Str::upper(trim($reference));
+        if ($reference === '') {
+            return collect();
+        }
+
+        $ticket = $this->repository->query()
+            ->whereRaw('UPPER(ticket_number) = ?', [$reference])
+            ->first();
+
+        if ($ticket) {
+            return collect([$this->findById((int) $ticket->getKey())]);
+        }
+
+        return $this->repository->query()
+            ->whereHas('bookingSeat.passenger.booking', fn (Builder $bookingQuery) => $bookingQuery
+                ->whereRaw('UPPER(pnr) = ?', [$reference])
+                ->orWhereRaw('UPPER(booking_reference) = ?', [$reference]))
+            ->orderBy('ticket_number')
+            ->get()
+            ->map(fn (Ticket $ticket) => $this->findById((int) $ticket->getKey()));
     }
 
     public function adminRecord(Ticket $ticket): array

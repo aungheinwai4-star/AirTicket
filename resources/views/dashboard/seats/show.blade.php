@@ -7,8 +7,7 @@
     @include('dashboard.seats.partials.navigation')
 
     <nav class="text-xs font-medium text-slate-500" aria-label="Breadcrumb">
-        <a href="{{ route('role.seats.dashboard') }}" class="hover:text-blue-700">Seat Management</a>
-        <span class="mx-1.5">›</span><a href="{{ route('role.seats.index') }}" class="hover:text-blue-700">Seat List</a>
+        <a href="{{ route('role.seats.index') }}" class="hover:text-blue-700">Seat List</a>
         <span class="mx-1.5">›</span><span class="text-slate-700">{{ $layout['layout_name'] }}</span>
     </nav>
 

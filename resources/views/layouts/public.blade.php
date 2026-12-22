@@ -81,6 +81,7 @@
                             </button>
                             <div x-cloak x-show="profileOpen" class="absolute right-0 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
                                 <a href="{{ route('profile.edit') }}" class="menu-link">My profile</a>
+                                <a href="{{ route('customer.bookings.index') }}" class="menu-link">My bookings</a>
                                 @unless (auth()->user()->can('access-admin-dashboard'))
                                     <a href="{{ route('payment.refunds.index') }}" class="menu-link">My refunds</a>
                                 @endunless

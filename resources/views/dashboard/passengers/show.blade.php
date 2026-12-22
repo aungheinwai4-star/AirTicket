@@ -26,18 +26,7 @@
             <p class="mt-1 text-sm text-slate-500">{{ $passenger->full_name }}</p>
         </div>
         <div class="flex flex-wrap gap-2">
-            @can('update', $passenger)
-                <a href="{{ route('role.passengers.edit', ['id' => $passenger->id]) }}" class="btn-primary whitespace-nowrap">
-                    <x-icon name="pencil" class="h-4 w-4" />
-                    Edit Passenger
-                </a>
-            @endcan
             <a href="{{ route('role.passengers.history', ['id' => $passenger->id]) }}" class="btn-secondary whitespace-nowrap">Booking History</a>
-            @if ($booking)
-                <a href="{{ route('role.booking-seats.index', ['booking_passenger_id' => $passenger->id]) }}" class="btn-secondary whitespace-nowrap text-indigo-700">
-                    Manage Seat Assignments
-                </a>
-            @endif
         </div>
     </header>
 
@@ -142,15 +131,5 @@
         </section>
     </div>
 
-    @can('delete', $passenger)
-        <form method="POST" action="{{ route('role.passengers.destroy', ['id' => $passenger->id]) }}" onsubmit="return confirm('Delete this passenger record? Records with linked seats, fares, or add-ons cannot be deleted.');" class="flex justify-end">
-            @csrf
-            @method('DELETE')
-            <button type="submit" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-rose-200 bg-white px-4 text-sm font-semibold text-rose-700 shadow-sm transition hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2">
-                <x-icon name="trash-2" class="h-4 w-4" />
-                Delete Passenger
-            </button>
-        </form>
-    @endcan
 </section>
 @endsection

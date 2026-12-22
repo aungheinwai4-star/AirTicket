@@ -10,6 +10,8 @@ use App\Services\StripeCheckout;
 use App\Services\Tickets;
 use App\Services\CustomerSeatSelection;
 use App\Models\User;
+use App\Models\MasterDataItem;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Response;
@@ -25,7 +27,12 @@ use Stripe\Exception\SignatureVerificationException;
 
 class PaymentController
 {
-    public function showPaymentForm(Request $request, CustomerAddOnSelection $customerAddOns, Bookings $bookings): View
+    public function showPaymentForm(
+        Request $request,
+        CustomerAddOnSelection $customerAddOns,
+        Bookings $bookings,
+        Payments $payments
+    ): View|RedirectResponse
     {
         $bookingId = (int) $request->query('booking_id', $request->session()->get('customer_booking_id', 0));
         $user = $request->user();
@@ -40,13 +47,31 @@ class PaymentController
                 $request->session()->forget('customer_booking_token');
             }
         }
+        if (
+            $user instanceof User
+            && $bookingId > 0
+            && $payments->latestPaymentForCustomerBooking($bookingId, (int) $user->getKey()) !== null
+        ) {
+            return redirect()->route('payment.confirmation', ['booking_id' => $bookingId]);
+        }
+
         $booking = $user instanceof User && $bookingId > 0
             ? $customerAddOns->checkoutDataForCustomer($user, $bookingId)
             : null;
         if ($booking) $request->session()->put('customer_booking_id', $bookingId);
 
+        $manualPaymentMethods = MasterDataItem::query()
+            ->whereHas('category', fn (Builder $query) => $query
+                ->where('key', 'payment-method')
+                ->where('is_active', true))
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('label')
+            ->get(['id', 'key', 'value', 'label', 'account_number', 'account_holder_name', 'image_path']);
+
         return view('payment.select_gateway', [
             'booking' => $booking,
+            'manualPaymentMethods' => $manualPaymentMethods,
         ]);
     }
 
@@ -168,16 +193,21 @@ class PaymentController
         }
 
         $payment = $payments->confirmedPaymentForBooking($bookingId, (int) $user->getKey());
+        $paymentConfirmed = $payment !== null;
+        $payment ??= $payments->latestPaymentForCustomerBooking($bookingId, (int) $user->getKey());
         if ($payment === null) {
             return redirect()->route('payment.select', ['booking_id' => $bookingId])
                 ->withErrors(['payment' => 'A verified payment was not found for this booking.']);
         }
 
-        try {
-            $issuedTickets = $tickets->generateForBooking($bookingId);
-        } catch (ValidationException $exception) {
-            return redirect()->route('payment.select', ['booking_id' => $bookingId])
-                ->withErrors($exception->errors());
+        $issuedTickets = collect();
+        $ticketError = null;
+        if ($paymentConfirmed) {
+            try {
+                $issuedTickets = $tickets->generateForBooking($bookingId);
+            } catch (ValidationException $exception) {
+                $ticketError = collect($exception->errors())->flatten()->first();
+            }
         }
 
         $booking = $customerAddOns->confirmationDataForCustomer($user, $bookingId);
@@ -186,6 +216,8 @@ class PaymentController
             'booking' => $booking,
             'payment' => $payments->confirmationRecord($payment),
             'tickets' => $issuedTickets->map(fn ($ticket) => $tickets->adminRecord($ticket->fresh())),
+            'paymentConfirmed' => $paymentConfirmed,
+            'ticketError' => $ticketError,
         ]);
     }
 
@@ -286,6 +318,7 @@ class PaymentController
         abort_unless($user instanceof User, 403);
         $data = $request->validate([
             'gateway' => ['required', Rule::in(['stripe', 'kbz'])],
+            'manual_payment_method_id' => ['nullable', 'integer', 'exists:master_data_items,id'],
             'terms' => ['accepted'],
             'booking_id' => ['required', 'integer', 'min:1'],
             'kpay_receipt' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
@@ -367,12 +400,29 @@ class PaymentController
             ];
         }
 
+        $manualPaymentMethod = null;
+        if ($data['gateway'] === 'kbz' && ! empty($data['manual_payment_method_id'])) {
+            $manualPaymentMethod = MasterDataItem::query()
+                ->whereKey((int) $data['manual_payment_method_id'])
+                ->where('is_active', true)
+                ->whereHas('category', fn (Builder $query) => $query
+                    ->where('key', 'payment-method')
+                    ->where('is_active', true))
+                ->first();
+
+            abort_unless($manualPaymentMethod, 422, 'The selected payment method is unavailable.');
+        }
+
         $request->session()->put('kbz_test_payment', [
             'booking_id' => $bookingId,
             'amount' => $booking['total'],
             'currency' => $booking['currency'],
             'transaction_reference' => $payments->generateTestTransactionReference(),
             'receipt' => $receiptData,
+            'manual_payment_method_id' => $manualPaymentMethod?->getKey(),
+            'manual_payment_method_label' => $manualPaymentMethod
+                ? ($manualPaymentMethod->label ?: $manualPaymentMethod->value)
+                : 'KBZ Pay',
         ]);
 
         return redirect()->route('payment.success', ['gateway' => 'kbz']);
@@ -410,7 +460,13 @@ class PaymentController
                     (int) $user->getKey(),
                     (string) $testPayment['transaction_reference'],
                     (float) $testPayment['amount'],
-                    (string) $testPayment['currency']
+                    (string) $testPayment['currency'],
+                    isset($testPayment['manual_payment_method_id'])
+                        ? (int) $testPayment['manual_payment_method_id']
+                        : null,
+                    isset($testPayment['manual_payment_method_label'])
+                        ? (string) $testPayment['manual_payment_method_label']
+                        : null
                 );
                 if (is_array($testPayment['receipt'] ?? null)) {
                     $receipt = $testPayment['receipt'];
@@ -425,7 +481,9 @@ class PaymentController
                         ]
                     );
                 }
-                $tickets->generateForBooking($bookingId);
+                if (! isset($testPayment['manual_payment_method_id'])) {
+                    $tickets->generateForBooking($bookingId);
+                }
             } catch (ValidationException $exception) {
                 if (\array_key_exists('seat_hold_expired', $exception->errors())) {
                     return $this->seatReservationFailureRedirect(

@@ -67,12 +67,17 @@ class RefundManagementController extends Controller
 
         if ($processed->status?->key === 'failed') {
             return redirect()->route('role.refunds.show', ['refund' => $refund])
-                ->withErrors(['refund' => $processed->failure_reason ?: 'Stripe reported that the refund failed.']);
+                ->withErrors(['refund' => $processed->failure_reason ?: 'The payment provider reported that the refund failed.']);
         }
 
-        return redirect()->route('role.refunds.show', ['refund' => $refund])
-            ->with('status', $processed->status?->key === 'completed'
+        $isKbzTestSimulation = $processed->payment?->gateway_name === 'kbz-test';
+        $statusMessage = $isKbzTestSimulation
+            ? 'KBZ Pay test refund simulation completed. No money was transferred.'
+            : ($processed->status?->key === 'completed'
                 ? 'Stripe confirmed the refund.'
                 : 'The refund request was sent to Stripe and is awaiting provider confirmation.');
+
+        return redirect()->route('role.refunds.show', ['refund' => $refund])
+            ->with('status', $statusMessage);
     }
 }

@@ -1,17 +1,16 @@
 @extends('layouts.admin-dashboard')
 
-@php($passenger = $data ?? null)
-@php($editing = $passenger !== null)
+@php($passenger = null)
 
-@section('title', $editing ? 'Edit Passenger' : 'Add Passenger')
+@section('title', 'Add Passenger')
 
 @section('content')
 <section class="mx-auto max-w-5xl space-y-5" aria-labelledby="passenger-form-heading">
-    <nav class="text-xs font-medium text-slate-500" aria-label="Breadcrumb"><a href="{{ route('role.dashboard') }}" class="hover:text-blue-700">Dashboard</a><span class="mx-1.5">›</span><a href="{{ route('role.passengers.index') }}" class="hover:text-blue-700">Passenger Management</a><span class="mx-1.5">›</span><span class="text-slate-700">{{ $editing ? 'Edit Passenger' : 'Add Passenger' }}</span></nav>
-    <h1 id="passenger-form-heading" class="text-2xl font-bold tracking-tight text-[#122b56]">{{ $editing ? 'Edit Passenger Information' : 'Add Passenger' }}</h1>
+    <nav class="text-xs font-medium text-slate-500" aria-label="Breadcrumb"><a href="{{ route('role.dashboard') }}" class="hover:text-blue-700">Dashboard</a><span class="mx-1.5">›</span><a href="{{ route('role.passengers.index') }}" class="hover:text-blue-700">Passenger Management</a><span class="mx-1.5">›</span><span class="text-slate-700">Add Passenger</span></nav>
+    <h1 id="passenger-form-heading" class="text-2xl font-bold tracking-tight text-[#122b56]">Add Passenger</h1>
     @if ($errors->any())<div role="alert" class="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"><ul class="list-inside list-disc">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
-    <form method="POST" action="{{ $editing ? route('role.passengers.update', ['id' => $passenger->id]) : route('role.passengers.store') }}" class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
-        @csrf @if ($editing) @method('PUT') @endif
+    <form method="POST" action="{{ route('role.passengers.store') }}" class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+        @csrf
         <div class="grid gap-4 sm:grid-cols-2">
             <label class="text-sm font-semibold text-slate-700 sm:col-span-2">Booking <span class="text-rose-600">*</span><select name="booking_id" required class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500"><option value="">Select booking</option>@foreach ($bookings as $booking)<option value="{{ $booking->id }}" @selected((string) old('booking_id', $passenger?->booking_id) === (string) $booking->id)>{{ $booking->booking_reference }}{{ $booking->pnr ? ' · '.$booking->pnr : '' }}{{ $booking->flight?->flight_number ? ' · '.$booking->flight->flight_number : '' }}</option>@endforeach</select><x-input-error :messages="$errors->get('booking_id')" /></label>
             <label class="text-sm font-semibold text-slate-700">Passenger type <span class="text-rose-600">*</span><select name="passenger_type" required class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500">@foreach (['adult' => 'Adult', 'child' => 'Child', 'infant' => 'Infant'] as $value => $label)<option value="{{ $value }}" @selected(old('passenger_type', $passenger?->passenger_type ?: 'adult') === $value)>{{ $label }}</option>@endforeach</select><x-input-error :messages="$errors->get('passenger_type')" /></label>
@@ -28,7 +27,7 @@
             <label class="text-sm font-semibold text-slate-700">Passport issue place<input name="passport_issue_place" value="{{ old('passport_issue_place', $passenger?->passport_issue_place) }}" maxlength="100" class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500"></label>
             <label class="text-sm font-semibold text-slate-700">Passport expiry<input type="date" name="passport_expiry" value="{{ old('passport_expiry', $passenger?->passport_expiry?->format('Y-m-d')) }}" class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500"></label>
         </div>
-        <div class="mt-6 flex justify-end gap-3"><a href="{{ $editing ? route('role.passengers.show', ['id' => $passenger->id]) : route('role.passengers.index') }}" class="inline-flex min-h-10 items-center rounded-lg border border-slate-200 px-5 text-sm font-semibold text-slate-700">Cancel</a><button type="submit" class="inline-flex min-h-10 items-center rounded-lg bg-blue-600 px-5 text-sm font-semibold text-white hover:bg-blue-700">{{ $editing ? 'Save Passenger' : 'Add Passenger' }}</button></div>
+        <div class="mt-6 flex justify-end gap-3"><a href="{{ route('role.passengers.index') }}" class="inline-flex min-h-10 items-center rounded-lg border border-slate-200 px-5 text-sm font-semibold text-slate-700">Cancel</a><button type="submit" class="inline-flex min-h-10 items-center rounded-lg bg-blue-600 px-5 text-sm font-semibold text-white hover:bg-blue-700">Add Passenger</button></div>
     </form>
 </section>
 @endsection

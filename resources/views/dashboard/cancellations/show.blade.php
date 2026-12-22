@@ -139,13 +139,28 @@
                 @csrf
                 <button class="min-h-10 rounded-lg bg-blue-700 px-5 text-sm font-semibold text-white hover:bg-blue-800">Approve request</button>
             </form>
-            <form method="POST" action="{{ route('role.cancellations.reject', ['cancellation' => $cancellation->id]) }}" class="flex flex-col gap-3 rounded-xl border border-rose-100 bg-rose-50/50 p-3 sm:flex-row sm:items-end" onsubmit="return confirm('Reject this cancellation request?');">
+            <form method="POST" action="{{ route('role.cancellations.reject', ['cancellation' => $cancellation->id]) }}" class="flex flex-col gap-3 rounded-xl border border-rose-100 bg-rose-50/50 p-3 sm:flex-row sm:items-end">
                 @csrf
                 <label for="rejection-reason" class="flex min-w-64 flex-1 flex-col gap-1.5 text-xs font-semibold text-slate-700">
                     Rejection reason
                     <input id="rejection-reason" name="reason" required maxlength="500" placeholder="Enter the reason for rejection" class="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal text-slate-800 shadow-sm placeholder:text-slate-400 focus:border-rose-400 focus:outline-none focus:ring-4 focus:ring-rose-100">
                 </label>
-                <button class="min-h-11 rounded-lg bg-rose-600 px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-rose-700 focus:outline-none focus:ring-4 focus:ring-rose-200">Reject request</button>
+                <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    x-on:click.prevent="$el.form.reportValidity() && $dispatch('open-modal', 'reject-cancellation-request')"
+                    class="min-h-11 rounded-lg bg-rose-600 px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-rose-700 focus:outline-none focus:ring-4 focus:ring-rose-200"
+                >Reject request</button>
+                <x-modal name="reject-cancellation-request" maxWidth="md" focusable>
+                    <div role="dialog" aria-modal="true" aria-labelledby="reject-cancellation-title" aria-describedby="reject-cancellation-description" class="p-6">
+                        <h2 id="reject-cancellation-title" class="text-lg font-semibold text-slate-900">Reject this cancellation request?</h2>
+                        <p id="reject-cancellation-description" class="mt-2 text-sm leading-6 text-slate-600">The request will be rejected and any unprocessed refund for it will be cancelled.</p>
+                        <div class="mt-6 flex justify-end gap-2">
+                            <x-secondary-button type="button" x-on:click="$dispatch('close-modal', 'reject-cancellation-request')">Go back</x-secondary-button>
+                            <button type="submit" class="min-h-10 rounded-lg bg-rose-600 px-5 text-sm font-semibold text-white hover:bg-rose-700">Confirm rejection</button>
+                        </div>
+                    </div>
+                </x-modal>
             </form>
         @elseif ($statusKey === 'approved')
             <form method="POST" action="{{ route('role.cancellations.complete', ['cancellation' => $cancellation->id]) }}" onsubmit="return confirm('Complete cancellation, invalidate affected tickets, release seats, and queue refunds?');">

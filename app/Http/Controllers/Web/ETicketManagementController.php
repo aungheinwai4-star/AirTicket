@@ -109,14 +109,21 @@ class ETicketManagementController extends Controller
         $validated = $request->validate([
             'pnr' => ['required', 'string', 'max:100'],
         ]);
+        $reference = strtoupper(trim($validated['pnr']));
+        $tickets = $this->tickets->findMatchesForAdmin($reference);
 
-        try {
-            $ticket = $this->tickets->findForAdmin(trim($validated['pnr']));
-        } catch (ModelNotFoundException) {
+        if ($tickets->isEmpty()) {
             return back()->withInput()->withErrors([
-                'pnr' => 'No e-ticket was found for that PNR.',
+                'pnr' => 'No e-ticket was found for that ticket number, PNR, or booking reference.',
             ]);
         }
+
+        if ($tickets->count() > 1) {
+            return redirect()->route('role.etickets.index', ['search' => $reference])
+                ->with('status', 'Multiple e-tickets were found for this booking. Select a passenger ticket from the list.');
+        }
+
+        $ticket = $tickets->first();
 
         return redirect()->route('role.etickets.show', ['ticket' => $ticket->ticket_number]);
     }
@@ -135,18 +142,19 @@ class ETicketManagementController extends Controller
     {
         $this->authorize('viewAny', Ticket::class);
         $reference = strtoupper(trim((string) $request->query('pnr', '')));
-        $ticket = null;
-
-        if ($reference !== '') {
-            try {
-                $ticket = $this->tickets->adminRecord($this->tickets->findForAdmin($reference));
-            } catch (ModelNotFoundException) {
-                $ticket = null;
-            }
-        }
+        $matchedTickets = $reference !== ''
+            ? $this->tickets->findMatchesForAdmin($reference)
+            : collect();
+        $ticket = $matchedTickets->count() === 1
+            ? $this->tickets->adminRecord($matchedTickets->first())
+            : null;
+        $matchingTickets = $matchedTickets->count() > 1
+            ? $matchedTickets->map(fn (Ticket $matchedTicket) => $this->tickets->adminRecord($matchedTicket))
+            : collect();
 
         return view('dashboard.etickets.status', [
             'ticket' => $ticket,
+            'matchingTickets' => $matchingTickets,
             'pnr' => $reference,
             'statuses' => self::STATUSES,
         ]);
@@ -160,16 +168,33 @@ class ETicketManagementController extends Controller
             'remarks' => ['nullable', 'string', 'max:500'],
         ]);
         $reference = strtoupper(trim($validated['pnr']));
+        $matchedTickets = $this->tickets->findMatchesForAdmin($reference);
+
+        if ($matchedTickets->isEmpty()) {
+            return back()->withInput()->withErrors([
+                'pnr' => 'No e-ticket was found for that ticket number, PNR, or booking reference.',
+            ]);
+        }
+
+        if ($matchedTickets->count() > 1) {
+            return redirect()->route('role.etickets.status', ['pnr' => $reference])
+                ->withInput($validated)
+                ->withErrors([
+                    'pnr' => 'This booking has multiple e-tickets. Choose a passenger ticket below before updating its status.',
+                ]);
+        }
+
+        $ticket = $matchedTickets->first();
+        $ticketNumber = (string) $ticket->ticket_number;
 
         try {
-            $ticket = $this->tickets->findForAdmin($reference);
             $this->authorize('update', $ticket);
             $previous = $this->tickets->adminRecord($ticket);
-            $updated = $this->tickets->updateStatusByReference($reference, $validated['status']);
+            $updated = $this->tickets->updateStatusByReference($ticketNumber, $validated['status']);
             $record = $this->tickets->adminRecord($updated);
         } catch (ModelNotFoundException) {
             return back()->withInput()->withErrors([
-                'pnr' => 'No e-ticket was found for that PNR.',
+                'pnr' => 'No e-ticket was found for that ticket number, PNR, or booking reference.',
             ]);
         } catch (ValidationException $exception) {
             return back()->withInput()->withErrors($exception->errors());
@@ -178,7 +203,7 @@ class ETicketManagementController extends Controller
         if ($previous['status'] !== $record['status']) {
             $history = $request->session()->get(self::HISTORY_KEY, []);
             array_unshift($history, [
-                'reference' => $reference,
+                'reference' => $ticketNumber,
                 'previous_status' => $previous['status'],
                 'status' => $record['status'],
                 'remarks' => trim((string) ($validated['remarks'] ?? '')),
@@ -187,7 +212,7 @@ class ETicketManagementController extends Controller
             $request->session()->put(self::HISTORY_KEY, \array_slice($history, 0, 100));
         }
 
-        return redirect()->route('role.etickets.status', ['pnr' => $reference])
+        return redirect()->route('role.etickets.status', ['pnr' => $ticketNumber])
             ->with('status', 'E-ticket status updated successfully.');
     }
 

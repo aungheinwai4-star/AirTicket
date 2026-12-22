@@ -8,6 +8,11 @@
     $booking = $payment?->booking;
     $currency = $payment?->currency?->key ?: $payment?->currency?->value ?: '—';
     $status = $refund->status?->key;
+    $isKbzTestPayment = $payment?->gateway_name === 'kbz-test';
+    $canSimulateKbzTestRefund = $isKbzTestPayment
+        && app()->environment(['local', 'testing'])
+        && $payment?->paymentStatus?->key === 'paid';
+    $canProcessRefund = $payment?->gateway_name === 'stripe' || $canSimulateKbzTestRefund;
 @endphp
 <section class="mx-auto max-w-5xl space-y-5" aria-labelledby="refund-details-heading">
     @include('dashboard.payments.partials.feedback')
@@ -77,7 +82,7 @@
                             @endif
                         </dd>
                     </div>
-                    <div class="min-w-0 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"><dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Stripe Payment Intent ID</dt><dd class="mt-0.5 break-all font-mono text-xs font-medium leading-4 text-slate-800">{{ $payment?->gateway_name === 'stripe' ? $payment?->gateway_transaction_id : 'Not a Stripe payment' }}</dd></div>
+                    <div class="min-w-0 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"><dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Original payment transaction ID</dt><dd class="mt-0.5 break-all font-mono text-xs font-medium leading-4 text-slate-800">{{ $payment?->gateway_transaction_id ?: '—' }}</dd></div>
                     <div class="min-w-0 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"><dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Payment method</dt><dd class="mt-0.5 text-sm font-medium leading-4 text-slate-800">{{ $payment?->display_method ?: '—' }}</dd></div>
                     <div class="min-w-0 rounded-lg border border-indigo-100 bg-indigo-50/70 px-3 py-2"><dt class="text-[10px] font-semibold uppercase tracking-wide text-indigo-700">Original amount</dt><dd class="mt-0.5 text-sm font-semibold tabular-nums leading-4 text-slate-900">{{ number_format((float) ($payment?->amount ?? 0), 2) }} {{ $currency }}</dd></div>
                 </dl>
@@ -92,8 +97,8 @@
                     <div class="min-w-0 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"><dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Cancellation ref.</dt><dd class="mt-0.5 break-all font-mono text-xs font-medium leading-4 text-slate-800">{{ $refund->bookingCancellation?->reference ?: '—' }}</dd></div>
                     <div class="min-w-0 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"><dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Refund status</dt><dd class="mt-0.5 text-sm font-medium leading-4 text-slate-800">{{ $refund->status?->label ?: 'Unknown' }}</dd></div>
                     <div class="min-w-0 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"><dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Method</dt><dd class="mt-0.5 text-sm font-medium leading-4 text-slate-800">{{ $payment?->gateway_name ?: '—' }}</dd></div>
-                    <div class="min-w-0 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"><dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Stripe Refund ID</dt><dd class="mt-0.5 break-all font-mono text-xs font-medium leading-4 text-slate-800">{{ $refund->gateway_refund_id ?: 'Not assigned' }}</dd></div>
-                    <div class="min-w-0 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"><dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Stripe status</dt><dd class="mt-0.5 text-sm font-medium leading-4 text-slate-800">{{ $refund->stripe_status ?: '—' }}</dd></div>
+                    <div class="min-w-0 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"><dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Provider refund reference</dt><dd class="mt-0.5 break-all font-mono text-xs font-medium leading-4 text-slate-800">{{ $refund->gateway_refund_id ?: 'Not assigned' }}</dd></div>
+                    <div class="min-w-0 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"><dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Provider status</dt><dd class="mt-0.5 text-sm font-medium leading-4 text-slate-800">{{ $refund->stripe_status ?: '—' }}</dd></div>
                     <div class="min-w-0 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2">
                         <dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Requested / processed</dt>
                         <dd class="mt-0.5 text-xs font-medium leading-4 text-slate-800">
@@ -115,17 +120,27 @@
                 <h2 class="font-bold text-[#18315d]">Processing History</h2>
                 <p class="mt-1 text-xs text-slate-500">Each retry has its own idempotency key and provider response.</p>
             </div>
-            @if (in_array($status, ['pending', 'failed', 'processing'], true))
-                <form method="POST" action="{{ route('role.refunds.process', ['refund' => $refund->id]) }}" onsubmit="return confirm('Send or safely retry this refund with Stripe?');">
+            @if (in_array($status, ['pending', 'failed', 'processing'], true) && $canProcessRefund)
+                @php($refundActionLabel = $isKbzTestPayment ? 'Simulate KBZ Pay test refund' : ($status === 'failed' ? 'Retry failed refund' : ($status === 'processing' ? 'Retry safely' : 'Process refund')))
+                @php($refundConfirmation = $isKbzTestPayment ? 'Simulate this KBZ Pay test refund? No money will be transferred.' : 'Send or safely retry this refund with Stripe?')
+                <form method="POST" action="{{ route('role.refunds.process', ['refund' => $refund->id]) }}" onsubmit="return confirm('{{ $refundConfirmation }}');">
                     @csrf
-                    <button class="min-h-10 rounded-lg bg-blue-700 px-5 text-sm font-semibold text-white hover:bg-blue-800">{{ $status === 'failed' ? 'Retry failed refund' : ($status === 'processing' ? 'Retry safely' : 'Process refund') }}</button>
+                    <button class="min-h-10 rounded-lg bg-blue-700 px-5 text-sm font-semibold text-white hover:bg-blue-800">{{ $refundActionLabel }}</button>
                 </form>
+            @elseif (in_array($status, ['pending', 'failed', 'processing'], true) && $isKbzTestPayment)
+                <p role="status" class="max-w-xl rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                    @if (! app()->environment(['local', 'testing']))
+                        KBZ Pay test refund simulation is disabled outside local and testing environments. No money will be transferred.
+                    @else
+                        Only paid KBZ Pay test transactions can be simulated. No money will be transferred.
+                    @endif
+                </p>
             @endif
         </div>
         <div class="mt-4 overflow-x-auto">
             <table class="w-full min-w-full divide-y divide-slate-200 text-sm">
                 <thead class="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-500">
-                    <tr><th class="px-3 py-2">Attempt</th><th class="px-3 py-2">Status</th><th class="px-3 py-2">Stripe refund ID</th><th class="px-3 py-2">Requested</th><th class="px-3 py-2">Processed</th><th class="px-3 py-2">Failure</th></tr>
+                    <tr><th class="px-3 py-2">Attempt</th><th class="px-3 py-2">Status</th><th class="px-3 py-2">Provider refund reference</th><th class="px-3 py-2">Requested</th><th class="px-3 py-2">Processed</th><th class="px-3 py-2">Failure</th></tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     @forelse ($refund->attempts as $attempt)
@@ -138,7 +153,7 @@
                             <td class="max-w-xs px-3 py-3 text-rose-700">{{ $attempt->failure_reason ?: '—' }}</td>
                         </tr>
                     @empty
-                        <tr><td colspan="6" class="px-3 py-8 text-center text-slate-500">No Stripe processing attempts have been made.</td></tr>
+                        <tr><td colspan="6" class="px-3 py-8 text-center text-slate-500">No refund processing attempts have been made.</td></tr>
                     @endforelse
                 </tbody>
             </table>

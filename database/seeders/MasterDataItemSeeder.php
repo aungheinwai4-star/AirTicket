@@ -87,9 +87,7 @@ class MasterDataItemSeeder extends Seeder
             // ==========================================
 
             'payment-method' => [
-                ['key' => 'stripe-card', 'value' => 'Stripe', 'label' => 'Stripe'],
-                ['key' => 'bank-transfer', 'value' => 'Bank Transfer', 'label' => 'Bank Transfer'],
-                ['key' => 'mobile-wallet', 'value' => 'Mobile Wallet', 'label' => 'Mobile Wallet'],
+                // Payment methods are managed by the Payment Methods admin CRUD.
             ],
 
             // ==========================================

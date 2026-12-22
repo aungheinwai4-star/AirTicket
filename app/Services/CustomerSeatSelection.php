@@ -21,7 +21,7 @@ use Illuminate\Validation\ValidationException;
 
 class CustomerSeatSelection
 {
-    private const HOLD_DURATION_MINUTES = 2;
+    public const HOLD_DURATION_MINUTES = 10;
     private const LAYOUT_COLUMNS = ['A', 'B', 'C'];
     private const BUSINESS_LAYOUT_COLUMNS = ['A', 'B', 'C', 'D'];
     private const ECONOMY_LAYOUT_COLUMNS = ['A', 'B', 'C', 'D', 'E', 'F'];

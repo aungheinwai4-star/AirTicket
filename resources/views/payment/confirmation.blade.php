@@ -10,14 +10,31 @@
 <div class="min-h-[calc(100vh-172px)] bg-[#f7f8fa] px-4 pb-12 pt-8 sm:px-6">
     <main class="mx-auto max-w-3xl">
         <section class="rounded-xl border border-slate-200 bg-white px-5 py-8 shadow-sm sm:px-10 sm:py-10">
-            <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+            <div @class([
+                'mx-auto flex h-14 w-14 items-center justify-center rounded-full',
+                'bg-emerald-50 text-emerald-600' => $paymentConfirmed,
+                'bg-amber-50 text-amber-700' => ! $paymentConfirmed,
+            ])>
                 <svg class="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="m5 12 4 4L19 6"/>
+                    @if ($paymentConfirmed)
+                        <path d="m5 12 4 4L19 6"/>
+                    @else
+                        <circle cx="12" cy="12" r="9"/>
+                        <path d="M12 7v5l3 2"/>
+                    @endif
                 </svg>
             </div>
             <div class="mt-4 text-center">
-                <p class="text-xs font-bold uppercase tracking-[0.18em] text-emerald-700">Payment confirmed</p>
-                <h1 class="mt-2 font-serif text-3xl font-semibold tracking-tight text-[#0b347b]">Your booking details are ready</h1>
+                <p @class([
+                    'text-xs font-bold uppercase tracking-[0.18em]',
+                    'text-emerald-700' => $paymentConfirmed,
+                    'text-amber-700' => ! $paymentConfirmed,
+                ])>{{ $paymentConfirmed ? 'Payment confirmed' : 'Payment status: '.$payment['status'] }}</p>
+                <h1 class="mt-2 font-serif text-3xl font-semibold tracking-tight text-[#0b347b]">
+                    {{ $paymentConfirmed
+                        ? 'Your booking details are ready'
+                        : ($payment['status_key'] === 'pending' ? 'Your payment is being reviewed' : 'Your payment needs attention') }}
+                </h1>
                 <p class="mt-2 text-sm text-slate-600">Your payment reference is <strong class="text-slate-900">{{ $payment['payment_id'] }}</strong></p>
             </div>
             @if (session('status'))
@@ -26,21 +43,39 @@
             @if ($errors->any())
                 <div role="alert" class="mt-5 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{{ $errors->first() }}</div>
             @endif
-            @if ($tickets->isEmpty())
+            @if (! $paymentConfirmed)
+                <div role="status" class="mt-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                    @if ($payment['status_key'] === 'pending')
+                        Your booking is not confirmed yet. E-tickets will be available after your payment has been verified.
+                    @else
+                        Your booking is not confirmed. Please contact support about this payment before trying again.
+                    @endif
+                </div>
+            @elseif ($ticketError)
+                <div role="alert" class="mt-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{{ $ticketError }}</div>
+            @elseif ($tickets->isEmpty())
                 <div role="status" class="mt-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
                     No e-tickets could be issued because no active seat assignments were found for this booking. Please contact support for help.
                 </div>
             @endif
 
-            <section class="mt-6 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-4" aria-labelledby="payment-confirmation-title">
-                <h2 id="payment-confirmation-title" class="font-bold text-emerald-900">Verified payment</h2>
+            <section @class([
+                'mt-6 rounded-lg border px-4 py-4',
+                'border-emerald-200 bg-emerald-50' => $paymentConfirmed,
+                'border-amber-200 bg-amber-50' => ! $paymentConfirmed,
+            ]) aria-labelledby="payment-confirmation-title">
+                <h2 id="payment-confirmation-title" @class([
+                    'font-bold',
+                    'text-emerald-900' => $paymentConfirmed,
+                    'text-amber-900' => ! $paymentConfirmed,
+                ])>{{ $paymentConfirmed ? 'Verified payment' : 'Payment details' }}</h2>
                 <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-2">
                     <div><dt class="text-slate-500">Booking Reference</dt><dd class="mt-1 font-semibold text-slate-900">{{ $payment['booking_reference'] }}</dd></div>
                     <div><dt class="text-slate-500">Payment ID</dt><dd class="mt-1 font-semibold text-slate-900">{{ $payment['payment_id'] }}</dd></div>
                     <div><dt class="text-slate-500">Transaction ID</dt><dd class="mt-1 break-all font-semibold text-slate-900">{{ $payment['transaction_id'] ?: '—' }}</dd></div>
                     <div><dt class="text-slate-500">Payment Method</dt><dd class="mt-1 font-semibold text-slate-900">{{ $payment['payment_method'] }}</dd></div>
                     <div><dt class="text-slate-500">Payment Amount</dt><dd class="mt-1 font-semibold text-slate-900">{{ $payment['currency'] }} {{ number_format($payment['amount'], 2) }}</dd></div>
-                    <div><dt class="text-slate-500">Payment Status</dt><dd class="mt-1 font-semibold text-emerald-800">{{ $payment['status'] }}</dd></div>
+                    <div><dt class="text-slate-500">Payment Status</dt><dd class="mt-1 font-semibold {{ $paymentConfirmed ? 'text-emerald-800' : 'text-amber-800' }}">{{ $payment['status'] }}</dd></div>
                     <div><dt class="text-slate-500">Payment Date</dt><dd class="mt-1 font-semibold text-slate-900">{{ $payment['paid_at'] ? \Illuminate\Support\Carbon::parse($payment['paid_at'])->format('M d, Y · h:i A') : '—' }}</dd></div>
                     <div><dt class="text-slate-500">Booking Status</dt><dd class="mt-1 font-semibold text-slate-900">{{ $payment['booking_status'] }}</dd></div>
                 </dl>
@@ -139,13 +174,15 @@
             </dl>
 
             <div class="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:justify-center">
-                <a href="{{ route('payment.demo-ticket', ['booking_id' => $booking['id']]) }}" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
-                    <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                        <path d="m7 10 5 5 5-5M12 15V3"/>
-                    </svg>
-                    Download All E-Tickets
-                </a>
+                @if ($paymentConfirmed)
+                    <a href="{{ route('payment.demo-ticket', ['booking_id' => $booking['id']]) }}" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
+                        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                            <path d="m7 10 5 5 5-5M12 15V3"/>
+                        </svg>
+                        Download All E-Tickets
+                    </a>
+                @endif
                 <a href="{{ route('home') }}" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-[#0b347b] px-5 text-sm font-semibold text-white transition hover:bg-blue-900">Back to home</a>
                 @if (($booking['status'] ?? null) !== 'cancelled')
                     <a href="{{ route('payment.cancel-booking.create', ['bookingId' => $booking['id']]) }}" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-rose-600 px-5 text-sm font-semibold text-white transition hover:bg-rose-700">Cancel Booking</a>

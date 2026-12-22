@@ -90,7 +90,7 @@
         hidden
     >
         <p data-seat-hold-message aria-live="polite" class="sr-only">Complete your booking before the countdown ends.</p>
-        <time data-seat-hold-time aria-live="off" aria-label="Seat hold time remaining" class="inline-flex min-w-[5.5rem] items-center justify-center rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 font-mono text-xl font-bold tracking-wider tabular-nums text-[#0b347b] shadow-sm">02:00</time>
+        <time data-seat-hold-time aria-live="off" aria-label="Seat hold time remaining" class="inline-flex min-w-[5.5rem] items-center justify-center rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 font-mono text-xl font-bold tracking-wider tabular-nums text-[#0b347b] shadow-sm">10:00</time>
     </div>
     <x-seat-hold-expiration-modal />
     @csrf
@@ -137,7 +137,7 @@
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 class="text-2xl font-extrabold text-[#0b315f] sm:text-3xl">Select your seats</h1>
-                    <p class="mt-1 text-xs text-slate-500">Select exactly {{ $passengers->count() }} seats for each itinerary leg. Selected seats are held for 2 minutes.</p>
+                    <p class="mt-1 text-xs text-slate-500">Select exactly {{ $passengers->count() }} seats for each itinerary leg. Selected seats are held for 10 minutes.</p>
                 </div>
             </div>
         </div>

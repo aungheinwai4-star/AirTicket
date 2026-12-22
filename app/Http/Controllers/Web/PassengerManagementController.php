@@ -21,7 +21,7 @@ class PassengerManagementController extends Controller
         $action = $routeName ? substr($routeName, strrpos($routeName, '.') + 1) : 'index';
 
         return match ($action) {
-            'create', 'edit' => 'dashboard.passengers.form',
+            'create' => 'dashboard.passengers.form',
             'show' => 'dashboard.passengers.show',
             'history' => 'dashboard.passengers.history',
             default => 'dashboard.passengers.index',
@@ -48,20 +48,6 @@ class PassengerManagementController extends Controller
         $this->authorize('create', BookingPassenger::class);
 
         return view($this->getBladePath(), $this->passengers->getFormData());
-    }
-
-    public function editPage($id = null): View
-    {
-        $id = request()->route('id') ?? $id;
-        abort_if($id === null, 404);
-
-        $passenger = $this->passengers->findById((int) $id);
-        $this->authorize('update', $passenger);
-
-        return view($this->getBladePath(), array_merge(
-            ['data' => $passenger],
-            $this->passengers->getFormData($passenger)
-        ));
     }
 
     public function history(Request $request): View

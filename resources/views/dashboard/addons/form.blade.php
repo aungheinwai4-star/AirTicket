@@ -19,7 +19,7 @@
 
         <div class="flex min-h-56 flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 p-5 text-center">
             @if ($editing && $addon['image'])
-                <img src="{{ asset('storage/'.$addon['image']) }}" alt="{{ $addon['name'] }}" class="mb-4 h-24 w-24 rounded-lg object-cover">
+                <img src="{{ \Illuminate\Support\Facades\Storage::disk('local')->temporaryUrl($addon['image'], now()->addHours(2)) }}" alt="{{ $addon['name'] }}" class="mb-4 h-24 w-24 rounded-lg object-cover">
             @else
                 <span class="mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-blue-100 text-blue-700"><x-icon name="package-plus" class="h-8 w-8" /></span>
             @endif
@@ -42,7 +42,10 @@
             <label class="text-sm font-semibold text-slate-700">Type <span class="text-rose-600">*</span>
                 <select name="add_on_type_id" required class="mt-1.5 min-h-10 w-full rounded-lg border-slate-200 text-sm font-normal focus:border-blue-500 focus:ring-blue-500">
                     <option value="">Select type</option>
-                    @foreach ($types as $type)
+                    @foreach ($types->filter(fn ($type) =>
+                        in_array(\Illuminate\Support\Str::slug($type->label ?? ''), ['meal-selection', 'extra-baggage'], true)
+                        || in_array(\Illuminate\Support\Str::slug($type->value), ['meal', 'extra-baggage'], true)
+                    ) as $type)
                         <option value="{{ $type->id }}" @selected((string) old('add_on_type_id', $addon['type_id'] ?? '') === (string) $type->id)>{{ $type->label ?: $type->value }}</option>
                     @endforeach
                 </select>

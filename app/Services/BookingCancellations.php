@@ -216,7 +216,12 @@ class BookingCancellations
             return $cancellation->fresh(['booking.user', 'status']);
         }, 3);
 
-        $this->notifyCancellation($cancellation, 'Rejected: '.$cancellation->rejection_reason);
+        $this->notifyCancellation(
+            $cancellation,
+            'Rejected',
+            'Cancellation request rejected',
+            'Your cancellation request was rejected. Rejection reason: '.$cancellation->rejection_reason
+        );
 
         return $cancellation;
     }
@@ -435,14 +440,19 @@ class BookingCancellations
         }
     }
 
-    private function notifyCancellation(BookingCancellation $cancellation, string $status): void
+    private function notifyCancellation(
+        BookingCancellation $cancellation,
+        string $status,
+        ?string $subject = null,
+        ?string $message = null
+    ): void
     {
         $cancellation->loadMissing(['booking.user']);
         $booking = $cancellation->booking;
         $notification = new CancellationRefundStatusNotification(
             (string) ($cancellation->reference ?: 'CAN'.$cancellation->getKey()),
-            'Cancellation status updated',
-            'Your cancellation request is now '.$status.'.'
+            $subject ?: 'Cancellation status updated',
+            $message ?: 'Your cancellation request is now '.$status.'.'
         );
 
         if ($booking?->user !== null) {

@@ -20,7 +20,9 @@
             <p class="mt-1 text-sm text-slate-500">Review payment transactions, check verification, and open payment details.</p>
         </div>
         <div class="flex flex-wrap gap-2">
-            <a href="{{ route('role.payments.search') }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 shadow-sm hover:border-blue-200 hover:bg-blue-50 hover:text-blue-800"><x-icon name="search" class="h-4 w-4" />Search &amp; Filter</a>
+            <a href="{{ route('payment-methods.index') }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-violet-200 bg-violet-50 px-3 text-sm font-semibold text-violet-700 shadow-sm hover:border-violet-300 hover:bg-violet-100">
+                <x-icon name="credit-card" class="h-4 w-4" />Payment Methods
+            </a>
             <a href="{{ route('role.payments.verify') }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 shadow-sm hover:border-blue-200 hover:bg-blue-50 hover:text-blue-800"><x-icon name="check" class="h-4 w-4" />Verify Payment</a>
             <a href="{{ route('role.payments.status') }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 shadow-sm hover:border-blue-200 hover:bg-blue-50 hover:text-blue-800">Manage Status</a>
             <a href="{{ route('role.payments.history') }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 shadow-sm hover:border-blue-200 hover:bg-blue-50 hover:text-blue-800"><x-icon name="clock-3" class="h-4 w-4" />Transaction History</a>

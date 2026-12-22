@@ -22,8 +22,11 @@
         <label class="sr-only" for="addon-type">Filter by type</label>
         <select id="addon-type" name="type" class="min-h-10 rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500">
             <option value="">All types</option>
-            @foreach ($types as $type)
-                <option value="{{ $type->id }}" @selected((string) ($filters['type'] ?? '') === (string) $type->id)>{{ $type->value }}</option>
+            @foreach ($types->filter(fn ($type) =>
+                in_array(\Illuminate\Support\Str::slug($type->label ?? ''), ['meal-selection', 'extra-baggage'], true)
+                || in_array(\Illuminate\Support\Str::slug($type->value), ['meal', 'extra-baggage'], true)
+            ) as $type)
+                <option value="{{ $type->id }}" @selected((string) ($filters['type'] ?? '') === (string) $type->id)>{{ $type->label ?: $type->value }}</option>
             @endforeach
         </select>
         <label class="sr-only" for="addon-status">Filter by status</label>
@@ -51,7 +54,7 @@
                             <td class="px-4 py-3.5">
                                 <span class="flex items-center gap-3">
                                     @if ($addon['image'])
-                                        <img src="{{ asset('storage/'.$addon['image']) }}" alt="" class="h-9 w-9 rounded-md object-cover">
+                                        <img src="{{ \Illuminate\Support\Facades\Storage::disk('local')->temporaryUrl($addon['image'], now()->addHours(2)) }}" alt="" class="h-9 w-9 rounded-md object-cover">
                                     @else
                                         <span class="flex h-9 w-9 items-center justify-center rounded-md bg-blue-50 text-blue-700"><x-icon name="package-plus" class="h-5 w-5" /></span>
                                     @endif

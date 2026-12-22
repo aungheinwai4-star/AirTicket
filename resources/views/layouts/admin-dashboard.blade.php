@@ -201,6 +201,17 @@
         .admin-passenger-chart-grid {
             grid-template-columns: minmax(0, 1.55fr) minmax(260px, .75fr);
         }
+        .admin-passenger-chart-grid > :nth-child(3) {
+            grid-column: 1 / -1;
+        }
+        @media (min-width: 1280px) {
+            .admin-passenger-chart-grid {
+                grid-template-columns: minmax(0, 1.35fr) minmax(220px, .85fr) minmax(220px, .85fr);
+            }
+            .admin-passenger-chart-grid > :nth-child(3) {
+                grid-column: auto;
+            }
+        }
         @media (max-width: 767px) {
             .admin-passenger-chart-grid {
                 grid-template-columns: minmax(0, 1fr);
@@ -330,8 +341,8 @@
                 ['label' => 'Aircraft Management', 'icon' => 'plane', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.aircraft.index', $roleRouteParameters) : null],
                 ['label' => 'Flight Management', 'icon' => 'calendar-days', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.flights.index', $roleRouteParameters) : null],
                 ['label' => 'Fare Management', 'icon' => 'tag', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.fares.dashboard', $roleRouteParameters) : null],
-                ['label' => 'Seat Management', 'icon' => 'seat', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.seats.dashboard', $roleRouteParameters) : null],
-                ['label' => 'ADD-ONS Management', 'icon' => 'package-plus', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.addons.dashboard', $roleRouteParameters) : null],
+                ['label' => 'Seat Management', 'icon' => 'seat', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.seats.index', $roleRouteParameters) : null],
+                ['label' => 'ADD-ONS Management', 'icon' => 'package-plus', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.addons.index', $roleRouteParameters) : null],
                 ['label' => 'Booking Management', 'icon' => 'ticket', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.bookings.index', $roleRouteParameters) : null],
                 ['label' => 'Cancellation Management', 'icon' => 'x', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.cancellations.index', $roleRouteParameters) : null],
                 ['label' => 'User Management', 'icon' => 'users-round', 'href' => $navigationRoleSlug && $navigationUser->can('manage users') ? route('role.users.index', $roleRouteParameters) : null],

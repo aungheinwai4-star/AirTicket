@@ -46,7 +46,7 @@ class PassengerBookingRequest extends FlightSelectionRequest
             'contact.phone' => ['bail', 'required_without:contact.no_mobile', 'string', 'max:30', 'regex:/^[0-9\s().-]+$/'],
             'contact.no_mobile' => ['sometimes', 'boolean'],
             'contact.marketing' => ['sometimes', 'boolean'],
-            'contact.updates' => ['required', Rule::in(['sms', 'whatsapp'])],
+            'contact.updates' => ['sometimes', Rule::in(['sms', 'whatsapp'])],
         ]);
     }
 

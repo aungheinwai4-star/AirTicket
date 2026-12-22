@@ -402,7 +402,9 @@ class Payments extends Common
         int $customerId,
         string $transactionReference,
         float|string $amount,
-        string $currency
+        string $currency,
+        ?int $manualPaymentMethodId = null,
+        ?string $manualPaymentMethodLabel = null
     ): Payment {
         if ($transactionReference === '') {
             throw ValidationException::withMessages([
@@ -410,13 +412,16 @@ class Payments extends Common
             ]);
         }
 
-        return DB::transaction(function () use (
-            $bookingId,
-            $customerId,
-            $transactionReference,
-            $amount,
-            $currency
-        ): Payment {
+        try {
+            return DB::transaction(function () use (
+                $bookingId,
+                $customerId,
+                $transactionReference,
+                $amount,
+                $currency,
+                $manualPaymentMethodId,
+                $manualPaymentMethodLabel
+            ): Payment {
             /** @var Booking $booking */
             $booking = Booking::query()->with('currency')->lockForUpdate()->findOrFail($bookingId);
 
@@ -445,55 +450,98 @@ class Payments extends Common
                 ->first();
 
             if ($existing !== null) {
-                if (
-                    (int) $existing->booking_id !== $bookingId
-                    || $this->statusKey((int) $existing->payment_status_id) !== 'paid'
-                ) {
+                if ((int) $existing->booking_id !== $bookingId) {
                     throw ValidationException::withMessages([
                         'payment' => 'This test payment transaction is not a valid paid payment.',
                     ]);
                 }
 
-                $this->markBookingConfirmed($booking);
+                if ($this->statusKey((int) $existing->payment_status_id) === 'paid') {
+                    $this->markBookingConfirmed($booking);
+                }
 
                 return $existing->refresh();
             }
 
-            $this->bookingSeats->confirmSeatHoldsForPayment($booking);
-
-            $paymentMethod = MasterDataItem::query()
-                ->whereHas('category', fn (Builder $query) => $query->where('key', 'payment-method'))
-                ->where('key', 'mobile-wallet')
+            $paymentMethod = $manualPaymentMethodId
+                ? MasterDataItem::query()
+                    ->whereKey($manualPaymentMethodId)
+                    ->where('is_active', true)
+                    ->whereHas('category', fn (Builder $query) => $query
+                        ->where('key', 'payment-method')
+                        ->where('is_active', true))
+                    ->first()
+                : (MasterDataItem::query()
+                    ->where('is_active', true)
+                    ->whereHas('category', fn (Builder $query) => $query
+                        ->where('key', 'payment-method')
+                        ->where('is_active', true))
+                    ->where(fn (Builder $query) => $query
+                        ->where('key', 'kbz-pay')
+                        ->orWhere('label', 'like', '%KBZ%'))
+                    ->first()
+                    ?: MasterDataItem::query()
+                    ->whereHas('category', fn (Builder $query) => $query
+                        ->where('key', 'payment-method')
+                        ->where('is_active', true))
+                    ->orderBy('sort_order')
+                    ->orderBy('label')
+                    ->first());
+            $statusKey = $manualPaymentMethodId ? 'pending' : 'paid';
+            $paymentStatus = MasterDataItem::query()
+                ->whereHas('category', fn (Builder $query) => $query
+                    ->where('key', 'payment-status'))
+                ->where('key', $statusKey)
                 ->where('is_active', true)
                 ->first();
-            $paidStatus = MasterDataItem::query()
-                ->whereHas('category', fn (Builder $query) => $query->where('key', 'payment-status'))
-                ->where('key', 'paid')
-                ->where('is_active', true)
-                ->first();
 
-            if (! $paymentMethod || ! $paidStatus) {
+            if (! $paymentMethod || ! $paymentStatus) {
                 throw ValidationException::withMessages([
                     'payment' => 'The test payment master data is unavailable.',
                 ]);
+            }
+
+            if (! $manualPaymentMethodId) {
+                $this->bookingSeats->confirmSeatHoldsForPayment($booking);
             }
 
             /** @var Payment $payment */
             $payment = $this->repository->create([
                 'booking_id' => $bookingId,
                 'payment_method_id' => $paymentMethod->getKey(),
-                'payment_status_id' => $paidStatus->getKey(),
+                'payment_status_id' => $paymentStatus->getKey(),
                 'currency_id' => $booking->currency_id,
                 'transaction_reference' => $transactionReference,
                 'gateway_name' => 'kbz-test',
+                'gateway_transaction_id' => $transactionReference,
                 'amount' => (string) $booking->total_amount,
                 'paid_at' => now(),
             ]);
 
-            $this->markBookingConfirmed($booking);
+            if (! $manualPaymentMethodId) {
+                $this->markBookingConfirmed($booking);
+            }
 
             return $payment;
-        });
+            });
+        } catch (UniqueConstraintViolationException $exception) {
+            /** @var Payment|null $payment */
+            $payment = Payment::query()
+                ->where('transaction_reference', $transactionReference)
+                ->first();
+
+            if ($payment !== null) {
+                if ((int) $payment->booking_id !== $bookingId) {
+                    throw ValidationException::withMessages([
+                        'payment' => 'This test payment transaction belongs to another booking.',
+                    ]);
+                }
+
+                return $payment->refresh();
+            }
+
+            throw $exception;
+        }
     }
 
     public function confirmedPaymentForBooking(int $bookingId, int $customerId): ?Payment
@@ -513,6 +561,19 @@ class Payments extends Common
         return $payment;
     }
 
+    public function latestPaymentForCustomerBooking(int $bookingId, int $customerId): ?Payment
+    {
+        /** @var Payment|null $payment */
+        $payment = Payment::query()
+            ->where('booking_id', $bookingId)
+            ->whereHas('booking', fn (Builder $query) => $query->where('user_id', $customerId))
+            ->with(['booking.status', 'paymentMethod', 'paymentStatus', 'currency'])
+            ->latest('id')
+            ->first();
+
+        return $payment;
+    }
+
     public function confirmationRecord(Payment $payment): array
     {
         $payment->loadMissing([
@@ -523,15 +584,19 @@ class Payments extends Common
         ]);
 
         $booking = $payment->booking;
+        $displayMethod = $payment->paymentMethod?->label
+            ?: $payment->paymentMethod?->value
+            ?: $payment->display_method;
 
         return [
             'reference' => 'PAY'.str_pad((string) $payment->getKey(), 6, '0', STR_PAD_LEFT),
             'payment_id' => 'PAY'.str_pad((string) $payment->getKey(), 6, '0', STR_PAD_LEFT),
             'transaction_reference' => $payment->transaction_reference,
             'transaction_id' => $payment->gateway_transaction_id,
-            'payment_method' => $payment->display_method,
+            'payment_method' => $displayMethod,
             'amount' => (float) $payment->amount,
             'currency' => $payment->currency?->key ?: $payment->currency?->value ?: '—',
+            'status_key' => $payment->paymentStatus?->key,
             'status' => $payment->paymentStatus?->label ?: $payment->paymentStatus?->value ?: 'Paid',
             'paid_at' => optional($payment->paid_at)->toIso8601String() ?: '',
             'booking_reference' => $booking?->booking_reference ?: '—',
@@ -650,6 +715,9 @@ class Payments extends Common
             'processing' => 'Pending',
             default => $payment->paymentStatus?->label ?: $payment->paymentStatus?->value ?: 'Unknown',
         };
+        $displayMethod = $payment->paymentMethod?->label
+            ?: $payment->paymentMethod?->value
+            ?: $payment->display_method;
         $departure = $flight?->departureAirport?->airport_code;
         $arrival = $flight?->arrivalAirport?->airport_code;
 
@@ -663,8 +731,8 @@ class Payments extends Common
             'phone' => trim(($booking?->contact_phone_country_code ?? '').' '.($booking?->contact_phone ?? '')) ?: '—',
             'amount' => (float) $payment->amount,
             'currency' => $payment->currency?->key ?: $payment->currency?->value ?: '—',
-            'method' => $payment->display_method,
-            'method_details' => $payment->display_method,
+            'method' => $displayMethod,
+            'method_details' => $displayMethod,
             'status' => $status,
             'date' => optional($paymentDate)->toDateString() ?: now()->toDateString(),
             'time' => optional($paymentDate)->format('h:i A') ?: '',

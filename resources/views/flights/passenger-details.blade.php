@@ -28,7 +28,6 @@
         'noMobile' => (bool) old('contact.no_mobile', $savedBooking?->has_no_mobile ?? false),
         'phoneCountryCode' => old('contact.phone_country_code', $savedBooking?->contact_phone_country_code ?: '+95') ?? '',
         'phone' => old('contact.phone', $savedBooking?->contact_phone ?? ''),
-        'updates' => old('contact.updates', $savedBooking?->contact_updates ?? 'sms'),
     ];
     $currentPhoneCodeIsListed = $countries->contains(
         fn ($country) => $country->calling_code === $contactFormValues['phoneCountryCode']
@@ -352,7 +351,6 @@
 
             <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-900/[0.02] sm:p-6">
                 <h2 class="text-base font-bold text-slate-900">Contact details <span class="text-slate-400" title="We use these details for booking updates.">ⓘ</span></h2>
-                <p class="mt-4 text-sm text-slate-600">Booking updates will be sent to your account email after you sign in before payment.</p>
                 <div class="mt-5">
                     <p class="text-sm font-semibold text-slate-800">Communication preferences:</p>
                     <label class="mt-3 inline-flex items-center gap-2 text-sm text-slate-600">
@@ -392,13 +390,6 @@
                             <p data-validation-for="contact.phone" x-show="fieldError('contact.phone')" x-text="fieldError('contact.phone')" class="mt-1 text-xs font-medium text-rose-600">@error('contact.phone'){{ $message }}@enderror</p>
                         </label>
                     </div>
-                    <fieldset :class="fieldError('contact.updates') ? 'rounded border border-rose-500 p-2' : ''" class="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-700">
-                        <legend class="sr-only">Flight update delivery method</legend>
-                        <span>Send me flight updates via:</span>
-                        <label class="inline-flex items-center gap-2"><input type="radio" name="contact[updates]" value="sms" @checked($contactFormValues['updates'] === 'sms') required class="border-slate-300 text-blue-600 focus:ring-blue-500"> Text Messages</label>
-                        <label class="inline-flex items-center gap-2"><input type="radio" name="contact[updates]" value="whatsapp" @checked($contactFormValues['updates'] === 'whatsapp') class="border-slate-300 text-blue-600 focus:ring-blue-500"> WhatsApp <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span></label>
-                    </fieldset>
-                    <p data-validation-for="contact.updates" x-show="fieldError('contact.updates')" x-text="fieldError('contact.updates')" class="mt-1 text-xs font-medium text-rose-600">@error('contact.updates'){{ $message }}@enderror</p>
                 </section>
             </section>
 

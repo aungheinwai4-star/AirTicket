@@ -12,7 +12,7 @@
     </nav>
     <header>
         <h1 id="refunds-heading" class="text-2xl font-bold tracking-tight text-[#122b56]">Refund Management</h1>
-        <p class="mt-1 text-sm text-slate-500">Refunds are sent only to the original Stripe Payment Intent. A refund is completed only after Stripe confirms it.</p>
+        <p class="mt-1 text-sm text-slate-500">Stripe refunds are sent to the original Payment Intent. KBZ Pay test refunds can be simulated locally; simulations do not transfer money.</p>
     </header>
 
     <form method="GET" class="admin-filter-bar grid gap-3 md:grid-cols-6">
@@ -60,7 +60,7 @@
                         <th class="px-4 py-3">Refund</th>
                         <th class="px-4 py-3">Cancellation / Booking</th>
                         <th class="px-4 py-3">Customer</th>
-                        <th class="px-4 py-3">Payment Intent</th>
+                        <th class="px-4 py-3">Payment reference</th>
                         <th class="px-4 py-3">Amount</th>
                         <th class="px-4 py-3">Status</th>
                         <th class="px-4 py-3">Requested</th>

@@ -146,7 +146,7 @@ class Refunds
 
     public function process(int $refundId, User $actor): Refund
     {
-        [$refund, $attempt, $paymentIntentId] = DB::transaction(function () use ($refundId, $actor): array {
+        [$refund, $attempt, $gatewayName, $paymentIntentId] = DB::transaction(function () use ($refundId, $actor): array {
             /** @var Refund $refund */
             $refund = Refund::query()
                 ->with(['status.category', 'bookingCancellation.booking', 'payment'])
@@ -181,15 +181,31 @@ class Refunds
                 ]);
             }
 
-            if ($payment->gateway_name !== 'stripe' || ! is_string($payment->gateway_transaction_id)
-                || ! str_starts_with($payment->gateway_transaction_id, 'pi_')) {
+            $gatewayName = (string) $payment->gateway_name;
+            $paymentIntentId = '';
+            if ($gatewayName === 'stripe') {
+                if (! is_string($payment->gateway_transaction_id)
+                    || ! str_starts_with($payment->gateway_transaction_id, 'pi_')) {
+                    throw ValidationException::withMessages([
+                        'refund' => 'This payment does not have a supported Stripe Payment Intent. No refund was sent.',
+                    ]);
+                }
+
+                $paymentIntentId = $payment->gateway_transaction_id;
+                $this->toStripeMinorUnits((string) $refund->amount, $payment->currency?->key);
+            } elseif ($gatewayName === 'kbz-test') {
+                if (! app()->environment(['local', 'testing'])) {
+                    throw ValidationException::withMessages([
+                        'refund' => 'KBZ test refund simulation is available only in local and testing environments.',
+                    ]);
+                }
+            } else {
                 throw ValidationException::withMessages([
-                    'refund' => 'This payment does not have a supported Stripe Payment Intent. No refund was sent.',
+                    'refund' => 'Refund processing is not supported for this payment provider.',
                 ]);
             }
 
             $this->assertRemainingPaymentBalance($refund, $payment);
-            $this->toStripeMinorUnits((string) $refund->amount, $payment->currency?->key);
 
             $attempt = $refund->attempts()->lockForUpdate()->latest('attempt_number')->first();
             if ($status !== 'processing' || $attempt === null || $attempt->status !== 'processing') {
@@ -222,11 +238,14 @@ class Refunds
                 'attempt' => $attempt->attempt_number,
             ]);
 
-            return [$refund, $attempt, (string) $payment->gateway_transaction_id];
+            return [$refund, $attempt, $gatewayName, $paymentIntentId];
         });
 
-        $this->notifyCustomer($refund->fresh(['status', 'payment.booking.user']));
+        if ($gatewayName === 'kbz-test') {
+            return $this->recordKbzTestRefund($refund->getKey(), $attempt->getKey(), $actor);
+        }
 
+        $this->notifyCustomer($refund->fresh(['status', 'payment.booking.user']));
         try {
             $response = $this->stripe->createRefund(
                 $paymentIntentId,
@@ -260,6 +279,101 @@ class Refunds
         }
 
         return $this->recordGatewayResponse($refund->getKey(), $attempt->getKey(), $response, $actor);
+    }
+
+    private function recordKbzTestRefund(int $refundId, int $attemptId, User $actor): Refund
+    {
+        $shouldNotifyCustomer = false;
+        $refund = DB::transaction(function () use (
+            $refundId,
+            $attemptId,
+            $actor,
+            &$shouldNotifyCustomer
+        ): Refund {
+            /** @var Refund $refund */
+            $refund = Refund::query()
+                ->with(['status', 'payment.paymentStatus.category', 'payment.currency', 'payment.booking.user'])
+                ->lockForUpdate()
+                ->findOrFail($refundId);
+            if ($refund->status?->key === 'completed') {
+                return $refund;
+            }
+
+            /** @var Payment|null $payment */
+            $payment = Payment::query()
+                ->with(['paymentStatus.category', 'currency'])
+                ->lockForUpdate()
+                ->find($refund->payment_id);
+            if (
+                $payment?->gateway_name !== 'kbz-test'
+                || $payment->paymentStatus?->key !== 'paid'
+                || $payment->paymentStatus?->category?->key !== 'payment-status'
+            ) {
+                throw ValidationException::withMessages([
+                    'refund' => 'Only paid KBZ test transactions can be simulated.',
+                ]);
+            }
+            if (! app()->environment(['local', 'testing'])) {
+                throw ValidationException::withMessages([
+                    'refund' => 'KBZ test refund simulation is available only in local and testing environments.',
+                ]);
+            }
+
+            $this->assertRemainingPaymentBalance($refund, $payment);
+
+            $attempt = RefundAttempt::query()->lockForUpdate()->findOrFail($attemptId);
+            $completedStatusId = $this->refunds->statusId('completed');
+            if ($completedStatusId === null) {
+                throw ValidationException::withMessages([
+                    'refund' => 'An active completed refund status is required.',
+                ]);
+            }
+
+            $gatewayRefundId = 'KBZ-TEST-REFUND-'.$refund->getKey().'-'.$attempt->attempt_number;
+            $processedAt = now();
+            $response = [
+                'provider' => 'kbz-test',
+                'simulated' => true,
+                'message' => 'Simulation only; no money was transferred.',
+                'amount' => (string) $refund->amount,
+                'currency' => $payment->currency?->key ?: $payment->currency?->value,
+            ];
+
+            $attempt->forceFill([
+                'gateway_refund_id' => $gatewayRefundId,
+                'status' => 'completed',
+                'gateway_status' => 'simulated',
+                'gateway_response' => $response,
+                'failure_reason' => null,
+                'processed_at' => $processedAt,
+            ])->save();
+            $refund->forceFill([
+                'status_id' => $completedStatusId,
+                'gateway_refund_id' => $gatewayRefundId,
+                'stripe_status' => 'simulated',
+                'failure_reason' => null,
+                'processed_at' => $processedAt,
+            ])->save();
+
+            $this->audit->record($actor, 'refund.simulated', $refund, [
+                'status' => 'processing',
+            ], [
+                'status' => 'completed',
+                'provider' => 'kbz-test',
+                'simulated' => true,
+                'money_transferred' => false,
+                'gateway_refund_id' => $gatewayRefundId,
+            ]);
+            $shouldNotifyCustomer = true;
+
+            return $refund->fresh(['status', 'payment.booking.user', 'payment.currency']);
+        });
+
+        if ($shouldNotifyCustomer) {
+            $this->notifyCustomer($refund);
+        }
+
+        return $refund;
     }
 
     public function handleStripeRefundEvent(array $event): ?Refund
@@ -561,12 +675,16 @@ class Refunds
         $refund->loadMissing(['payment.booking.user', 'bookingCancellation']);
         $booking = $refund->payment?->booking;
         $status = $refund->status?->label ?: $refund->status?->value ?: 'Updated';
-        $message = 'Your refund status is now '.$status.'.';
+        $isKbzTestSimulation = $refund->status?->key === 'completed'
+            && $refund->payment?->gateway_name === 'kbz-test';
+        $message = $isKbzTestSimulation
+            ? 'A KBZ Pay test refund was simulated. No money was transferred.'
+            : 'Your refund status is now '.$status.'.';
         $reference = $refund->bookingCancellation?->reference
             ?: 'REF'.str_pad((string) $refund->getKey(), 8, '0', STR_PAD_LEFT);
         $notification = new CancellationRefundStatusNotification(
             $reference,
-            'Refund status updated',
+            $isKbzTestSimulation ? 'KBZ Pay test refund simulation completed' : 'Refund status updated',
             $message
         );
 

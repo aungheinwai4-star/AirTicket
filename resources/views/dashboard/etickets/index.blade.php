@@ -18,11 +18,6 @@
             </h1>
             <p class="mt-1 text-sm text-slate-500">Search issued tickets, view passenger documents, and manage ticket status.</p>
         </div>
-        <div class="flex flex-wrap gap-2">
-            <a href="{{ route('role.etickets.lookup') }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50">
-                <x-icon name="arrow-up-right" class="h-4 w-4" />View Details
-            </a>
-        </div>
     </header>
 
     <form method="GET" action="{{ route('role.etickets.index') }}" class="admin-filter-bar grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(240px,1fr)_200px_180px_auto]">
