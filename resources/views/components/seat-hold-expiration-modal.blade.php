@@ -18,7 +18,7 @@
             type="button"
             data-seat-hold-expired-confirm
             autofocus
-            class="mt-7 inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-[#176ae4] px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1256bd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+            class="mt-5 inline-flex min-h-10 w-full items-center justify-center rounded-lg bg-[#176ae4] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1256bd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 sm:w-auto"
         >
             OK – Back to Seat Selection
         </button>

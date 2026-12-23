@@ -21,6 +21,13 @@
         .admin-dashboard-sidebar { position: fixed; inset: 0 auto 0 0; width: 220px; transform: translateX(-100%); background: #0b234c; }
         .admin-dashboard-sidebar[data-open="true"] { transform: translateX(0); }
         .admin-dashboard-main { min-height: 100vh; }
+        .admin-dashboard-main > main h1,
+        .admin-dashboard-main > main h2.text-lg.font-semibold.tracking-tight.text-slate-900,
+        .admin-dashboard-main > main h2.text-xl.font-semibold.text-slate-900,
+        .admin-dashboard-main > main h2.truncate.text-lg.font-semibold.text-slate-900,
+        .admin-dashboard-main > main > section > div.surface-card > h2.text-lg.font-semibold.text-slate-900 {
+            font-size: 1.5rem;
+        }
         .admin-dashboard-search { background: #f0f3f9; }
         .seat-map-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .seat-map-workspace { grid-template-columns: minmax(0, 1fr); }

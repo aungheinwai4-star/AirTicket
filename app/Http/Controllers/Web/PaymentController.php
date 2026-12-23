@@ -27,6 +27,52 @@ use Stripe\Exception\SignatureVerificationException;
 
 class PaymentController
 {
+    public function continueToPayment(
+        Request $request,
+        CustomerAddOnSelection $customerAddOns,
+        Bookings $bookings
+    ): RedirectResponse {
+        $data = $request->validate([
+            'booking_id' => ['required', 'integer', 'min:1'],
+        ]);
+        $bookingId = (int) $data['booking_id'];
+        $user = $request->user();
+
+        if ($user instanceof User) {
+            if ((int) $request->session()->get('payment_return_to_review', 0) === $bookingId) {
+                $request->session()->forget('payment_return_to_review');
+                $guestToken = $request->session()->get('customer_booking_token');
+                $claimed = is_string($guestToken)
+                    && $bookings->claimGuestBooking($bookingId, $guestToken, $user);
+
+                abort_unless(
+                    $claimed || $customerAddOns->canAccessBooking($user, $bookingId),
+                    404
+                );
+
+                if ($claimed) {
+                    $request->session()->forget('customer_booking_token');
+                }
+
+                return redirect()->route('flights.booking-review', ['booking_id' => $bookingId]);
+            }
+
+            return redirect()->route('payment.select', ['booking_id' => $bookingId]);
+        }
+
+        $guestToken = $request->session()->get('customer_booking_token');
+        abort_unless(
+            $bookingId === (int) $request->session()->get('customer_booking_id', 0)
+                && is_string($guestToken)
+                && $customerAddOns->canAccessBooking(null, $bookingId, $guestToken),
+            404
+        );
+
+        $request->session()->put('payment_return_to_review', $bookingId);
+
+        return redirect()->guest(route('login'));
+    }
+
     public function showPaymentForm(
         Request $request,
         CustomerAddOnSelection $customerAddOns,

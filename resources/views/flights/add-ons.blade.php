@@ -206,7 +206,7 @@
                                                                     @else
                                                                         <svg class="mb-1 h-11 w-11 text-blue-600" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 8v13M9 8v8c0 3 2 5 5 5M19 8v8c0 3-2 5-5 5M14 21v19M34 8v32M34 8c-6 5-7 12-7 18h7"/></svg>
                                                                     @endif
-                                                                    <span class="text-xs font-extrabold text-[#0b2470] sm:text-sm">{{ $addon['name'] }}</span>
+                                                                    <span class="text-[11px] font-extrabold text-[#0b2470] sm:text-xs">{{ $addon['name'] }}</span>
                                                                     <span class="mt-0.5 text-[11px] font-bold text-[#0b2470]">{{ $addon['currency'] }} {{ number_format($addon['price'], $addon['price'] == floor($addon['price']) ? 0 : 2) }}</span>
                                                                 </span>
                                                             </label>

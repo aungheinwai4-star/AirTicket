@@ -2108,13 +2108,36 @@ class FlightSearchTest extends TestCase
         $this->createBookingSeatForPassenger($flight, $bookingData['passenger']);
         $this->createStripePaymentMasterData();
 
-        $this->actingAs($owner)
-            ->withSession([
-                'customer_booking_id' => $bookingId,
-                'customer_booking_token' => $guestToken,
-            ])
-            ->get(route('payment.select'))
+        $this->withSession([
+            'customer_booking_id' => $bookingId,
+            'customer_booking_token' => $guestToken,
+        ])
+            ->get(route('flights.booking-review', ['booking_id' => $bookingId]))
+            ->assertOk()
+            ->assertSee(route('payment.continue', ['booking_id' => $bookingId]), false);
+
+        $this->get(route('payment.continue', ['booking_id' => $bookingId]))
+            ->assertRedirect(route('login'));
+
+        $this->get(route('login'))
+            ->assertOk()
+            ->assertSee('Sign in to continue to payment. Your guest booking has been saved and will be ready after sign in.');
+
+        $this->post(route('login'), [
+            'email' => $owner->email,
+            'password' => 'password',
+        ])->assertRedirect(route('payment.continue', ['booking_id' => $bookingId]));
+
+        $this->get(route('payment.continue', ['booking_id' => $bookingId]))
+            ->assertRedirect(route('flights.booking-review', ['booking_id' => $bookingId]));
+
+        $this->get(route('flights.booking-review', ['booking_id' => $bookingId]))
+            ->assertOk()
+            ->assertSee(route('payment.select', ['booking_id' => $bookingId]), false);
+
+        $this->get(route('payment.select', ['booking_id' => $bookingId]))
             ->assertOk();
+
         $this->assertDatabaseHas('bookings', [
             'id' => $bookingId,
             'user_id' => $owner->getKey(),

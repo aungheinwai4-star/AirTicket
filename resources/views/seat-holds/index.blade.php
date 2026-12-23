@@ -12,11 +12,6 @@
             <h2 class="text-lg font-semibold tracking-tight text-slate-900">Seat Holds</h2>
             <p class="mt-1 text-sm text-slate-500">Review active reservations and release expired or unwanted holds.</p>
         </div>
-        @can('create', \App\Models\SeatHold::class)
-            <a class="btn-primary" href="{{ route('role.seats.holds.create') }}">
-                <x-icon name="plus" class="h-4 w-4" /> Create hold
-            </a>
-        @endcan
     </div>
 
     @if (session('success'))
@@ -94,8 +89,13 @@
                                 <td class="px-5 py-4 text-sm text-slate-700">{{ $seatHold->expires_at->format('Y-m-d H:i:s') }}</td>
                                 <td class="px-5 py-4">
                                     @if ($seatHold->is_active_hold)
-                                        <span class="inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">Active</span>
-                                        <p class="mt-1 text-xs text-slate-500">{{ intdiv($seatHold->remaining_seconds, 60) }} minute(s) remaining</p>
+                                        <div data-admin-seat-hold-countdown data-expires-at="{{ $seatHold->expires_at->getTimestamp() * 1000 }}">
+                                            <span data-admin-seat-hold-active class="inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">Active</span>
+                                            <span data-admin-seat-hold-expired class="hidden rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600" hidden>Expired</span>
+                                            <p data-admin-seat-hold-remaining class="mt-1 text-xs text-slate-500">
+                                                <time data-admin-seat-hold-time aria-live="off">{{ intdiv($seatHold->remaining_seconds, 60) }}:{{ str_pad((string) ($seatHold->remaining_seconds % 60), 2, '0', STR_PAD_LEFT) }}</time> remaining
+                                            </p>
+                                        </div>
                                     @else
                                         <span class="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">Expired</span>
                                     @endif
@@ -135,14 +135,8 @@
             <x-crud.empty-state
                 icon="clock"
                 title="No seat holds found"
-                description="Create a hold for an available flight seat, or adjust the filters."
-            >
-                @can('create', \App\Models\SeatHold::class)
-                    <a class="btn-primary" href="{{ route('role.seats.holds.create') }}">
-                        <x-icon name="plus" class="h-4 w-4" /> Create hold
-                    </a>
-                @endcan
-            </x-crud.empty-state>
+                description="Adjust the filters to find seat holds."
+            />
         @endif
     </div>
 </section>

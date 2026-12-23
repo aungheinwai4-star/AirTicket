@@ -49,7 +49,7 @@
         <form method="POST" action="{{ route('verification.send') }}">
             @csrf
 
-            <x-primary-button class="w-full">
+            <x-primary-button class="w-full bg-[#176ae4] hover:bg-[#1256bd] focus-visible:ring-blue-600">
                 {{ __('Resend verification email') }}
             </x-primary-button>
         </form>

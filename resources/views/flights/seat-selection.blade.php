@@ -137,7 +137,7 @@
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 class="text-2xl font-extrabold text-[#0b315f] sm:text-3xl">Select your seats</h1>
-                    <p class="mt-1 text-xs text-slate-500">Select exactly {{ $passengers->count() }} seats for each itinerary leg. Selected seats are held for 10 minutes.</p>
+                    <p class="mt-1 text-xs text-blue-700">Select exactly {{ $passengers->count() }} seats for each itinerary leg. Selected seats are held for 10 minutes.</p>
                 </div>
             </div>
         </div>

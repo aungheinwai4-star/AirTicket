@@ -89,12 +89,21 @@ class CancellationManagementTest extends TestCase
             ->assertOk()
             ->assertSee($cancellation->reference)
             ->assertSee('Customer requested cancellation')
+            ->assertSee('Approve this cancellation request?')
+            ->assertSee('approve-cancellation-request')
             ->assertSee('Reject this cancellation request?')
             ->assertSee('aria-modal="true"', false)
+            ->assertDontSee("onsubmit=\"return confirm('Approve this cancellation request?');\"", false)
             ->assertDontSee("onsubmit=\"return confirm('Reject this cancellation request?');\"", false);
 
         $this->post(route('role.cancellations.approve', $role + ['cancellation' => $cancellation->id]))
             ->assertRedirect(route('role.cancellations.show', $role + ['cancellation' => $cancellation->id]));
+        $this->get(route('role.cancellations.show', $role + ['cancellation' => $cancellation->id]))
+            ->assertOk()
+            ->assertSee('Complete this cancellation?')
+            ->assertSee('complete-cancellation-request')
+            ->assertSee('invalidate affected tickets, release seats, and queue refunds')
+            ->assertDontSee("onsubmit=\"return confirm('Complete cancellation, invalidate affected tickets, release seats, and queue refunds?');\"", false);
         $this->post(route('role.cancellations.complete', $role + ['cancellation' => $cancellation->id]))
             ->assertRedirect(route('role.cancellations.show', $role + ['cancellation' => $cancellation->id]));
 
@@ -691,6 +700,14 @@ class CancellationManagementTest extends TestCase
             ]);
         $this->instance(StripeRefundGatewayInterface::class, $stripe);
 
+        $this->actingAs($manager)
+            ->get(route('role.refunds.show', $role + ['refund' => $refund->id]))
+            ->assertOk()
+            ->assertSee('Send or safely retry this refund with Stripe?')
+            ->assertSee('process-refund-confirmation')
+            ->assertSee('aria-modal="true"', false)
+            ->assertDontSee("onsubmit=\"return confirm('Send or safely retry this refund with Stripe?');\"", false);
+
         $this->post(route('role.refunds.process', $role + ['refund' => $refund->id]))
             ->assertRedirect(route('role.refunds.show', $role + ['refund' => $refund->id]));
         $this->get(route('role.refunds.show', $role + ['refund' => $refund->id]))
@@ -722,7 +739,9 @@ class CancellationManagementTest extends TestCase
             ->get(route('role.refunds.show', $role + ['refund' => $refund->id]))
             ->assertOk()
             ->assertSee('Simulate KBZ Pay test refund')
-            ->assertSee('No money will be transferred.');
+            ->assertSee('No money will be transferred.')
+            ->assertSee('Simulate this KBZ Pay test refund? No money will be transferred.')
+            ->assertSee('process-refund-confirmation');
 
         $this->actingAs($manager)
             ->post(route('role.refunds.process', $role + ['refund' => $refund->id]))

@@ -168,7 +168,7 @@
                     CANCEL BOOKING
                 </button>
             </form>
-            <a href="{{ route('payment.select', $bookingQuery) }}" class="inline-flex min-h-12 w-full items-center justify-center rounded bg-[#176ae4] px-7 text-sm font-bold tracking-widest text-white shadow-sm transition hover:bg-[#1256bd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 sm:w-auto">
+            <a href="{{ auth()->check() ? route('payment.select', $bookingQuery) : route('payment.continue', $bookingQuery) }}" class="inline-flex min-h-12 w-full items-center justify-center rounded bg-[#176ae4] px-7 text-sm font-bold tracking-widest text-white shadow-sm transition hover:bg-[#1256bd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 sm:w-auto">
                 CONTINUE TO PAYMENT
             </a>
         </div>

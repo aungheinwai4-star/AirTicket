@@ -6,6 +6,36 @@ window.Alpine = Alpine;
 
 Alpine.start();
 
+document.querySelectorAll("[data-admin-seat-hold-countdown]").forEach((countdown) => {
+    const expiresAt = Number(countdown.dataset.expiresAt);
+    const activeStatus = countdown.querySelector("[data-admin-seat-hold-active]");
+    const expiredStatus = countdown.querySelector("[data-admin-seat-hold-expired]");
+    const remaining = countdown.querySelector("[data-admin-seat-hold-remaining]");
+    const time = countdown.querySelector("[data-admin-seat-hold-time]");
+
+    if (!Number.isFinite(expiresAt) || !activeStatus || !expiredStatus || !remaining || !time) {
+        console.error("Seat-hold countdown is missing valid expiration data or required elements.");
+        return;
+    }
+
+    let timer;
+    const updateCountdown = () => {
+        const seconds = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
+        time.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+
+        if (seconds === 0) {
+            activeStatus.hidden = true;
+            expiredStatus.hidden = false;
+            expiredStatus.classList.remove("hidden");
+            remaining.hidden = true;
+            window.clearInterval(timer);
+        }
+    };
+
+    updateCountdown();
+    if (expiresAt > Date.now()) timer = window.setInterval(updateCountdown, 1000);
+});
+
 document.querySelectorAll("[data-live-search]").forEach((form) => {
     const results = document.querySelector(form.dataset.results);
     const status = form.parentElement.querySelector("[data-live-status]");

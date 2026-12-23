@@ -25,6 +25,28 @@ class SeatHoldsTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_admin_seat_hold_list_renders_expiration_data_for_live_countdown(): void
+    {
+        $manager = $this->createSeatManager();
+        $flightSeat = $this->createAvailableFlightSeat();
+        $seatHold = SeatHold::create([
+            'flight_seat_id' => $flightSeat->getKey(),
+            'user_id' => $manager->getKey(),
+            'expires_at' => now()->addMinutes(2),
+        ]);
+
+        $this->actingAs($manager)
+            ->get(route('role.seats.holds.index', ['roleSlug' => 'seat-manager']).'?status=active')
+            ->assertOk()
+            ->assertSee('data-admin-seat-hold-countdown', false)
+            ->assertSee('data-expires-at="'.($seatHold->expires_at->getTimestamp() * 1000).'"', false)
+            ->assertSee('data-admin-seat-hold-time', false)
+            ->assertSee('Active')
+            ->assertSee('remaining')
+            ->assertDontSee('Edit seat hold')
+            ->assertDontSee('Release seat hold');
+    }
+
     public function test_seat_holds_crud_calculates_active_state_and_remaining_time(): void
     {
         $manager = $this->createSeatManager();
@@ -52,11 +74,17 @@ class SeatHoldsTest extends TestCase
         $this->get(route('role.seats.holds.index', $role).'?status=active')
             ->assertOk()
             ->assertSee('Active')
+            ->assertSee('data-admin-seat-hold-countdown', false)
+            ->assertSee('data-admin-seat-hold-time', false)
+            ->assertSee('remaining')
             ->assertSee($customer->email);
         $this->withoutExceptionHandling();
         $this->get(route('role.seats.holds.show', $role + ['id' => $seatHold->getKey()]))
             ->assertOk()
             ->assertSee('Active')
+            ->assertSee('data-admin-seat-hold-countdown', false)
+            ->assertSee('data-admin-seat-hold-time', false)
+            ->assertSee('remaining')
             ->assertSee($flightSeat->flight->flight_number);
 
         $payload['expires_at'] = now()->addMinutes(30)->format('Y-m-d H:i:s');

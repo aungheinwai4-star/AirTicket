@@ -135,9 +135,24 @@
 
     <div class="flex flex-wrap justify-end gap-3">
         @if ($statusKey === 'pending-review')
-            <form method="POST" action="{{ route('role.cancellations.approve', ['cancellation' => $cancellation->id]) }}" onsubmit="return confirm('Approve this cancellation request?');">
+            <form method="POST" action="{{ route('role.cancellations.approve', ['cancellation' => $cancellation->id]) }}">
                 @csrf
-                <button class="min-h-10 rounded-lg bg-blue-700 px-5 text-sm font-semibold text-white hover:bg-blue-800">Approve request</button>
+                <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    x-on:click="$dispatch('open-modal', 'approve-cancellation-request')"
+                    class="min-h-10 rounded-lg bg-blue-700 px-5 text-sm font-semibold text-white hover:bg-blue-800"
+                >Approve request</button>
+                <x-modal name="approve-cancellation-request" maxWidth="md" focusable>
+                    <div role="dialog" aria-modal="true" aria-labelledby="approve-cancellation-title" aria-describedby="approve-cancellation-description" class="p-6">
+                        <h2 id="approve-cancellation-title" class="text-lg font-semibold text-slate-900">Approve this cancellation request?</h2>
+                        <p id="approve-cancellation-description" class="mt-2 text-sm leading-6 text-slate-600">This will approve the cancellation request for booking {{ $booking->pnr ?: $booking->booking_reference }}.</p>
+                        <div class="mt-6 flex justify-end gap-2">
+                            <x-secondary-button type="button" x-on:click="$dispatch('close-modal', 'approve-cancellation-request')">back</x-secondary-button>
+                            <button type="submit" class="min-h-10 rounded-lg bg-blue-700 px-5 text-sm font-semibold text-white hover:bg-blue-800"> Approve </button>
+                        </div>
+                    </div>
+                </x-modal>
             </form>
             <form method="POST" action="{{ route('role.cancellations.reject', ['cancellation' => $cancellation->id]) }}" class="flex flex-col gap-3 rounded-xl border border-rose-100 bg-rose-50/50 p-3 sm:flex-row sm:items-end">
                 @csrf
@@ -163,9 +178,24 @@
                 </x-modal>
             </form>
         @elseif ($statusKey === 'approved')
-            <form method="POST" action="{{ route('role.cancellations.complete', ['cancellation' => $cancellation->id]) }}" onsubmit="return confirm('Complete cancellation, invalidate affected tickets, release seats, and queue refunds?');">
+            <form method="POST" action="{{ route('role.cancellations.complete', ['cancellation' => $cancellation->id]) }}">
                 @csrf
-                <button class="min-h-10 rounded-lg bg-emerald-700 px-5 text-sm font-semibold text-white hover:bg-emerald-800">Complete cancellation</button>
+                <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    x-on:click="$dispatch('open-modal', 'complete-cancellation-request')"
+                    class="min-h-10 rounded-lg bg-emerald-700 px-5 text-sm font-semibold text-white hover:bg-emerald-800"
+                >Complete cancellation</button>
+                <x-modal name="complete-cancellation-request" maxWidth="md" focusable>
+                    <div role="dialog" aria-modal="true" aria-labelledby="complete-cancellation-title" aria-describedby="complete-cancellation-description" class="p-6">
+                        <h2 id="complete-cancellation-title" class="text-lg font-semibold text-slate-900">Complete this cancellation?</h2>
+                        <p id="complete-cancellation-description" class="mt-2 text-sm leading-6 text-slate-600">This will invalidate affected tickets, release seats, and queue refunds.</p>
+                        <div class="mt-6 flex justify-end gap-2">
+                            <x-secondary-button type="button" x-on:click="$dispatch('close-modal', 'complete-cancellation-request')">Go back</x-secondary-button>
+                            <button type="submit" class="min-h-10 rounded-lg bg-emerald-700 px-5 text-sm font-semibold text-white hover:bg-emerald-800">Complete cancellation</button>
+                        </div>
+                    </div>
+                </x-modal>
             </form>
         @endif
     </div>

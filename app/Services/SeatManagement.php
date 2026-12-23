@@ -153,7 +153,10 @@ class SeatManagement
         if (!empty($filters['status'])) $query->where('status', $filters['status']);
 
         return [
-            'layouts' => $query->orderBy('layout_name')->get()->map(fn ($layout) => $this->serializeLayout($layout)),
+            'layouts' => $query->orderByDesc('created_at')
+                ->orderByDesc('id')
+                ->get()
+                ->map(fn ($layout) => $this->serializeLayout($layout)),
             'filters' => $filters,
             'airlines' => $this->repository->aircraftOptions()->pluck('airline')->filter()->unique('id')->values(),
             'aircraftTypes' => $this->repository->aircraftOptions()->pluck('model')->unique()->values(),
@@ -436,6 +439,9 @@ class SeatManagement
                     ?: $booking?->contact_email,
                 'customer_phone' => $passenger?->phone
                     ?: $this->bookingPhone($booking),
+                'hold_expires_at' => $hold?->expires_at?->getTimestamp()
+                    ? $hold->expires_at->getTimestamp() * 1000
+                    : null,
             ]);
         }
 
@@ -1188,13 +1194,43 @@ class SeatManagement
         return $sections;
     }
 
-    public function deleteLayout(int $id): void
+    public function deleteLayout(int $id): bool
     {
-        DB::transaction(function () use ($id) {
-            $layout = $this->repository->layouts()->findOrFail($id);
+        return DB::transaction(function () use ($id): bool {
+            $layout = $this->repository->layouts()->lockForUpdate()->findOrFail($id);
+
+            if ($this->layoutHasPaidBookingSeats($layout)) {
+                return false;
+            }
+
             $this->record('Deleted seat layout', $layout->aircraft?->model, $layout->layout_name, $layout);
             $layout->delete();
+
+            return true;
         });
+    }
+
+    private function layoutHasPaidBookingSeats(SeatLayout $layout): bool
+    {
+        $cabinIds = $layout->cabins ?? [];
+
+        if ($cabinIds === []) {
+            return false;
+        }
+
+        return FlightSeat::query()
+            ->whereHas('flight', fn (Builder $query) => $query
+                ->withTrashed()
+                ->where('aircraft_id', $layout->aircraft_id))
+            ->whereHas('aircraftSeat', fn (Builder $query) => $query
+                ->where('aircraft_id', $layout->aircraft_id)
+                ->whereIn('seat_class_id', $cabinIds))
+            ->whereHas('bookingSeats.passenger.booking.payments', fn (Builder $query) => $query
+                ->whereHas('paymentStatus', fn (Builder $statusQuery) => $statusQuery
+                    ->where('key', 'paid')
+                    ->whereHas('category', fn (Builder $categoryQuery) => $categoryQuery
+                        ->where('key', 'payment-status'))))
+            ->exists();
     }
 
     public function rules(): array

@@ -123,9 +123,24 @@
             @if (in_array($status, ['pending', 'failed', 'processing'], true) && $canProcessRefund)
                 @php($refundActionLabel = $isKbzTestPayment ? 'Simulate KBZ Pay test refund' : ($status === 'failed' ? 'Retry failed refund' : ($status === 'processing' ? 'Retry safely' : 'Process refund')))
                 @php($refundConfirmation = $isKbzTestPayment ? 'Simulate this KBZ Pay test refund? No money will be transferred.' : 'Send or safely retry this refund with Stripe?')
-                <form method="POST" action="{{ route('role.refunds.process', ['refund' => $refund->id]) }}" onsubmit="return confirm('{{ $refundConfirmation }}');">
+                <form method="POST" action="{{ route('role.refunds.process', ['refund' => $refund->id]) }}">
                     @csrf
-                    <button class="min-h-10 rounded-lg bg-blue-700 px-5 text-sm font-semibold text-white hover:bg-blue-800">{{ $refundActionLabel }}</button>
+                    <button
+                        type="button"
+                        aria-haspopup="dialog"
+                        x-on:click="$dispatch('open-modal', 'process-refund-confirmation')"
+                        class="min-h-10 rounded-lg bg-blue-700 px-5 text-sm font-semibold text-white hover:bg-blue-800"
+                    >{{ $refundActionLabel }}</button>
+                    <x-modal name="process-refund-confirmation" maxWidth="md" focusable>
+                        <div role="dialog" aria-modal="true" aria-labelledby="process-refund-title" aria-describedby="process-refund-description" class="p-6">
+                            <h2 id="process-refund-title" class="text-lg font-semibold text-slate-900">Confirm refund processing?</h2>
+                            <p id="process-refund-description" class="mt-2 text-sm leading-6 text-slate-600">{{ $refundConfirmation }}</p>
+                            <div class="mt-6 flex justify-end gap-2">
+                                <x-secondary-button type="button" x-on:click="$dispatch('close-modal', 'process-refund-confirmation')"> back</x-secondary-button>
+                                <button type="submit" class="min-h-10 rounded-lg bg-blue-700 px-5 text-sm font-semibold text-white hover:bg-blue-800">{{ $refundActionLabel }}</button>
+                            </div>
+                        </div>
+                    </x-modal>
                 </form>
             @elseif (in_array($status, ['pending', 'failed', 'processing'], true) && $isKbzTestPayment)
                 <p role="status" class="max-w-xl rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">

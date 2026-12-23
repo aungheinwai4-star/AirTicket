@@ -4,15 +4,20 @@
 
 @section('content')
 @php
-    $manualPaymentOptions = $manualPaymentMethods->map(fn ($method) => [
-        'id' => (int) $method->id,
-        'label' => $method->label ?: $method->value,
-        'account_number' => $method->account_number,
-        'account_holder_name' => $method->account_holder_name,
-        'image_url' => $method->image_path
-            ? route('payment-methods.image', ['method' => $method->getKey()])
-            : null,
-    ])->values();
+    $manualPaymentOptions = $manualPaymentMethods
+        ->reject(fn ($method) => \Illuminate\Support\Str::contains(
+            \Illuminate\Support\Str::lower($method->key),
+            'stripe'
+        ))
+        ->map(fn ($method) => [
+            'id' => (int) $method->id,
+            'label' => $method->label ?: $method->value,
+            'account_number' => $method->account_number,
+            'account_holder_name' => $method->account_holder_name,
+            'image_url' => $method->image_path
+                ? route('payment-methods.image', ['method' => $method->getKey()])
+                : null,
+        ])->values();
 @endphp
 <div class="min-h-[calc(100vh-172px)] bg-[#f7f8fa] pb-12">
     <main
@@ -62,64 +67,86 @@
 
                         <fieldset class="mt-4 space-y-3">
                             <legend class="sr-only">Choose payment method</legend>
-                            <label class="flex cursor-pointer items-start gap-3 rounded border border-[#2879d0] bg-white p-4">
-                                <input type="radio" name="gateway" value="stripe" form="payment-form" required @change="gateway = 'stripe'" class="mt-1 border-slate-300 text-blue-700 focus:ring-blue-500">
-                                <span>
-                                    <span class="block font-semibold text-slate-800">Stripe Payment (Test)</span>
-                                    <span class="mt-1 block text-xs leading-5 text-slate-500">Use Stripe test mode to complete a card payment.</span>
+                            <label
+                                :class="gateway === 'stripe' ? 'border-blue-500 bg-blue-50/70 ring-2 ring-blue-100 shadow-sm' : 'border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50'"
+                                class="flex cursor-pointer items-center gap-4 rounded-xl border p-4 shadow-sm transition duration-200 focus-within:ring-2 focus-within:ring-blue-200"
+                            >
+                                <input type="radio" name="gateway" value="stripe" form="payment-form" required @change="gateway = 'stripe'" class="h-5 w-5 shrink-0 border-slate-300 text-blue-700 focus:ring-blue-500">
+                                <img
+                                    src="{{ asset('images/stripe-payment.png') }}"
+                                    alt="Stripe card payment"
+                                    class="h-12 w-20 shrink-0 rounded-xl object-contain"
+                                >
+                                <span class="min-w-0 flex-1">
+                                    <span class="flex flex-wrap items-center justify-between gap-2">
+                                        <span class="text-base font-bold text-slate-900">Stripe Payment</span>
+                                        <span class="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-slate-600">Test mode</span>
+                                    </span>
                                 </span>
                             </label>
-                            <label class="flex cursor-pointer items-start gap-3 rounded border border-slate-300 bg-white p-4">
-                                <input type="radio" name="gateway" value="kbz" form="payment-form" required @change="gateway = 'kbz'" class="mt-1 border-slate-300 text-blue-700 focus:ring-blue-500">
-                                @php
-                                    $kbzPrimary = $manualPaymentOptions->first();
-                                @endphp
-                                @if ($kbzPrimary)
-                                    @if ($kbzPrimary['image_url'])
-                                        <img src="{{ $kbzPrimary['image_url'] }}" alt="{{ $kbzPrimary['label'] }}" class="h-12 w-12 shrink-0 rounded-lg border border-slate-200 object-contain">
-                                    @else
-                                        <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700"><x-icon name="credit-card" class="h-5 w-5" /></span>
-                                    @endif
-                                    <span class="min-w-0">
-                                        <span class="block font-semibold text-slate-800">{{ $kbzPrimary['label'] }}</span>
-                                        @if ($kbzPrimary['account_holder_name'])
-                                            <span class="mt-1 block text-xs leading-5 text-slate-600">{{ $kbzPrimary['account_holder_name'] }}</span>
-                                        @endif
-                                        @if ($kbzPrimary['account_number'])
-                                            <span class="block text-xs leading-5 text-slate-500">{{ $kbzPrimary['account_number'] }}</span>
-                                        @endif
+                            <section x-show="gateway === 'stripe'" x-cloak aria-labelledby="stripe-payment-options-title" class="rounded-xl border border-indigo-100 bg-indigo-50/50 p-4 sm:p-5">
+                                <div class="flex items-start gap-3">
+                                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white text-indigo-600 shadow-sm ring-1 ring-indigo-100">
+                                        <x-icon name="credit-card" class="h-5 w-5" />
                                     </span>
-                                @else
-                                    <span>
-                                        <span class="block font-semibold text-slate-800">KBZ Pay (Test)</span>
-                                        <span class="mt-1 block text-xs leading-5 text-slate-500">No active payment account is configured.</span>
+                                    <div>
+                                        <h3 id="stripe-payment-options-title" class="font-bold text-[#0b315f]">Stripe card payment</h3>
+                                        <p class="mt-1 text-sm leading-5 text-slate-600">Use Stripe test mode to complete a card payment.</p>
+                                    </div>
+                                </div>
+                            </section>
+                            <label
+                                :class="gateway === 'kbz' ? 'border-blue-500 bg-blue-50/70 ring-2 ring-blue-100 shadow-sm' : 'border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50'"
+                                class="flex cursor-pointer items-center gap-4 rounded-xl border p-4 shadow-sm transition duration-200 focus-within:ring-2 focus-within:ring-blue-200"
+                            >
+                                <input type="radio" name="gateway" value="kbz" form="payment-form" required @change="gateway = 'kbz'" class="h-5 w-5 shrink-0 border-slate-300 text-blue-700 focus:ring-blue-500">
+                                <img
+                                    src="{{ asset('images/kbz-card.png') }}"
+                                    alt="KBZ Bank card"
+                                    class="h-10 w-20 shrink-0 rounded-xl object-contain"
+                                >
+                                <span class="min-w-0 flex-1">
+                                    <span class="flex flex-wrap items-center justify-between gap-2">
+                                        <span class="text-base font-bold text-slate-900">KBZ Pay</span>
+                                        <span class="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-slate-600">Test mode</span>
                                     </span>
-                                @endif
+                                    <span class="mt-1 block text-sm text-slate-600">Choose an available KBZ payment account.</span>
+                                </span>
                             </label>
+                            <section x-show="gateway === 'kbz'" x-cloak aria-labelledby="kbz-payment-options-title" class="space-y-3">
+                                <div>
+                                    <h3 id="kbz-payment-options-title" class="text-base font-bold text-[#0b315f]">Choose a KBZ payment account</h3>
+                                    <p class="mt-1 text-sm text-slate-500">Select the account you will use to complete your payment.</p>
+                                </div>
+                                @forelse ($manualPaymentOptions as $manualPaymentMethod)
+                                    <label
+                                        :class="selectedManualPaymentId === {{ $manualPaymentMethod['id'] }} ? 'border-blue-500 bg-blue-50/70 ring-2 ring-blue-100 shadow-sm' : 'border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50'"
+                                        class="flex cursor-pointer items-center gap-4 rounded-xl border p-4 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md focus-within:ring-2 focus-within:ring-blue-200"
+                                    >
+                                        <input type="radio" name="manual_payment_method_id" value="{{ $manualPaymentMethod['id'] }}" form="payment-form" @change="selectedManualPaymentId = {{ $manualPaymentMethod['id'] }}" @checked($loop->first) class="h-5 w-5 shrink-0 border-slate-300 text-blue-700 focus:ring-blue-500">
+                                        @if ($manualPaymentMethod['image_url'])
+                                            <img src="{{ $manualPaymentMethod['image_url'] }}" alt="" class="h-14 w-14 shrink-0 rounded-xl border border-slate-200 bg-white p-1.5 object-contain shadow-sm">
+                                        @else
+                                            <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-blue-700"><x-icon name="credit-card" class="h-6 w-6" /></span>
+                                        @endif
+                                        <span class="min-w-0 flex-1">
+                                            <span class="flex flex-wrap items-center justify-between gap-2">
+                                                <span class="text-base font-bold text-slate-900">{{ $manualPaymentMethod['label'] }}</span>
+                                                <span x-show="selectedManualPaymentId === {{ $manualPaymentMethod['id'] }}" x-cloak class="rounded-full bg-blue-100 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-blue-700">Selected</span>
+                                            </span>
+                                            @if ($manualPaymentMethod['account_holder_name'])
+                                                <span class="mt-1 block text-sm text-slate-600">{{ $manualPaymentMethod['account_holder_name'] }}</span>
+                                            @endif
+                                            @if ($manualPaymentMethod['account_number'])
+                                                <span class="mt-0.5 block font-mono text-sm font-semibold tracking-wide text-slate-700">{{ $manualPaymentMethod['account_number'] }}</span>
+                                            @endif
+                                        </span>
+                                    </label>
+                                @empty
+                                    <p class="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-5 text-sm text-slate-600">No active KBZ payment accounts are available.</p>
+                                @endforelse
+                            </section>
                         </fieldset>
-
-                        <div x-show="gateway === 'kbz'" x-cloak class="mt-4 space-y-2">
-                            <p class="text-sm font-semibold text-slate-800">Choose a payment account</p>
-                            @foreach ($manualPaymentOptions as $manualPaymentMethod)
-                                <label class="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 bg-white p-3 hover:border-blue-300">
-                                    <input type="radio" name="manual_payment_method_id" value="{{ $manualPaymentMethod['id'] }}" form="payment-form" @change="selectedManualPaymentId = {{ $manualPaymentMethod['id'] }}" @checked($loop->first) class="border-slate-300 text-blue-700 focus:ring-blue-500">
-                                    @if ($manualPaymentMethod['image_url'])
-                                        <img src="{{ $manualPaymentMethod['image_url'] }}" alt="{{ $manualPaymentMethod['label'] }}" class="h-10 w-10 rounded-md border border-slate-200 object-contain">
-                                    @else
-                                        <span class="flex h-10 w-10 items-center justify-center rounded-md bg-blue-50 text-blue-700"><x-icon name="credit-card" class="h-5 w-5" /></span>
-                                    @endif
-                                    <span class="min-w-0">
-                                        <span class="block text-sm font-semibold text-slate-800">{{ $manualPaymentMethod['label'] }}</span>
-                                        @if ($manualPaymentMethod['account_holder_name'])
-                                            <span class="block text-xs text-slate-600">{{ $manualPaymentMethod['account_holder_name'] }}</span>
-                                        @endif
-                                        @if ($manualPaymentMethod['account_number'])
-                                            <span class="block text-xs text-slate-500">{{ $manualPaymentMethod['account_number'] }}</span>
-                                        @endif
-                                    </span>
-                                </label>
-                            @endforeach
-                        </div>
 
                         <div class="mt-4 flex flex-wrap items-center justify-between gap-3 bg-[#eef2f7] px-4 py-3">
                             <span class="font-semibold text-[#0b347b]">Total to be paid</span>

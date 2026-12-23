@@ -8,7 +8,7 @@
 @else
 <div class="overflow-hidden bg-[#eff6fc]">
     <section
-        class="relative bg-cover bg-center bg-no-repeat pb-14 pt-12 sm:pt-16 lg:pb-16"
+        class="relative bg-cover bg-center bg-no-repeat pb-10 pt-10 sm:pt-12 lg:pb-12"
         style="background-position: center 58%; background-image: linear-gradient(90deg, rgba(219, 239, 255, 0.78) 0%, rgba(219, 239, 255, 0.24) 52%, rgba(8, 39, 78, 0.08) 100%), url('{{ asset('images/airliner-golden-sunrise.png') }}');"
     >
         <div class="mx-auto grid w-[90%] max-w-[1344px] items-center gap-10 lg:grid-cols-[1.05fr_0.95fr]">
@@ -247,18 +247,18 @@
         </div>
     </section>
 
-    <section aria-label="Popular Airlines" class="relative isolate overflow-hidden bg-gradient-to-b from-[#c7e2ff] via-[#eef6ff] to-[#dceeff] pb-14 pt-10 sm:pt-12">
+    <section aria-label="Popular Airlines" class="relative isolate overflow-hidden bg-gradient-to-b from-[#c7e2ff] via-[#eef6ff] to-[#dceeff] pb-14 pt-12 sm:pt-14">
         <div aria-hidden="true" class="pointer-events-none absolute inset-0" style="background-image: radial-gradient(ellipse 38% 52% at 8% 0%, rgba(255,255,255,.95) 0%, rgba(255,255,255,0) 100%), radial-gradient(ellipse 35% 50% at 52% -5%, rgba(255,255,255,.75) 0%, rgba(255,255,255,0) 100%), radial-gradient(ellipse 42% 55% at 95% 0%, rgba(255,255,255,.9) 0%, rgba(255,255,255,0) 100%);"></div>
         <div class="relative z-10 mx-auto w-[90%] max-w-[1344px]">
             <div class="mb-4 text-center sm:mb-5">
                 <div class="mx-auto flex items-center justify-center gap-4 sm:gap-6">
                     <span aria-hidden="true" class="h-px w-12 bg-blue-500 sm:w-16 lg:w-24"></span>
-                    <h2 class="whitespace-nowrap text-xl font-extrabold leading-tight tracking-tight text-blue-700 sm:text-2xl lg:text-3xl">
+                    <h2 class="whitespace-nowrap text-2xl font-extrabold leading-tight tracking-tight text-blue-700 sm:text-3xl lg:text-4xl">
                         Popular Airlines
                     </h2>
                     <span aria-hidden="true" class="h-px w-12 bg-blue-500 sm:w-16 lg:w-24"></span>
                 </div>
-                <p class="mx-auto mt-1 max-w-lg text-base font-medium leading-7 text-blue-800 sm:text-lg">
+                <p class="mx-auto mt-1 max-w-lg text-lg font-medium leading-8 text-blue-800 sm:text-xl">
                     Choose from the world’s leading airlines
                 </p>
             </div>
@@ -342,7 +342,6 @@
     </section>
 
     <section id="flights" class="mx-auto w-[90%] max-w-[1232px] scroll-mt-[76px] pb-16">
-        <p class="text-xs font-bold uppercase tracking-[0.16em] text-sky-600">Curated Routes</p>
         <h2 class="mt-2 text-2xl font-extrabold tracking-tight text-[#102f58] sm:text-3xl">
         Popular Airports in Myanmar
         </h2>

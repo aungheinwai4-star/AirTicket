@@ -12,16 +12,7 @@
         description="Review the customer, seat, and calculated hold state."
         :back-url="route('role.seats.holds.index')"
         back-label="Back to seat holds"
-    >
-        @can('update', $seatHold)
-            <x-crud.edit-button
-                :href="route('role.seats.holds.edit', ['id' => $seatHold->id])"
-                label="Edit seat hold"
-                :show-label="true"
-                class="btn-secondary"
-            />
-        @endcan
-    </x-crud.page-heading>
+    />
 
     @if (session('success'))
         <div role="status" class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
@@ -58,11 +49,16 @@
             </div>
             <div>
                 <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Hold status</dt>
-                <dd class="mt-1 text-sm font-semibold {{ $seatHold->is_active_hold ? 'text-emerald-700' : 'text-slate-600' }}">
-                    {{ $seatHold->hold_status }}
-                </dd>
                 @if ($seatHold->is_active_hold)
-                    <dd class="text-xs text-slate-500">{{ number_format($seatHold->remaining_seconds) }} second(s) remaining</dd>
+                    <dd data-admin-seat-hold-countdown data-expires-at="{{ $seatHold->expires_at->getTimestamp() * 1000 }}" class="mt-1">
+                        <span data-admin-seat-hold-active class="text-sm font-semibold text-emerald-700">Active</span>
+                        <span data-admin-seat-hold-expired class="hidden text-sm font-semibold text-slate-600" hidden>Expired</span>
+                        <span data-admin-seat-hold-remaining class="block text-xs text-slate-500">
+                            <time data-admin-seat-hold-time aria-live="off">{{ intdiv($seatHold->remaining_seconds, 60) }}:{{ str_pad((string) ($seatHold->remaining_seconds % 60), 2, '0', STR_PAD_LEFT) }}</time> remaining
+                        </span>
+                    </dd>
+                @else
+                    <dd class="mt-1 text-sm font-semibold text-slate-600">Expired</dd>
                 @endif
             </div>
             <div>
@@ -72,14 +68,5 @@
         </dl>
     </div>
 
-    @can('delete', $seatHold)
-        <x-crud.delete-button
-            :action="route('role.seats.holds.destroy', ['id' => $seatHold->id])"
-            title="Release seat hold?"
-            :message="'Release the hold on seat ' . ($seatHold->flightSeat?->aircraftSeat?->seat_number ?: '') . '?'"
-            button-label="Release seat hold"
-            button-class="btn-secondary text-rose-600 hover:bg-rose-50"
-        />
-    @endcan
 </section>
 @endsection

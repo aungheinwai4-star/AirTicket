@@ -19,7 +19,6 @@
         <div class="flex flex-wrap gap-2">
             <a href="{{ route('role.seats.map', ['layout' => $layout['id']]) }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700"><x-icon name="seat" class="h-4 w-4" />Manage Seat Map</a>
             <a href="{{ route('role.seats.edit', ['layout' => $layout['id']]) }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"><x-icon name="pencil" class="h-4 w-4" />Edit Layout</a>
-            <a href="{{ route('role.seats.delete.confirm', ['layout' => $layout['id']]) }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-rose-200 bg-white px-4 text-sm font-semibold text-rose-700 hover:bg-rose-50"><x-icon name="trash-2" class="h-4 w-4" />Delete</a>
         </div>
     </header>
 

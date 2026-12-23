@@ -55,6 +55,7 @@ Route::post('/flights/add-ons', [AddOnsController::class, 'saveSelection'])->nam
 Route::get('/flights/booking-review', BookingReviewController::class)->name('flights.booking-review');
 Route::post('/flights/booking-review/cancel', [BookingReviewController::class, 'cancel'])
     ->name('flights.booking-review.cancel');
+Route::get('/payment/continue', [PaymentController::class, 'continueToPayment'])->name('payment.continue');
 Route::get('/flights/seat-hold-expired', [PaymentController::class, 'seatHoldExpired'])
     ->name('flights.seat-hold-expired');
 

@@ -123,7 +123,10 @@ class SeatManagementController
 
     public function destroy(): RedirectResponse
     {
-        $this->seats->deleteLayout($this->layoutId());
+        if (! $this->seats->deleteLayout($this->layoutId())) {
+            return redirect()->route('role.seats.index')
+                ->with('error', 'This seat layout cannot be deleted because it has seats assigned to paid bookings.');
+        }
 
         return redirect()->route('role.seats.index')->with('status', 'Seat layout deleted.');
     }

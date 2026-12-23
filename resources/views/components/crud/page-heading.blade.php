@@ -9,7 +9,7 @@
 ])
 <section {{ $attributes->class(['mb-4 flex flex-col justify-between gap-3 border-b border-slate-200/80 pb-4 sm:flex-row sm:items-center']) }}>
     <div class="min-w-0">
-        <h2 class="text-xl font-bold tracking-tight text-[#122b56]">{{ $title }}</h2>
+        <h2 class="text-2xl font-bold tracking-tight text-[#122b56]">{{ $title }}</h2>
         @if ($description)
             <p class="mt-1.5 max-w-2xl text-sm leading-relaxed text-slate-500">{{ $description }}</p>
         @endif

@@ -89,6 +89,8 @@
                 detailError: null,
                 detailRequestId: 0,
                 closeTimer: null,
+                holdCountdownTimer: null,
+                holdSecondsRemaining: null,
                 popoverStyle: {},
                 resetDialogOpen: false,
                 openResetDialog() {
@@ -121,6 +123,11 @@
                 scheduleClose() { this.cancelClose(); this.closeTimer = setTimeout(() => this.closeSeatDetails(), 150); },
                 closeSeatDetails() {
                     this.cancelClose();
+                    if (this.holdCountdownTimer !== null) {
+                        window.clearInterval(this.holdCountdownTimer);
+                        this.holdCountdownTimer = null;
+                    }
+                    this.holdSecondsRemaining = null;
                     this.detailRequestId++;
                     this.activeSeat = null;
                     this.detail = null;
@@ -132,17 +139,49 @@
                     const width = 288;
                     const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
                     const below = rect.bottom + 8;
-                    const fitsBelow = below + 260 < window.innerHeight;
+                    const fitsBelow = below + 320 < window.innerHeight;
                     this.popoverStyle = {
                         left: left + 'px',
                         top: (fitsBelow ? below : Math.max(8, rect.top - 8)) + 'px',
                         transform: fitsBelow ? 'none' : 'translateY(-100%)'
                     };
                 },
+                updateHoldCountdown() {
+                    const expiresAt = Number(this.detail?.hold_expires_at);
+                    if (!Number.isFinite(expiresAt) || expiresAt <= 0) {
+                        this.holdSecondsRemaining = null;
+                        return;
+                    }
+
+                    this.holdSecondsRemaining = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
+                    if (this.holdSecondsRemaining === 0 && this.holdCountdownTimer !== null) {
+                        window.clearInterval(this.holdCountdownTimer);
+                        this.holdCountdownTimer = null;
+                    }
+                },
+                startHoldCountdown() {
+                    if (this.holdCountdownTimer !== null) {
+                        window.clearInterval(this.holdCountdownTimer);
+                        this.holdCountdownTimer = null;
+                    }
+                    this.updateHoldCountdown();
+                    if (this.holdSecondsRemaining > 0) {
+                        this.holdCountdownTimer = window.setInterval(() => this.updateHoldCountdown(), 1000);
+                    }
+                },
+                holdCountdownLabel() {
+                    const seconds = this.holdSecondsRemaining ?? 0;
+                    return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+                },
                 async showSeatDetails(seat, event) {
                     const state = this.seatState(seat);
                     if (!['held', 'booked'].includes(state) || !this.selectedFlightId) return;
                     this.cancelClose();
+                    if (this.holdCountdownTimer !== null) {
+                        window.clearInterval(this.holdCountdownTimer);
+                        this.holdCountdownTimer = null;
+                    }
+                    this.holdSecondsRemaining = null;
                     this.activeSeat = seat;
                     this.detail = null;
                     this.detailError = null;
@@ -154,7 +193,10 @@
                         const response = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
                         if (!response.ok) throw new Error('Request failed');
                         const payload = await response.json();
-                        if (requestId === this.detailRequestId) this.detail = payload;
+                        if (requestId === this.detailRequestId) {
+                            this.detail = payload;
+                            this.startHoldCountdown();
+                        }
                     } catch (error) {
                         if (requestId === this.detailRequestId) this.detailError = 'Unable to load seat details.';
                     } finally {
@@ -251,12 +293,10 @@
                                                     @foreach ($section['columns'] as $columnIndex => $column)
                                                         @php($seat = $row['seats'][$column] ?? null)
                                                         @if ($seat !== null)
-                                                            <div class="relative">
+                                                            <div class="relative" @mouseenter="showSeatDetails('{{ $seat }}', $event)" @mouseleave="scheduleClose()">
                                                     <button
                                                         type="button"
                                                         @click="setSeatType('{{ $seat }}')"
-                                                        @mouseenter="showSeatDetails('{{ $seat }}', $event)"
-                                                        @mouseleave="scheduleClose()"
                                                         data-seat="{{ $seat }}"
                                                         data-seat-type="{{ $layout['seat_map'][$seat] }}"
                                                         :data-seat-type="seatMap['{{ $seat }}']"
@@ -366,7 +406,11 @@
                 <div x-show="detail !== null && !detailLoading">
                     <div class="mb-3 flex items-start justify-between gap-3 border-b border-slate-100 pb-2">
                         <p class="text-base font-bold text-slate-900">Seat <span x-text="detail?.seat_number"></span></p>
-                        <span x-text="detail?.status === 'held' ? 'Held' : 'Booked'" class="rounded-full bg-blue-50 px-2 py-1 text-xs font-bold text-blue-700"></span>
+                        <span
+                            x-text="detail?.status === 'held' ? (holdSecondsRemaining === 0 ? 'Expired' : 'Held') : 'Booked'"
+                            :class="holdSecondsRemaining === 0 ? 'bg-slate-100 text-slate-600' : 'bg-blue-50 text-blue-700'"
+                            class="rounded-full px-2 py-1 text-xs font-bold"
+                        ></span>
                     </div>
                     <dl class="space-y-2">
                         <div x-show="detail?.customer_name">
@@ -388,6 +432,12 @@
                         <div x-show="detail?.customer_phone">
                             <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Customer Phone</dt>
                             <dd x-text="detail?.customer_phone" class="font-medium text-slate-900"></dd>
+                        </div>
+                        <div x-show="detail?.status === 'held' && holdSecondsRemaining !== null" class="mt-3 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2">
+                            <dt class="text-xs font-semibold uppercase tracking-wide text-blue-700">Hold time remaining</dt>
+                            <dd class="mt-1 font-mono text-base font-bold tabular-nums text-blue-900">
+                                <time aria-live="off" x-text="holdCountdownLabel()">--:--</time>
+                            </dd>
                         </div>
                         <div x-show="detail?.cabin">
                             <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Cabin/Class</dt>

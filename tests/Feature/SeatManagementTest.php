@@ -7,11 +7,16 @@ use App\Models\Aircraft;
 use App\Models\AircraftSeat;
 use App\Models\Airline;
 use App\Models\Airport;
+use App\Models\Booking;
+use App\Models\BookingPassenger;
+use App\Models\BookingSeat;
 use App\Models\Country;
+use App\Models\Fare;
 use App\Models\Flight;
 use App\Models\FlightSeat;
 use App\Models\MasterDataCategory;
 use App\Models\MasterDataItem;
+use App\Models\Payment;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\SeatHold;
@@ -87,6 +92,10 @@ class SeatManagementTest extends TestCase
             ->whereHas('aircraftSeat', fn ($query) => $query->where('seat_number', '1A'))
             ->firstOrFail();
         $heldSeat->update(['status_id' => $fixtures['seatStatuses']['available']->getKey()]);
+        $expiresAt = now()->addMinutes(5);
+        SeatHold::query()
+            ->where('flight_seat_id', $heldSeat->getKey())
+            ->update(['expires_at' => $expiresAt]);
 
         $data = app(SeatManagement::class)->mapData(
             $fixtures['layout']->getKey(),
@@ -104,7 +113,19 @@ class SeatManagementTest extends TestCase
             ->assertOk()
             ->assertSee('data-seat-state="held"', false)
             ->assertSee('x-show="seatState(\'1A\') === \'held\'"', false)
-            ->assertSee(':disabled="[\'held\', \'booked\'].includes(seatState(\'1A\'))"', false);
+            ->assertSee(':disabled="[\'held\', \'booked\'].includes(seatState(\'1A\'))"', false)
+            ->assertSee('@mouseenter="showSeatDetails(\'1A\', $event)"', false)
+            ->assertSee('Hold time remaining');
+
+        $this->getJson(route('role.seats.map.seat-details', [
+            'roleSlug' => 'seat-manager',
+            'layout' => $fixtures['layout']->getKey(),
+            'seat' => '1A',
+            'flight_id' => $fixtures['flight']->getKey(),
+        ]))
+            ->assertOk()
+            ->assertJsonPath('status', 'held')
+            ->assertJsonPath('hold_expires_at', $expiresAt->getTimestamp() * 1000);
     }
 
     public function test_one_way_seat_map_save_does_not_change_round_trip_inventory(): void
@@ -540,6 +561,131 @@ class SeatManagementTest extends TestCase
 
         $this->assertArrayNotHasKey($layoutId, session('admin_demo_seat_layouts'));
         $this->assertNotEmpty(session('admin_demo_seat_history'));
+    }
+
+    public function test_seat_layout_list_is_ordered_by_creation_date_descending(): void
+    {
+        $manager = $this->createSeatManager();
+        $fixtures = $this->createLiveSeatMapFixtures($manager);
+        $oldLayout = $fixtures['layout'];
+        $oldLayout->forceFill(['created_at' => now()->subDay()])->save();
+        $newLayout = SeatLayout::create([
+            'aircraft_id' => $fixtures['aircraft']->getKey(),
+            'layout_name' => 'ZZZ Newest Layout',
+            'total_seats' => 180,
+            'cabins' => [$fixtures['economy']->getKey()],
+            'status' => 'Active',
+        ]);
+
+        $this->actingAs($manager)
+            ->get(route('role.seats.index', ['roleSlug' => 'seat-manager']))
+            ->assertOk()
+            ->assertViewHas('layouts', fn ($layouts): bool => $layouts->pluck('layout_name')->all() === [
+                $newLayout->layout_name,
+                $oldLayout->layout_name,
+            ]);
+    }
+
+    public function test_layout_with_paid_booking_seats_cannot_be_deleted(): void
+    {
+        $manager = $this->createSeatManager();
+        $fixtures = $this->createLiveSeatMapFixtures($manager);
+        $createMasterDataItem = function (
+            string $categoryKey,
+            string $categoryName,
+            string $key,
+            string $value
+        ): MasterDataItem {
+            $category = MasterDataCategory::firstOrCreate(
+                ['key' => $categoryKey],
+                ['name' => $categoryName, 'is_active' => true]
+            );
+
+            return MasterDataItem::create([
+                'master_data_category_id' => $category->getKey(),
+                'key' => $key,
+                'value' => $value,
+                'label' => $value,
+                'is_active' => true,
+            ]);
+        };
+
+        $currency = $createMasterDataItem('currency', 'Currency', 'USD', 'US Dollar');
+        $bookingStatus = $createMasterDataItem('booking-status', 'Booking Status', 'confirmed', 'Confirmed');
+        $paymentMethod = $createMasterDataItem('payment-method', 'Payment Method', 'stripe', 'Stripe');
+        $paidStatus = $createMasterDataItem('payment-status', 'Payment Status', 'paid', 'Paid');
+        $pendingStatus = $createMasterDataItem('payment-status', 'Payment Status', 'pending', 'Pending');
+        $booking = Booking::create([
+            'user_id' => $manager->getKey(),
+            'flight_id' => $fixtures['flight']->getKey(),
+            'status_id' => $bookingStatus->getKey(),
+            'currency_id' => $currency->getKey(),
+            'booking_reference' => 'SEAT-LAYOUT-PAID-01',
+            'contact_email' => $manager->email,
+            'booked_at' => now(),
+        ]);
+        $passenger = BookingPassenger::create([
+            'booking_id' => $booking->getKey(),
+            'first_name' => 'Test',
+            'last_name' => 'Passenger',
+        ]);
+        $flightSeat = FlightSeat::query()
+            ->where('flight_id', $fixtures['flight']->getKey())
+            ->whereHas('aircraftSeat', fn ($query) => $query->where('seat_number', '1B'))
+            ->firstOrFail();
+        $fare = Fare::create([
+            'flight_id' => $fixtures['flight']->getKey(),
+            'seat_class_id' => $fixtures['economy']->getKey(),
+            'currency_id' => $currency->getKey(),
+            'base_fare' => 100,
+            'tax_amount' => 0,
+            'service_fee' => 0,
+            'total_fare' => 100,
+            'is_active' => true,
+        ]);
+        BookingSeat::create([
+            'booking_passenger_id' => $passenger->getKey(),
+            'flight_seat_id' => $flightSeat->getKey(),
+            'fare_id' => $fare->getKey(),
+            'currency_id' => $currency->getKey(),
+            'base_fare' => 100,
+            'tax_amount' => 0,
+            'service_fee' => 0,
+            'seat_price' => 100,
+        ]);
+        $payment = Payment::create([
+            'booking_id' => $booking->getKey(),
+            'payment_method_id' => $paymentMethod->getKey(),
+            'payment_status_id' => $paidStatus->getKey(),
+            'currency_id' => $currency->getKey(),
+            'transaction_reference' => 'SEAT-LAYOUT-PAYMENT-01',
+            'gateway_name' => 'stripe',
+            'amount' => 100,
+            'paid_at' => now(),
+        ]);
+        $routeParameters = [
+            'roleSlug' => 'seat-manager',
+            'layout' => $fixtures['layout']->getKey(),
+        ];
+        $fixtures['flight']->delete();
+
+        $this->actingAs($manager)
+            ->delete(route('role.seats.destroy', $routeParameters))
+            ->assertRedirect(route('role.seats.index', ['roleSlug' => 'seat-manager']))
+            ->assertSessionHas(
+                'error',
+                'This seat layout cannot be deleted because it has seats assigned to paid bookings.'
+            );
+
+        $this->assertDatabaseHas('seat_layouts', ['id' => $fixtures['layout']->getKey()]);
+
+        $payment->update(['payment_status_id' => $pendingStatus->getKey()]);
+
+        $this->delete(route('role.seats.destroy', $routeParameters))
+            ->assertRedirect(route('role.seats.index', ['roleSlug' => 'seat-manager']))
+            ->assertSessionHas('status', 'Seat layout deleted.');
+
+        $this->assertDatabaseMissing('seat_layouts', ['id' => $fixtures['layout']->getKey()]);
     }
 
     public function test_first_class_layout_is_limited_to_fifteen_seats(): void
