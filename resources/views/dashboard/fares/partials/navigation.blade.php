@@ -10,7 +10,6 @@
 
 <nav class="flex flex-wrap gap-2 border-b border-slate-200 pb-4" aria-label="Fare management sections">
     @foreach ([
-        ['label' => 'Overview', 'route' => 'role.fares.dashboard', 'active' => request()->routeIs('role.fares.dashboard')],
         ['label' => 'Fare List', 'route' => 'role.fares.index', 'active' => request()->routeIs('role.fares.index', 'role.fares.create', 'role.fares.edit', 'role.fares.show', 'role.fares.delete.confirm')],
         ['label' => 'Rules', 'route' => 'role.fares.rules', 'active' => request()->routeIs('role.fares.rules*')],
         ['label' => 'Discounts', 'route' => 'role.fares.discounts', 'active' => request()->routeIs('role.fares.discounts*')],

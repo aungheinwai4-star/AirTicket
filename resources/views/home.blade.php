@@ -9,7 +9,7 @@
 <div class="overflow-hidden bg-[#eff6fc]">
     <section
         class="relative bg-cover bg-center bg-no-repeat pb-10 pt-10 sm:pt-12 lg:pb-12"
-        style="background-position: center 58%; background-image: linear-gradient(90deg, rgba(219, 239, 255, 0.78) 0%, rgba(219, 239, 255, 0.24) 52%, rgba(8, 39, 78, 0.08) 100%), url('{{ asset('images/airliner-golden-sunrise.png') }}');"
+        style="background-position: center 48%; background-image: linear-gradient(90deg, rgba(219, 239, 255, 0.78) 0%, rgba(219, 239, 255, 0.24) 52%, rgba(8, 39, 78, 0.08) 100%), url('{{ asset('images/airliner-golden-sunrise.png') }}');"
     >
         <div class="mx-auto grid w-[90%] max-w-[1344px] items-center gap-10 lg:grid-cols-[1.05fr_0.95fr]">
             <div class="max-w-2xl">
@@ -22,7 +22,7 @@
                     <span class="sm:mt-1 sm:block">with <span class="text-blue-700">AIRNOVA</span></span>
                 </h1>
                 <p class="mt-5 max-w-xl text-base leading-7 text-[#173c65] sm:text-lg sm:leading-[1.75rem]">
-                    Discover the world with our multi-airline booking platform. Compare fares, manage trips, and fly seamlessly with leading global carriers.
+                    Discover the world with our multi-airline booking platform. Compare fares, manage trips, and fly seamlessly with leading southeast-asia carriers.
                 </p>
             </div>
         </div>
@@ -250,18 +250,6 @@
     <section aria-label="Popular Airlines" class="relative isolate overflow-hidden bg-gradient-to-b from-[#c7e2ff] via-[#eef6ff] to-[#dceeff] pb-14 pt-12 sm:pt-14">
         <div aria-hidden="true" class="pointer-events-none absolute inset-0" style="background-image: radial-gradient(ellipse 38% 52% at 8% 0%, rgba(255,255,255,.95) 0%, rgba(255,255,255,0) 100%), radial-gradient(ellipse 35% 50% at 52% -5%, rgba(255,255,255,.75) 0%, rgba(255,255,255,0) 100%), radial-gradient(ellipse 42% 55% at 95% 0%, rgba(255,255,255,.9) 0%, rgba(255,255,255,0) 100%);"></div>
         <div class="relative z-10 mx-auto w-[90%] max-w-[1344px]">
-            <div class="mb-4 text-center sm:mb-5">
-                <div class="mx-auto flex items-center justify-center gap-4 sm:gap-6">
-                    <span aria-hidden="true" class="h-px w-12 bg-blue-500 sm:w-16 lg:w-24"></span>
-                    <h2 class="whitespace-nowrap text-2xl font-extrabold leading-tight tracking-tight text-blue-700 sm:text-3xl lg:text-4xl">
-                        Popular Airlines
-                    </h2>
-                    <span aria-hidden="true" class="h-px w-12 bg-blue-500 sm:w-16 lg:w-24"></span>
-                </div>
-                <p class="mx-auto mt-1 max-w-lg text-lg font-medium leading-8 text-blue-800 sm:text-xl">
-                    Choose from the world’s leading airlines
-                </p>
-            </div>
         @php
             $showAirlineCarousel = $availableAirlines->count() > 5;
         @endphp
@@ -274,7 +262,7 @@
                     track.scrollBy({ left: direction * (card.getBoundingClientRect().width + gap), behavior: 'smooth' });
                 }
             }"
-            class="relative"
+            class="relative mt-8"
         >
             @if ($showAirlineCarousel)
                 <button
@@ -343,7 +331,7 @@
 
     <section id="flights" class="mx-auto w-[90%] max-w-[1232px] scroll-mt-[76px] pb-16">
         <h2 class="mt-2 text-2xl font-extrabold tracking-tight text-[#102f58] sm:text-3xl">
-        Popular Airports in Myanmar
+        Popular Distinations
         </h2>
         @php
             $airportImages = [
@@ -357,16 +345,17 @@
                 'photo-1530789253388-582c481c54b0',
             ];
             $airportCards = [
-                ['name' => 'Yangon', 'airport' => 'Yangon International Airport', 'subtitle' => 'International Airport'],
-                ['name' => 'Mandalay', 'airport' => 'Mandalay International Airport', 'subtitle' => 'International Airport'],
-                ['name' => 'Nay Pyi Taw', 'airport' => 'Nay Pyi Taw International Airport', 'subtitle' => 'International Airport'],
-                ['name' => 'Bagan (Nyaung-U)', 'airport' => 'Nyaung U Airport', 'subtitle' => 'International Airport'],
-                ['name' => 'Heho (Inle Lake)', 'airport' => 'Heho Airport', 'subtitle' => 'International Airport'],
-                ['name' => 'Mawlamyine', 'airport' => 'Mawlamyine Airport', 'subtitle' => 'International Airport'],
-                ['name' => 'Pathein', 'airport' => 'Pathein Airport', 'subtitle' => 'International Airport'],
-                ['name' => 'Myitkyina', 'airport' => 'Myitkyina Airport', 'subtitle' => 'International Airport'],
-                ['name' => 'Sittwe', 'airport' => 'Sittwe Airport', 'subtitle' => 'International Airport'],
-                ['name' => 'Dawei', 'airport' => 'Dawei Airport', 'subtitle' => 'International Airport'],
+                ['name' => 'Bagan', 'airport' => 'Bagan (Nyaung-U)', 'subtitle' => 'Myanmar'],
+                ['name' => 'Bangakok', 'airport' => 'Bangkok International Airport', 'subtitle' => 'Thailand'],
+                ['name' => 'Ha Long Bay', 'airport' => 'Ha Long Bay, Vietnam', 'subtitle' => 'Vietnam'],
+                ['name' => 'Singapore', 'airport' => 'Singapore', 'subtitle' => 'Singapore'],
+                ['name' => 'Bali', 'airport' => 'Bali, Indonesia', 'subtitle' => 'Indonesia'],
+                ['name' => 'Angkor Wat', 'airport' => 'Angkor Wat, Cambodia', 'subtitle' => 'Cambodia'],
+                ['name' => 'Luang Prabang', 'airport' => 'Luang Prabang, Laos', 'subtitle' => 'Laos'],
+                ['name' => 'El Nido', 'airport' => 'El Nido, Philippines', 'subtitle' => 'Philippines'],
+                ['name' => 'Bandar Seri Begawan', 'airport' => 'Bandar Seri Begawan, Brunei Darussalam', 'subtitle' => 'Brunei Darussalam'],
+                ['name' => 'Kuala Lumpur', 'airport' => 'Kuala Lumpur, Malaysia', 'subtitle' => 'Malaysia'],
+
             ];
         @endphp
         @if (count($airportCards))
@@ -377,8 +366,26 @@
                         $canSearchAirport = $matchingAirport && $matchingAirport->airport_code !== $defaultFrom;
                         $airportCardClasses = 'group relative isolate flex min-h-[220px] overflow-hidden rounded-2xl bg-slate-800 text-left shadow-lg transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-500 focus-visible:ring-offset-2';
                         $airportImageUrl = $index === 0
-                            ? asset('images/yangon-international-airport.png')
-                            : 'https://images.unsplash.com/' . $airportImages[$index % count($airportImages)] . '?auto=format&fit=crop&w=900&q=85';
+                            ? asset('images/bagan-sunset-hot-air-balloons.png')
+                            : ($airportCard['airport'] === 'Bangkok International Airport'
+                                ? asset('images/bangkok-sunset-temple-long-tail-boat.png')
+                                : ($airportCard['name'] === 'Ha Long Bay'
+                                    ? asset('images/ha-long-bay-red-sail-junk-cruise.png')
+                                    : ($airportCard['name'] === 'Singapore'
+                                        ? asset('images/singapore-marina-bay-twilight.png')
+                                        : ($airportCard['name'] === 'Bali'
+                                            ? asset('images/bali-uluwatu-temple-sunset.png')
+                                                : ($airportCard['name'] === 'Angkor Wat'
+                                                    ? asset('images/angkor-wat-golden-lotus-sunrise.png')
+                                                    : ($airportCard['name'] === 'Luang Prabang'
+                                                        ? asset('images/luang-prabang-temple-sunset.png')
+                                                            : ($airportCard['name'] === 'El Nido'
+                                                                ? asset('images/el-nido-lagoon-paradise.png')
+                                                                : ($airportCard['name'] === 'Bandar Seri Begawan'
+                                                                    ? asset('images/bandar-seri-begawan-golden-mosque.png')
+                                                                    : ($airportCard['name'] === 'Kuala Lumpur'
+                                                                        ? asset('images/kuala-lumpur-skyline-dusk.png')
+                                                                        : 'https://images.unsplash.com/' . $airportImages[$index % count($airportImages)] . '?auto=format&fit=crop&w=900&q=85')))))))));
                     @endphp
                     @if ($canSearchAirport)
                 <a
@@ -391,7 +398,7 @@
                     @endif
                     <img
                         src="{{ $airportImageUrl }}"
-                        alt="{{ $airportCard['airport'] }} view"
+                        alt="{{ $airportCard['airport'] === 'Bangkok International Airport' ? 'Bangkok temple at sunset with a long-tail boat' : ($airportCard['name'] === 'Ha Long Bay' ? 'Red-sail junk cruise on Ha Long Bay, Vietnam' : ($airportCard['name'] === 'Singapore' ? 'Singapore Marina Bay at twilight' : ($airportCard['name'] === 'Bali' ? 'Uluwatu Temple in Bali at sunset' : ($airportCard['name'] === 'Angkor Wat' ? 'Angkor Wat at sunrise in Cambodia' : ($airportCard['name'] === 'Luang Prabang' ? 'Temple in Luang Prabang, Laos, at sunset' : ($airportCard['name'] === 'El Nido' ? 'El Nido lagoon in the Philippines' : ($airportCard['name'] === 'Bandar Seri Begawan' ? 'Golden mosque and royal boat in Bandar Seri Begawan, Brunei' : ($airportCard['name'] === 'Kuala Lumpur' ? 'Kuala Lumpur skyline at dusk, Malaysia' : $airportCard['airport'] . ' view')))))))) }}"
                         loading="lazy"
                         class="absolute inset-0 -z-20 h-full w-full object-cover transition duration-500 group-hover:scale-105"
                     >
@@ -407,7 +414,7 @@
                         @if ($canSearchAirport)
                             <p class="mt-2 pl-7 text-xs font-semibold sm:text-sm">Search available fares</p>
                         @else
-                            <p class="mt-2 pl-7 text-xs font-semibold sm:text-sm">Airport information</p>
+                            <p class="mt-2 pl-7 text-xs font-semibold sm:text-sm"></p>
                         @endif
                     </div>
                     @if ($canSearchAirport)

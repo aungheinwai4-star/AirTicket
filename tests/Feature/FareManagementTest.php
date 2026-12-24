@@ -26,15 +26,14 @@ class FareManagementTest extends TestCase
         $this->actingAs($this->createFareManager());
 
         $this->get(route('role.fares.dashboard', ['roleSlug' => 'fare-manager']))
+            ->assertRedirect(route('role.fares.index', ['roleSlug' => 'fare-manager']));
+
+        $this->get(route('role.fares.index', ['roleSlug' => 'fare-manager']))
             ->assertOk()
-            ->assertSee('Fare Management')
-            ->assertSee('Popular Routes')
-            ->assertSee('Quick Actions')
-            ->assertDontSee('Pricing at a glance')
-            ->assertSee(route('role.fares.dashboard', ['roleSlug' => 'fare-manager']), false);
+            ->assertSee('Fare List')
+            ->assertDontSee('Overview');
 
         foreach ([
-            'role.fares.index' => 'Fare List',
             'role.fares.create' => 'Add New Fare',
             'role.fares.rules' => 'Fare Rules Management',
             'role.fares.discounts' => 'Discounts Management',

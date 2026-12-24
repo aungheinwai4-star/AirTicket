@@ -62,7 +62,7 @@
                             <a href="{{ route('home') }}" @click="activeNav = 'home'" :class="activeNav === 'home' ? 'text-[#176ae4]' : 'text-[#334155]'" class="whitespace-nowrap text-[15px] font-semibold transition-colors">Home</a>
                         @endif
                         @if (! ($flightSearch ?? null))
-                            <a href="{{ route('home') }}#flights" @click="activeNav = 'search'" :class="activeNav === 'search' ? 'text-[#176ae4]' : 'text-[#334155]'" class="whitespace-nowrap text-[15px] font-semibold transition-colors">Search Flights</a>
+                            <a href="{{ route('home') }}#flights" @click="activeNav = 'search'" :class="activeNav === 'search' ? 'text-[#176ae4]' : 'text-[#334155]'" class="whitespace-nowrap text-[15px] font-semibold transition-colors">Destinations</a>
                             <a href="{{ route('home') }}#benefits" @click="activeNav = 'about'" :class="activeNav === 'about' ? 'text-[#176ae4]' : 'text-[#334155]'" class="whitespace-nowrap text-[15px] font-semibold transition-colors">About Us</a>
                             <a href="{{ route('home') }}#footer" @click="activeNav = 'contact'" :class="activeNav === 'contact' ? 'text-[#176ae4]' : 'text-[#334155]'" class="whitespace-nowrap text-[15px] font-semibold transition-colors">Contact</a>
                         @endif
@@ -71,8 +71,8 @@
 
                 <div class="ml-auto hidden items-center gap-4 lg:flex">
                     @guest
-                        <a href="{{ route('login') }}" class="inline-flex h-10 items-center justify-center rounded-[9px] border border-slate-200 bg-white px-6 text-[14px] font-bold text-[#176ae4] shadow-sm">Login</a>
-                        <a href="{{ route('register') }}" class="inline-flex h-10 items-center justify-center rounded-[9px] bg-[#176ae4] px-6 text-[14px] font-bold text-white shadow-sm">Register</a>
+                        <a href="{{ route('login') }}" class="inline-flex h-9 items-center justify-center rounded-xl border border-blue-100 bg-white px-5 text-sm font-bold tracking-wide text-[#176ae4] shadow-[0_4px_14px_rgba(15,23,42,0.06)] transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-200 hover:bg-blue-50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2">Login</a>
+                        <a href="{{ route('register') }}" class="inline-flex h-9 items-center justify-center rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 px-5 text-sm font-bold tracking-wide text-white shadow-[0_8px_18px_rgba(23,106,228,0.25)] transition-all duration-200 hover:-translate-y-0.5 hover:from-blue-700 hover:to-blue-800 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2">Register</a>
                     @else
                         <div class="relative" @click.outside="profileOpen = false">
                             <button type="button" @click="profileOpen = !profileOpen" class="inline-flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-semibold text-slate-700">
@@ -105,15 +105,15 @@
                                     <a href="{{ route('home') }}" @click="activeNav = 'home'; mobileOpen = false" :class="activeNav === 'home' ? 'text-[#176ae4]' : 'text-slate-700'" class="font-semibold transition-colors">Home</a>
                                 @endif
                                 @if (! ($flightSearch ?? null))
-                                    <a href="{{ route('home') }}#flights" @click="activeNav = 'search'; mobileOpen = false" :class="activeNav === 'search' ? 'text-[#176ae4]' : 'text-slate-700'" class="font-semibold transition-colors">Search Flights</a>
+                                    <a href="{{ route('home') }}#flights" @click="activeNav = 'search'; mobileOpen = false" :class="activeNav === 'search' ? 'text-[#176ae4]' : 'text-slate-700'" class="font-semibold transition-colors">Destinations</a>
                                     <a href="{{ route('home') }}#benefits" @click="activeNav = 'about'; mobileOpen = false" :class="activeNav === 'about' ? 'text-[#176ae4]' : 'text-slate-700'" class="font-semibold transition-colors">About Us</a>
                                     <a href="{{ route('home') }}#footer" @click="activeNav = 'contact'; mobileOpen = false" :class="activeNav === 'contact' ? 'text-[#176ae4]' : 'text-slate-700'" class="font-semibold transition-colors">Contact</a>
                                 @endif
                             @endif
                             @guest
                                 <div class="mt-2 grid grid-cols-2 gap-3">
-                                    <a href="{{ route('login') }}" class="btn-secondary">Login</a>
-                                    <a href="{{ route('register') }}" class="btn-primary">Register</a>
+                                    <a href="{{ route('login') }}" class="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-blue-100 bg-white px-4 py-2 text-sm font-bold tracking-wide text-[#176ae4] shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-200 hover:bg-blue-50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2">Login</a>
+                                    <a href="{{ route('register') }}" class="inline-flex min-h-10 w-full items-center justify-center rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 px-3 py-1.5 text-sm font-bold tracking-wide text-white shadow-[0_6px_14px_rgba(23,106,228,0.22)] transition-all duration-200 hover:-translate-y-0.5 hover:from-blue-700 hover:to-blue-800 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2">Register</a>
                                 </div>
                             @endguest
                         </div>

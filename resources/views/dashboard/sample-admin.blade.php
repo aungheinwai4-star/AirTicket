@@ -47,18 +47,18 @@
         $popularAircraft = app(\App\Services\SeatManagement::class)->dashboardData()['popularAircraft'];
     @endphp
     <div class="admin-passenger-chart-grid mt-2 grid gap-3">
-        <section class="min-w-0 rounded-xl border border-[#dce5f2] bg-white p-3 shadow-sm" aria-labelledby="passenger-growth-heading">
-            <div class="mb-1 flex items-center justify-between gap-3">
-                <h2 id="passenger-growth-heading" class="flex items-center gap-2 text-sm font-bold text-[#132c58]">
-                    <x-icon name="chart" class="h-4 w-4 text-[#176ae4]" />
+        <section class="min-w-0 rounded-xl border border-[#dce5f2] bg-white p-5 shadow-sm" aria-labelledby="passenger-growth-heading">
+            <div class="mb-3 flex items-center justify-between gap-3">
+                <h2 id="passenger-growth-heading" class="flex items-center gap-2 text-lg font-bold text-[#132c58]">
+                    <x-icon name="chart" class="h-5 w-5 text-[#176ae4]" />
                     Passenger Growth
                 </h2>
-                <div class="flex items-center gap-3 text-[9px] font-semibold text-slate-500">
-                    <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-blue-500"></span>This Month</span>
-                    <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-slate-300"></span>Last Month</span>
+                <div class="flex items-center gap-4 text-xs font-semibold text-slate-500">
+                    <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-blue-500"></span>This Month</span>
+                    <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-slate-300"></span>Last Month</span>
                 </div>
             </div>
-            <svg class="h-[150px] w-full" viewBox="0 0 430 190" role="img" aria-label="Passenger growth across the last six months">
+            <svg class="h-[240px] w-full" viewBox="0 0 430 190" role="img" aria-label="Passenger growth across the last six months">
                 <defs>
                     <linearGradient id="booking-area" x1="0" x2="0" y1="0" y2="1">
                         <stop offset="0%" stop-color="#3784f6" stop-opacity=".18"/>
@@ -70,24 +70,24 @@
                         <line x1="42" y1="{{ $tick['y'] }}" x2="408" y2="{{ $tick['y'] }}"/>
                     @endforeach
                 </g>
-                <g fill="#7283a2" font-size="9" text-anchor="end">
+                <g fill="#7283a2" font-size="11" text-anchor="end">
                     @foreach ($bookingChart['ticks'] as $tick)
                         <text x="34" y="{{ $tick['y'] + 3 }}">{{ $tick['label'] }}</text>
                     @endforeach
                 </g>
                 <path d="{{ $bookingChart['areaPath'] }}" fill="url(#booking-area)"/>
-                <path d="{{ $bookingChart['linePath'] }}" fill="none" stroke="#2878ef" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+                <path d="{{ $bookingChart['linePath'] }}" fill="none" stroke="#2878ef" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"/>
                 <g fill="#2878ef" stroke="white" stroke-width="2">
                     @foreach ($bookingChart['points'] as $point)
-                        <circle cx="{{ $point['x'] }}" cy="{{ $point['y'] }}" r="4.5"/>
+                        <circle cx="{{ $point['x'] }}" cy="{{ $point['y'] }}" r="5.5"/>
                     @endforeach
                 </g>
-                <g fill="#29416b" font-size="9" font-weight="600" text-anchor="middle">
+                <g fill="#29416b" font-size="11" font-weight="600" text-anchor="middle">
                     @foreach ($bookingChart['points'] as $point)
                         <text x="{{ $point['x'] }}" y="{{ max(12, $point['y'] - 10) }}">{{ number_format($point['count']) }}</text>
                     @endforeach
                 </g>
-                <g fill="#7283a2" font-size="9" text-anchor="middle">
+                <g fill="#7283a2" font-size="11" text-anchor="middle">
                     @foreach ($bookingChart['points'] as $point)
                         <text x="{{ $point['x'] }}" y="159">{{ $point['label'] }}</text>
                     @endforeach

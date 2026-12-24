@@ -113,37 +113,33 @@
                                     <span class="mt-1 block text-sm text-slate-600">Choose an available KBZ payment account.</span>
                                 </span>
                             </label>
-                            <section x-show="gateway === 'kbz'" x-cloak aria-labelledby="kbz-payment-options-title" class="space-y-3">
-                                <div>
-                                    <h3 id="kbz-payment-options-title" class="text-base font-bold text-[#0b315f]">Choose a KBZ payment account</h3>
-                                    <p class="mt-1 text-sm text-slate-500">Select the account you will use to complete your payment.</p>
-                                </div>
+                            <section x-show="gateway === 'kbz'" x-cloak aria-label="KBZ payment accounts" class="space-y-2">
                                 @forelse ($manualPaymentOptions as $manualPaymentMethod)
                                     <label
                                         :class="selectedManualPaymentId === {{ $manualPaymentMethod['id'] }} ? 'border-blue-500 bg-blue-50/70 ring-2 ring-blue-100 shadow-sm' : 'border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50'"
-                                        class="flex cursor-pointer items-center gap-4 rounded-xl border p-4 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md focus-within:ring-2 focus-within:ring-blue-200"
+                                        class="flex cursor-pointer items-center gap-3 rounded-xl border p-3 shadow-sm transition duration-200 hover:shadow-md focus-within:ring-2 focus-within:ring-blue-200"
                                     >
-                                        <input type="radio" name="manual_payment_method_id" value="{{ $manualPaymentMethod['id'] }}" form="payment-form" @change="selectedManualPaymentId = {{ $manualPaymentMethod['id'] }}" @checked($loop->first) class="h-5 w-5 shrink-0 border-slate-300 text-blue-700 focus:ring-blue-500">
+                                        <input type="radio" name="manual_payment_method_id" value="{{ $manualPaymentMethod['id'] }}" form="payment-form" @change="selectedManualPaymentId = {{ $manualPaymentMethod['id'] }}" @checked($loop->first) class="h-4 w-4 shrink-0 border-slate-300 text-blue-700 focus:ring-blue-500">
                                         @if ($manualPaymentMethod['image_url'])
-                                            <img src="{{ $manualPaymentMethod['image_url'] }}" alt="" class="h-14 w-14 shrink-0 rounded-xl border border-slate-200 bg-white p-1.5 object-contain shadow-sm">
+                                            <img src="{{ $manualPaymentMethod['image_url'] }}" alt="" class="h-11 w-11 shrink-0 rounded-lg border border-slate-200 bg-white p-1 object-contain shadow-sm">
                                         @else
-                                            <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-blue-700"><x-icon name="credit-card" class="h-6 w-6" /></span>
+                                            <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-blue-100 bg-blue-50 text-blue-700"><x-icon name="credit-card" class="h-5 w-5" /></span>
                                         @endif
                                         <span class="min-w-0 flex-1">
                                             <span class="flex flex-wrap items-center justify-between gap-2">
-                                                <span class="text-base font-bold text-slate-900">{{ $manualPaymentMethod['label'] }}</span>
-                                                <span x-show="selectedManualPaymentId === {{ $manualPaymentMethod['id'] }}" x-cloak class="rounded-full bg-blue-100 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-blue-700">Selected</span>
+                                                <span class="text-sm font-bold text-slate-900">{{ $manualPaymentMethod['label'] }}</span>
+                                                <span x-show="selectedManualPaymentId === {{ $manualPaymentMethod['id'] }}" x-cloak class="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-blue-700">Selected</span>
                                             </span>
                                             @if ($manualPaymentMethod['account_holder_name'])
-                                                <span class="mt-1 block text-sm text-slate-600">{{ $manualPaymentMethod['account_holder_name'] }}</span>
+                                                <span class="mt-0.5 block text-xs text-slate-600">{{ $manualPaymentMethod['account_holder_name'] }}</span>
                                             @endif
                                             @if ($manualPaymentMethod['account_number'])
-                                                <span class="mt-0.5 block font-mono text-sm font-semibold tracking-wide text-slate-700">{{ $manualPaymentMethod['account_number'] }}</span>
+                                                <span class="block font-mono text-xs font-semibold tracking-wide text-slate-700">{{ $manualPaymentMethod['account_number'] }}</span>
                                             @endif
                                         </span>
                                     </label>
                                 @empty
-                                    <p class="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-5 text-sm text-slate-600">No active KBZ payment accounts are available.</p>
+                                    <p class="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-3 text-xs text-slate-600">No active KBZ payment accounts are available.</p>
                                 @endforelse
                             </section>
                         </fieldset>

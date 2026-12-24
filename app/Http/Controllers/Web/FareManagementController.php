@@ -33,29 +33,6 @@ class FareManagementController
     ];
     private const CABINS = ['Economy', 'Business', 'First Class'];
 
-    public function dashboard(Request $request): View
-    {
-        $fares = collect($this->fares($request));
-        $popularRoutes = $fares
-            ->groupBy('route')
-            ->map(fn ($items, string $route): array => [
-                'route' => $route,
-                'fares' => $items->count(),
-                'price' => $items->min('total_price'),
-            ])
-            ->sortByDesc('fares')
-            ->take(4)
-            ->values();
-
-        return view('dashboard.fares.dashboard', [
-            'totalFares' => $fares->count(),
-            'activeFares' => $fares->where('status', 'Active')->count(),
-            'inactiveFares' => $fares->where('status', 'Inactive')->count(),
-            'totalRevenue' => $fares->sum('revenue'),
-            'popularRoutes' => $popularRoutes,
-        ]);
-    }
-
     public function index(Request $request): View
     {
         $filters = $request->validate([

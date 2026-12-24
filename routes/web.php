@@ -202,7 +202,9 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
             ->name('fares.')
             ->middleware(['verified', 'can:manage flights'])
             ->group(function () {
-                Route::get('/', [FareManagementController::class, 'dashboard'])->name('dashboard');
+                Route::get('/', fn (Request $request) => redirect()->route('role.fares.index', [
+                    'roleSlug' => $request->route('roleSlug'),
+                ]))->name('dashboard');
                 Route::get('/list', [FareController::class, 'index'])->name('index');
                 Route::get('/create', [FareController::class, 'createPage'])->name('create');
                 Route::post('/', [FareController::class, 'store'])->name('store');

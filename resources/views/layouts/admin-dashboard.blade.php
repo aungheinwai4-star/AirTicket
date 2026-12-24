@@ -347,7 +347,7 @@
                 ['label' => 'Airport Management', 'icon' => 'map-pin', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.airports.index', $roleRouteParameters) : null],
                 ['label' => 'Aircraft Management', 'icon' => 'plane', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.aircraft.index', $roleRouteParameters) : null],
                 ['label' => 'Flight Management', 'icon' => 'calendar-days', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.flights.index', $roleRouteParameters) : null],
-                ['label' => 'Fare Management', 'icon' => 'tag', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.fares.dashboard', $roleRouteParameters) : null],
+                ['label' => 'Fare Management', 'icon' => 'tag', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.fares.index', $roleRouteParameters) : null],
                 ['label' => 'Seat Management', 'icon' => 'seat', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.seats.index', $roleRouteParameters) : null],
                 ['label' => 'ADD-ONS Management', 'icon' => 'package-plus', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.addons.index', $roleRouteParameters) : null],
                 ['label' => 'Booking Management', 'icon' => 'ticket', 'href' => $navigationRoleSlug && $navigationUser->can('manage flights') ? route('role.bookings.index', $roleRouteParameters) : null],
@@ -372,16 +372,12 @@
             :data-open="sidebarOpen ? 'true' : 'false'"
             aria-label="Admin navigation"
         >
-            <a href="{{ route('home') }}" class="flex h-16 shrink-0 flex-col justify-center border-b border-white/10 px-6">
-                <div class="w-fit">
-                    <span class="flex items-center gap-2">
-                        <svg class="h-9 w-9 text-[#1683ff]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                            <path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/>
-                        </svg>
-                        <span class="text-xl font-extrabold tracking-wide">AIRNOVA</span>
-                    </span>
-                    <span class="ml-10 mt-0.5 block text-[10px] tracking-[0.18em] text-blue-200">FLY BEYOND LIMITS</span>
-                </div>
+            <a href="{{ route('home') }}" class="flex h-16 shrink-0 items-center justify-center border-b border-white/10 bg-[#0b234c] px-0">
+                <img
+                    src="{{ asset('images/airnova-brand-logo-admin.png') }}"
+                    alt="AIRNOVA - Fly Beyond Borders"
+                    class="h-full w-full object-contain"
+                >
             </a>
 
             <nav class="admin-dashboard-nav flex-1 space-y-1 overflow-y-auto px-2.5 py-4" aria-label="Airline management">

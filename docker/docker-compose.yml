@@ -48,6 +48,7 @@ services:
       target: web
     volumes:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ../public/images/airnova-brand-logo-admin.png:/var/www/html/backend/public/images/airnova-brand-logo-admin.png:ro
     ports:
       - "${APP_HTTP_PORT:?APP_HTTP_PORT must be set in project-root .env}:80"
     depends_on:
