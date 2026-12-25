@@ -304,6 +304,8 @@ class CustomerAddOnSelection
             'passengers' => $passengers, 'passengerSummary' => $booking->passengers->count().' '.\Illuminate\Support\Str::plural('Passenger', $booking->passengers->count()),
             'baseFare' => $baseFare, 'addOnTotal' => $addOnTotal, 'seatTotal' => $seatTotal,
             'total' => $total,
+            'cabin_baggage_kg' => (float) ($firstFare?->cabin_baggage_kg ?? 7),
+            'checked_baggage_kg' => (float) ($firstFare?->checked_baggage_kg ?? 20),
             'bookingQuery' => ['booking_id' => $booking->getKey()],
         ];
     }

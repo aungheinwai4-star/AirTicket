@@ -142,6 +142,14 @@
                                         · Service fee: {{ $ticket['currency'] }} {{ number_format($ticket['service_fee'], 2) }}
                                         · Total amount: {{ $ticket['currency'] }} {{ number_format($ticket['total_amount'], 2) }}
                                     </span>
+                                    @if (! empty($ticket['selected_addons']))
+                                        <span class="mt-1 block text-xs text-slate-600">
+                                            @foreach ($ticket['selected_addons'] as $addon)
+                                                {{ $addon['name'] }}{{ $addon['is_meal'] ? ' (Meal)' : '' }} × {{ $addon['quantity'] }}
+                                                — {{ $addon['currency'] }} {{ number_format($addon['total_price'], 2) }}{{ ! $loop->last ? ' · ' : '' }}
+                                            @endforeach
+                                        </span>
+                                    @endif
                                 </span>
                                 <span class="flex items-center gap-3">
                                     <span class="font-mono font-bold text-[#0b347b]">{{ $ticket['reference'] }}</span>

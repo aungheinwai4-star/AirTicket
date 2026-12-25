@@ -21,6 +21,8 @@ class Fares extends Common
     {
         $this->validateFareReferences($data);
         $data['is_promotional'] = (bool) ($data['is_promotional'] ?? false);
+        $data['cabin_baggage_kg'] = $data['cabin_baggage_kg'] ?? 7;
+        $data['checked_baggage_kg'] = $data['checked_baggage_kg'] ?? 20;
 
         return parent::create($this->calculateTotal($data));
     }

@@ -136,6 +136,19 @@
                     <tr><td>Base fare</td><td>{{ $ticket['currency'] }} {{ number_format($ticket['base_fare'], 2) }}</td></tr>
                     <tr><td>Tax amount</td><td>{{ $ticket['currency'] }} {{ number_format($ticket['tax_amount'], 2) }}</td></tr>
                     <tr><td>Service fee</td><td>{{ $ticket['currency'] }} {{ number_format($ticket['service_fee'], 2) }}</td></tr>
+                    <tr><td>Included Cabin Baggage</td><td>{{ rtrim(rtrim(number_format((float) $ticket['cabin_baggage_kg'], 2), '0'), '.') }} kg (free)</td></tr>
+                    <tr><td>Included Checked Baggage</td><td>{{ rtrim(rtrim(number_format((float) $ticket['checked_baggage_kg'], 2), '0'), '.') }} kg (free)</td></tr>
+                    @if (! empty($ticket['selected_addons']))
+                        <tr>
+                            <td>Selected Add-ons & Meals</td>
+                            <td>
+                                @foreach ($ticket['selected_addons'] as $addon)
+                                    {{ $addon['name'] }}{{ $addon['is_meal'] ? ' (Meal)' : '' }} × {{ $addon['quantity'] }}
+                                    — {{ $addon['currency'] }} {{ number_format($addon['total_price'], 2) }}<br>
+                                @endforeach
+                            </td>
+                        </tr>
+                    @endif
                     <tr><td>Total amount</td><td><strong>{{ $ticket['currency'] }} {{ number_format($ticket['total_amount'], 2) }}</strong></td></tr>
                     <tr><td>Ticket status</td><td>{{ $ticket['status'] }}</td></tr>
                     <tr><td>Issue date</td><td>{{ $ticket['issue_date'] ?: '—' }}</td></tr>

@@ -34,6 +34,8 @@ class FaresRequest extends FormRequest
             'total_fare' => ['required', 'numeric', 'decimal:0,2', 'min:0'],
             'is_active' => ['sometimes', 'boolean'],
             'is_promotional' => ['sometimes', 'boolean'],
+            'cabin_baggage_kg' => ['sometimes', 'numeric', 'decimal:0,2', 'min:0', 'max:999999'],
+            'checked_baggage_kg' => ['sometimes', 'numeric', 'decimal:0,2', 'min:0', 'max:999999'],
         ];
     }
 }

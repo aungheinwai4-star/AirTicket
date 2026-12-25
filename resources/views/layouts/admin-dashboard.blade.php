@@ -28,7 +28,6 @@
         .admin-dashboard-main > main > section > div.surface-card > h2.text-lg.font-semibold.text-slate-900 {
             font-size: 1.5rem;
         }
-        .admin-dashboard-search { background: #f0f3f9; }
         .seat-map-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .seat-map-workspace { grid-template-columns: minmax(0, 1fr); }
         .seat-map-workspace > aside { order: 1; }
@@ -320,7 +319,6 @@
         x-data="{
             sidebarOpen: false,
             profileOpen: false,
-            bookingQuery: '',
             closeSidebar() {
                 this.sidebarOpen = false;
                 this.$nextTick(() => this.$refs.sidebarToggle.focus());
@@ -462,18 +460,6 @@
                     <svg x-show="!sidebarOpen" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
                     <svg x-cloak x-show="sidebarOpen" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
                 </button>
-                <div @class([
-                    'admin-dashboard-search flex w-full items-center rounded-full text-slate-400',
-                    'max-w-[110px] gap-2 px-2 py-0.5' => $compactAdminHeader,
-                    'max-w-[125px] gap-2 px-2.5 py-1' => !$compactAdminHeader,
-                ]) style="width: {{ $compactAdminHeader ? '110px' : '125px' }}; max-width: 100%;">
-                    <x-icon name="search" class="h-3.5 w-3.5 shrink-0" />
-                    <input type="search" x-model="bookingQuery" @class([
-                        'w-full border-0 bg-transparent text-slate-700 outline-none placeholder:text-slate-400 focus:ring-0',
-                        'text-[11px]' => $compactAdminHeader,
-                        'text-xs' => !$compactAdminHeader,
-                    ]) placeholder="{{ $compactAdminHeader ? 'Search...' : 'Search bookings...' }}" aria-label="Search bookings">
-                </div>
                 <div @class([
                     'ml-auto flex items-center',
                     'gap-2.5' => $compactAdminHeader,

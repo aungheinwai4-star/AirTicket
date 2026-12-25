@@ -68,6 +68,15 @@
             <p class="text-sm font-semibold text-slate-500">Price unavailable</p>
         @endif
     </div>
+    @if ($fare)
+        <div class="sm:col-span-6 rounded-xl border border-sky-100 bg-sky-50/60 px-4 py-3">
+            <p class="text-xs font-bold uppercase tracking-wide text-[#0b347b]">Included baggage allowance <span class="normal-case tracking-normal text-slate-500">(free)</span></p>
+            <div class="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-700">
+                <span><strong>Cabin Baggage:</strong> {{ rtrim(rtrim(number_format((float) $fare->cabin_baggage_kg, 2), '0'), '.') }} kg</span>
+                <span><strong>Checked Baggage:</strong> {{ rtrim(rtrim(number_format((float) $fare->checked_baggage_kg, 2), '0'), '.') }} kg</span>
+            </div>
+        </div>
+    @endif
     @if ($isOneWayOutbound)
         @if ($canBook)
             <a

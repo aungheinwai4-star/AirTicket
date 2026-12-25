@@ -17,6 +17,8 @@ class Fare extends BaseModel
         'total_fare',
         'is_active',
         'is_promotional',
+        'cabin_baggage_kg',
+        'checked_baggage_kg',
     ];
 
     protected $casts = [
@@ -29,6 +31,8 @@ class Fare extends BaseModel
         'total_fare' => 'decimal:2',
         'is_active' => 'boolean',
         'is_promotional' => 'boolean',
+        'cabin_baggage_kg' => 'decimal:2',
+        'checked_baggage_kg' => 'decimal:2',
     ];
 
     public function flight(): BelongsTo

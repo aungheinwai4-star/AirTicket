@@ -105,3 +105,26 @@
         <x-input-error :messages="$errors->get('is_promotional')" />
     </div>
 </div>
+
+<section class="mt-6" aria-labelledby="baggage-allowance-heading">
+    <h2 id="baggage-allowance-heading" class="border-b border-slate-200 pb-3 text-base font-bold text-[#18315d]">Included Baggage Allowance</h2>
+    <p class="mt-3 text-xs text-slate-500">Included baggage is free and is not added to the payment total.</p>
+
+    <div class="mt-4 grid gap-5 sm:grid-cols-2">
+        <div class="space-y-1.5">
+            <label for="cabin_baggage_kg" class="field-label">Cabin Baggage (kg)</label>
+            <input id="cabin_baggage_kg" name="cabin_baggage_kg" type="number" min="0" max="999999" step="0.01" required
+                value="{{ old('cabin_baggage_kg', $fare?->cabin_baggage_kg ?? 7) }}" class="input-control">
+            <p class="text-xs leading-5 text-slate-500">Small hand luggage that passengers can carry inside the aircraft cabin.</p>
+            <x-input-error :messages="$errors->get('cabin_baggage_kg')" />
+        </div>
+
+        <div class="space-y-1.5">
+            <label for="checked_baggage_kg" class="field-label">Checked Baggage (kg)</label>
+            <input id="checked_baggage_kg" name="checked_baggage_kg" type="number" min="0" max="999999" step="0.01" required
+                value="{{ old('checked_baggage_kg', $fare?->checked_baggage_kg ?? 20) }}" class="input-control">
+            <p class="text-xs leading-5 text-slate-500">Luggage that passengers check in at the airport counter and transport in the aircraft cargo hold.</p>
+            <x-input-error :messages="$errors->get('checked_baggage_kg')" />
+        </div>
+    </div>
+</section>

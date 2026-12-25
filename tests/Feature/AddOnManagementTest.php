@@ -20,7 +20,7 @@ class AddOnManagementTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_addon_seeder_restores_soft_deleted_defaults_and_is_repeatable(): void
+    public function test_addon_seeder_removes_unwanted_defaults_and_is_repeatable(): void
     {
         $typeKeys = ['extra-baggage', 'seat-selection', 'meal', 'travel-insurance', 'priority-boarding'];
         $types = [];
@@ -29,29 +29,37 @@ class AddOnManagementTest extends TestCase
         }
         $currency = $this->masterItem('currency', 'USD', 'US Dollar');
         $active = $this->masterItem('status', 'active', 'Active');
-        $inactive = $this->masterItem('status', 'inactive', 'Inactive');
+        $this->masterItem('status', 'inactive', 'Inactive');
 
-        $deletedDefault = AddOn::create([
-            'code' => 'EXTRA-BAGGAGE-23KG',
-            'name' => 'Extra Baggage (23kg)',
-            'add_on_type_id' => $types['extra-baggage']->id,
-            'currency_id' => $currency->id,
-            'status_id' => $active->id,
-            'price' => 30,
-            'description' => 'Add extra baggage for your journey.',
-            'is_active' => true,
-        ]);
-        $deletedDefault->delete();
+        $defaults = [
+            ['EXTRA-BAGGAGE-23KG', 'Extra Baggage (23kg)', 'extra-baggage', 30],
+            ['SEAT-SELECTION', 'Seat Selection', 'seat-selection', 15],
+            ['MEAL-SELECTION', 'Meal Selection', 'meal', 12],
+            ['TRAVEL-INSURANCE', 'Travel Insurance', 'travel-insurance', 20],
+            ['PRIORITY-BOARDING', 'Priority Boarding', 'priority-boarding', 10],
+        ];
+
+        foreach ($defaults as [$code, $name, $typeKey, $price]) {
+            AddOn::create([
+                'code' => $code,
+                'name' => $name,
+                'add_on_type_id' => $types[$typeKey]->id,
+                'currency_id' => $currency->id,
+                'status_id' => $active->id,
+                'price' => $price,
+                'description' => $name,
+                'is_active' => true,
+            ]);
+        }
 
         (new AddOnSeeder())->run();
         (new AddOnSeeder())->run();
 
-        $this->assertDatabaseHas('add_ons', [
-            'id' => $deletedDefault->id,
-            'code' => 'EXTRA-BAGGAGE-23KG',
-            'deleted_at' => null,
-        ]);
         $this->assertSame(5, AddOn::withTrashed()->count());
+        $this->assertSame(0, AddOn::query()->count());
+        foreach (array_column($defaults, 0) as $code) {
+            $this->assertSoftDeleted('add_ons', ['code' => $code]);
+        }
     }
 
     public function test_addon_management_shows_flat_navigation_and_all_workflow_sections(): void

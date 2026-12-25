@@ -44,6 +44,17 @@
         </div>
         <x-seat-hold-expiration-modal />
 
+        <section class="mb-5 rounded-2xl border border-sky-100 bg-sky-50/70 px-5 py-4" aria-label="Included baggage allowance">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <h2 class="text-sm font-bold text-[#0b347b]">Included Baggage Allowance</h2>
+                <span class="rounded-full bg-white px-3 py-1 text-xs font-bold text-emerald-700">Free — not added to payment</span>
+            </div>
+            <div class="mt-3 grid gap-2 text-sm text-slate-700 sm:grid-cols-2">
+                <p><strong>Cabin Baggage:</strong> {{ rtrim(rtrim(number_format((float) $booking['cabin_baggage_kg'], 2), '0'), '.') }} kg</p>
+                <p><strong>Checked Baggage:</strong> {{ rtrim(rtrim(number_format((float) $booking['checked_baggage_kg'], 2), '0'), '.') }} kg</p>
+            </div>
+        </section>
+
         <div class="divide-y divide-slate-200 border-y border-slate-200 bg-white shadow-sm">
             <details class="group">
                 <summary class="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-5 py-5 sm:px-7">

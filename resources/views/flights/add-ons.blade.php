@@ -73,11 +73,43 @@
                         <header class="mb-5 flex flex-wrap items-center justify-between gap-3 px-1">
                             <div>
                                 <h1 class="text-2xl font-extrabold tracking-tight text-[#0b2470] sm:text-3xl">Choose your add-ons</h1>
-                                <p class="mt-1 text-sm text-slate-600">Personalize your trip for each passenger.</p>
                             </div>
                             <button type="button" @click="privilegesOpen = !privilegesOpen" :aria-expanded="privilegesOpen" class="inline-flex min-h-10 items-center gap-2 rounded-xl border border-blue-200 bg-white px-4 text-sm font-bold text-[#1265d8] transition hover:bg-blue-50">Travel benefits</button>
                         </header>
                         <div x-cloak x-show="privilegesOpen" x-transition class="mb-4 rounded-2xl border border-blue-100 bg-blue-50 px-5 py-4 text-sm text-[#0b347b]" role="status">Customize your journey with optional services available for this flight.</div>
+                        <section class="mb-5 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_8px_24px_rgba(15,48,86,0.06)]" aria-label="Included baggage allowance">
+                            <div class="flex items-center justify-between gap-4 border-b border-slate-100 px-4 py-3">
+                                <div class="flex items-center gap-3">
+                                    <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[#1265d8]" aria-hidden="true">
+                                        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 7V5.75A2.75 2.75 0 0 1 11 3h2a2.75 2.75 0 0 1 2.75 2.75V7M6.5 7h11A1.5 1.5 0 0 1 19 8.5v10A1.5 1.5 0 0 1 17.5 20h-11A1.5 1.5 0 0 1 5 18.5v-10A1.5 1.5 0 0 1 6.5 7Z"/>
+                                            <path stroke-linecap="round" d="M9 7v13M15 7v13"/>
+                                        </svg>
+                                    </span>
+                                    <div>
+                                        <h2 class="text-sm font-bold text-[#0b347b]">Included Baggage Allowance</h2>
+                                        <p class="mt-0.5 text-xs text-slate-500">Included with your fare. No additional payment.</p>
+                                    </div>
+                                </div>
+                                <span class="shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">Free</span>
+                            </div>
+                            <div class="grid sm:grid-cols-2">
+                                <div class="flex items-center justify-between gap-3 px-4 py-3">
+                                    <div>
+                                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Cabin Baggage</p>
+                                        <p class="mt-0.5 text-sm text-slate-600">Hand luggage</p>
+                                    </div>
+                                    <p class="text-lg font-extrabold text-[#0b347b]">{{ rtrim(rtrim(number_format((float) $booking['cabin_baggage_kg'], 2), '0'), '.') }} <span class="text-sm font-bold text-slate-500">kg</span></p>
+                                </div>
+                                <div class="flex items-center justify-between gap-3 border-t border-slate-100 px-4 py-3 sm:border-l sm:border-t-0">
+                                    <div>
+                                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Checked Baggage</p>
+                                        <p class="mt-0.5 text-sm text-slate-600">Airport counter</p>
+                                    </div>
+                                    <p class="text-lg font-extrabold text-[#0b347b]">{{ rtrim(rtrim(number_format((float) $booking['checked_baggage_kg'], 2), '0'), '.') }} <span class="text-sm font-bold text-slate-500">kg</span></p>
+                                </div>
+                            </div>
+                        </section>
 
                         @forelse ($booking['passengers'] as $passenger)
                             @php
@@ -241,10 +273,10 @@
                         @endforelse
                     </div>
 
-                    <aside class="lg:sticky lg:top-24">
-                        <section class="overflow-hidden rounded-[24px] border border-blue-100 bg-white p-4 shadow-[0_8px_24px_rgba(27,72,125,0.10)] sm:p-5" aria-labelledby="addons-summary-title">
-                            <h2 id="addons-summary-title" class="mb-4 flex items-center gap-3 text-lg font-extrabold text-[#0b2470]">
-                                <svg class="h-7 w-7 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3V1h6v2M8 8h8M8 12h8M8 16h5"/></svg>
+                    <aside class="lg:sticky lg:top-24 lg:mt-[60px]">
+                        <section class="overflow-hidden rounded-2xl border border-blue-100 bg-white p-3.5 shadow-[0_6px_18px_rgba(27,72,125,0.08)] sm:p-4" aria-labelledby="addons-summary-title">
+                            <h2 id="addons-summary-title" class="mb-3 flex items-center gap-2.5 text-base font-extrabold text-[#0b2470]">
+                                <svg class="h-6 w-6 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3V1h6v2M8 8h8M8 12h8M8 16h5"/></svg>
                                 Add-ons Summary
                             </h2>
                             <div class="divide-y divide-blue-100">
@@ -267,16 +299,16 @@
                                     </section>
                                 @endforeach
                             </div>
-                            <p x-show="!Object.values(selected).some(items => Object.values(items || {}).some(Boolean))" class="rounded-xl bg-blue-50 px-3 py-4 text-center text-sm text-slate-500">No add-ons selected yet.</p>
-                            <div class="mt-4 rounded-2xl bg-gradient-to-br from-blue-50 to-blue-100 px-4 py-4 text-center">
-                                <p class="text-sm font-semibold text-[#0b2470]">Total Add-ons</p>
-                                <p class="mt-1 text-2xl font-extrabold tracking-tight text-[#0b2470]">{{ $booking['currency'] }} <span x-text="Number.isInteger(total()) ? total().toFixed(0) : total().toFixed(2)">{{ number_format($booking['addOnTotal'], $booking['addOnTotal'] == floor($booking['addOnTotal']) ? 0 : 2) }}</span></p>
+                            <p x-show="!Object.values(selected).some(items => Object.values(items || {}).some(Boolean))" class="rounded-lg bg-blue-50 px-3 py-3 text-center text-sm text-slate-500">No add-ons selected yet.</p>
+                            <div class="mt-3 rounded-xl bg-gradient-to-br from-blue-50 to-blue-100 px-3 py-3 text-center">
+                                <p class="text-xs font-semibold text-[#0b2470]">Total Add-ons</p>
+                                <p class="mt-0.5 text-xl font-extrabold tracking-tight text-[#0b2470]">{{ $booking['currency'] }} <span x-text="Number.isInteger(total()) ? total().toFixed(0) : total().toFixed(2)">{{ number_format($booking['addOnTotal'], $booking['addOnTotal'] == floor($booking['addOnTotal']) ? 0 : 2) }}</span></p>
                             </div>
-                            <button type="submit" class="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 px-5 text-sm font-extrabold text-white shadow-md shadow-blue-600/20 transition hover:from-blue-700 hover:to-blue-800">
+                            <button type="submit" class="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 px-4 text-sm font-extrabold text-white shadow-md shadow-blue-600/20 transition hover:from-blue-700 hover:to-blue-800">
                                 Continue to booking review
                                 <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
                             </button>
-                            <p class="mt-3 text-center text-xs text-slate-500">Add-ons are selected separately for each passenger.</p>
+                            <p class="mt-2 text-center text-[11px] text-slate-500">Add-ons are selected separately for each passenger.</p>
                         </section>
                     </aside>
                 </div>

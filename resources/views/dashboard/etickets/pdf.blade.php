@@ -44,6 +44,17 @@
                 <tr><td>Base Fare</td><td><strong>{{ $ticket['currency'] }} {{ number_format($ticket['base_fare'], 2) }}</strong></td></tr>
                 <tr><td>Tax Amount</td><td>{{ $ticket['currency'] }} {{ number_format($ticket['tax_amount'], 2) }}</td></tr>
                 <tr><td>Service Fee</td><td>{{ $ticket['currency'] }} {{ number_format($ticket['service_fee'], 2) }}</td></tr>
+                @if (! empty($ticket['selected_addons']))
+                    <tr>
+                        <td>Selected Add-ons & Meals</td>
+                        <td>
+                            @foreach ($ticket['selected_addons'] as $addon)
+                                {{ $addon['name'] }}{{ $addon['is_meal'] ? ' (Meal)' : '' }} × {{ $addon['quantity'] }}
+                                — {{ $addon['currency'] }} {{ number_format($addon['total_price'], 2) }}<br>
+                            @endforeach
+                        </td>
+                    </tr>
+                @endif
                 <tr><td>Total Amount</td><td><strong>{{ $ticket['currency'] }} {{ number_format($ticket['total_amount'], 2) }}</strong></td></tr>
             </table>
         </div>

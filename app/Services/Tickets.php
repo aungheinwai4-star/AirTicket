@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Contracts\TicketInterface;
 use App\Models\Airline;
 use App\Models\Booking;
+use App\Models\BookingAddOn;
 use App\Models\BookingLegFare;
 use App\Models\BookingSeat;
 use App\Models\FlightSeat;
@@ -324,7 +325,10 @@ class Tickets extends Common
             'bookingSeat.flightSeat.flight.departureAirport',
             'bookingSeat.flightSeat.flight.arrivalAirport',
             'bookingSeat.flightSeat.aircraftSeat',
+            'bookingSeat.fare',
             'bookingSeat.currency',
+            'bookingSeat.passenger.bookingAddOns.addOn.type',
+            'bookingSeat.passenger.bookingAddOns.currency',
             'ticketStatus',
         ]);
         $bookingSeat = $ticket->bookingSeat;
@@ -339,6 +343,28 @@ class Tickets extends Common
         $taxAmount = (float) ($bookingSeat?->tax_amount ?? 0);
         $serviceFee = (float) ($bookingSeat?->service_fee ?? 0);
         $totalAmount = round($baseFare + $taxAmount + $serviceFee, 2);
+        $selectedAddOns = $passenger?->bookingAddOns
+            ?->sortBy('id')
+            ->map(function (BookingAddOn $bookingAddOn): array {
+                $type = $bookingAddOn->addOn?->type;
+                $typeLabel = $type?->label ?: $type?->value ?: $type?->key ?: 'Add-on';
+                $typeText = strtolower($typeLabel.' '.($type?->value ?? '').' '.($type?->key ?? ''));
+
+                return [
+                    'name' => $bookingAddOn->addOn?->name ?: 'Add-on',
+                    'quantity' => (int) $bookingAddOn->quantity,
+                    'unit_price' => (float) $bookingAddOn->unit_price,
+                    'total_price' => (float) $bookingAddOn->total_price,
+                    'currency' => $bookingAddOn->currency?->key
+                        ?: $bookingAddOn->currency?->value
+                        ?: '—',
+                    'type' => $typeLabel,
+                    'is_meal' => str_contains($typeText, 'meal'),
+                ];
+            })
+            ->filter(fn (array $addon): bool => $addon['name'] !== '' && $addon['quantity'] > 0)
+            ->values()
+            ->all() ?? [];
 
         return [
             'id' => $ticket->getKey(),
@@ -374,6 +400,9 @@ class Tickets extends Common
             'service_fee' => $serviceFee,
             'total_amount' => $totalAmount,
             'currency' => $bookingSeat?->currency?->key ?: $bookingSeat?->currency?->value ?: '—',
+            'cabin_baggage_kg' => (float) ($bookingSeat?->fare?->cabin_baggage_kg ?? 7),
+            'checked_baggage_kg' => (float) ($bookingSeat?->fare?->checked_baggage_kg ?? 20),
+            'selected_addons' => $selectedAddOns,
         ];
     }
 

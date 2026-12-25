@@ -30,6 +30,16 @@
             <div><p class="text-slate-500">Base fare</p><p class="mt-1 font-bold text-slate-800">{{ $ticket['currency'] }} {{ number_format($ticket['base_fare'], 2) }}</p></div>
             <div><p class="text-slate-500">Tax amount</p><p class="mt-1 font-bold text-slate-800">{{ $ticket['currency'] }} {{ number_format($ticket['tax_amount'], 2) }}</p></div>
             <div class="col-span-2"><p class="text-slate-500">Service fee</p><p class="mt-1 font-bold text-slate-800">{{ $ticket['currency'] }} {{ number_format($ticket['service_fee'], 2) }}</p></div>
+            @if (! empty($ticket['selected_addons']))
+                <div class="col-span-2">
+                    <p class="text-slate-500">Selected add-ons & meals</p>
+                    <div class="mt-1 space-y-1 font-semibold text-slate-800">
+                        @foreach ($ticket['selected_addons'] as $addon)
+                            <p>{{ $addon['name'] }}{{ $addon['is_meal'] ? ' (Meal)' : '' }} × {{ $addon['quantity'] }} — {{ $addon['currency'] }} {{ number_format($addon['total_price'], 2) }}</p>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
             <div class="col-span-2"><p class="text-slate-500">Total amount</p><p class="mt-1 font-bold text-slate-800">{{ $ticket['currency'] }} {{ number_format($ticket['total_amount'], 2) }}</p></div>
         </div>
     </div>
