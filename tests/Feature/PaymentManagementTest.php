@@ -119,6 +119,10 @@ class PaymentManagementTest extends TestCase
             'transaction_reference' => 'PAY001244',
             'payment_status_id' => $references['paid']->id,
         ]);
+        $this->assertDatabaseHas('bookings', [
+            'id' => $references['booking']->id,
+            'status_id' => $references['confirmed_booking']->id,
+        ]);
 
         $this->put(route('role.payments.status.update', $role), [
             'statuses' => [
@@ -389,6 +393,7 @@ class PaymentManagementTest extends TestCase
         $generalStatus = $this->createMasterItem('status', 'active', 'Active');
         $flightStatus = $this->createMasterItem('flight-status', 'scheduled', 'Scheduled');
         $bookingStatus = $this->createMasterItem('booking-status', 'pending', 'Pending');
+        $confirmedBookingStatus = $this->createMasterItem('booking-status', 'confirmed', 'Confirmed');
 
         $airline = Airline::create([
             'status_id' => $generalStatus->id,
@@ -431,20 +436,21 @@ class PaymentManagementTest extends TestCase
             'booked_at' => now(),
         ]);
 
-        return compact(
-            'pending',
-            'completed',
-            'paid',
-            'failed',
-            'refunded',
-            'cancelled',
-            'method',
-            'bankMethod',
-            'mobileMethod',
-            'currency',
-            'mmk',
-            'booking'
-        );
+        return [
+            'pending' => $pending,
+            'completed' => $completed,
+            'paid' => $paid,
+            'failed' => $failed,
+            'refunded' => $refunded,
+            'cancelled' => $cancelled,
+            'method' => $method,
+            'bankMethod' => $bankMethod,
+            'mobileMethod' => $mobileMethod,
+            'currency' => $currency,
+            'mmk' => $mmk,
+            'booking' => $booking,
+            'confirmed_booking' => $confirmedBookingStatus,
+        ];
     }
 
     private function createMasterItem(string $categoryKey, string $key, string $label): MasterDataItem

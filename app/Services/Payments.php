@@ -230,7 +230,13 @@ class Payments extends Common
 
             $data = $this->applyPaidAt($data, $statusKey, $current);
 
-            return parent::update($id, $data);
+            $updated = parent::update($id, $data);
+
+            if (in_array($statusKey, ['paid', 'completed'], true)) {
+                $this->markBookingConfirmed($booking);
+            }
+
+            return $updated;
         });
     }
 
