@@ -4,7 +4,7 @@
 
 @section('content')
 <section class="admin-management-page space-y-4" aria-labelledby="eticket-list-heading">
-    @include('dashboard.etickets.partials.navigation')
+    @include('dashboard.etickets.partials.navigation', ['showStatusNavigation' => false])
 
     <nav class="text-xs font-medium text-slate-500" aria-label="Breadcrumb">
         <a href="{{ route('role.dashboard') }}" class="hover:text-blue-700">Dashboard</a>
@@ -18,6 +18,9 @@
             </h1>
             <p class="mt-1 text-sm text-slate-500">Search issued tickets, view passenger documents, and manage ticket status.</p>
         </div>
+        <a href="{{ route('role.etickets.status') }}" class="inline-flex min-h-9 items-center rounded-lg bg-white px-4 text-sm font-semibold text-slate-600 ring-1 ring-inset ring-slate-200 transition-colors hover:bg-slate-50">
+            Ticket Status
+        </a>
     </header>
 
     <form method="GET" action="{{ route('role.etickets.index') }}" class="admin-filter-bar grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(240px,1fr)_200px_180px_auto]">

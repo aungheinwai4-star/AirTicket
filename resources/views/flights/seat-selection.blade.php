@@ -87,6 +87,7 @@
         data-expired-url="{{ route('flights.seat-hold-expired', ['booking_id' => $booking->getKey(), 'seat_hold_expired' => 1], false) }}"
         data-seat-selection-url="{{ route('flights.seats', ['booking_id' => $booking->getKey(), 'seat_hold_expired' => 1], false) }}"
         class="mx-auto mt-5 flex max-w-[1440px] justify-end sm:mx-6 lg:mx-8"
+        style="display:none!important"
         hidden
     >
         <p data-seat-hold-message aria-live="polite" class="sr-only">Complete your booking before the countdown ends.</p>
@@ -375,6 +376,17 @@
                                         $summaryFlight = $leg->flight;
                                         $summaryFare = $summaryFlight->fares->first();
                                         $isReturn = $leg->direction === 'return';
+                                        $summaryAirlineMedia = $summaryFlight->airline->media->first();
+                                        $summaryAirlineLogo = null;
+
+                                        if ($summaryAirlineMedia && \Illuminate\Support\Facades\Storage::disk('private')->exists($summaryAirlineMedia->url)) {
+                                            $summaryAirlineMimeType = $summaryAirlineMedia->mime_type
+                                                ?: \Illuminate\Support\Facades\Storage::disk('private')->mimeType($summaryAirlineMedia->url)
+                                                ?: 'application/octet-stream';
+                                            $summaryAirlineLogo = 'data:'.$summaryAirlineMimeType.';base64,'.base64_encode(
+                                                \Illuminate\Support\Facades\Storage::disk('private')->get($summaryAirlineMedia->url)
+                                            );
+                                        }
                                     @endphp
                                     <article class="py-2.5 first:pt-2.5 last:pb-0">
                                         <div class="flex items-center justify-between gap-3">
@@ -391,9 +403,17 @@
                                         </div>
 
                                         <div class="mt-3 flex items-center gap-3">
-                                            <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-sm font-extrabold text-[#0757b9]">
-                                                {{ $summaryFlight->airline->airline_code }}
-                                            </span>
+                                            @if ($summaryAirlineLogo)
+                                                <img
+                                                    src="{{ $summaryAirlineLogo }}"
+                                                    alt="{{ $summaryFlight->airline->name }} logo"
+                                                    class="h-11 w-11 shrink-0 rounded-2xl border border-blue-100 bg-white object-contain p-1"
+                                                >
+                                            @else
+                                                <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-sm font-extrabold text-[#0757b9]">
+                                                    {{ $summaryFlight->airline->airline_code }}
+                                                </span>
+                                            @endif
                                             <div class="min-w-0">
                                                 <p class="truncate text-sm font-bold text-slate-900">{{ $summaryFlight->airline->name }}</p>
                                                 <p class="mt-0.5 text-xs text-slate-500">Flight {{ $summaryFlight->flight_number }}</p>

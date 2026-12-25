@@ -28,7 +28,7 @@
                         <td class="px-4 py-3.5">
                             <span @class([
                                 'inline-flex rounded-full px-2.5 py-1 text-xs font-semibold',
-                                'bg-emerald-100 text-emerald-800' => $payment['status'] === 'Verified',
+                                'bg-emerald-100 text-emerald-800' => in_array($payment['status'], ['Verified', 'Completed'], true),
                                 'bg-amber-100 text-amber-800' => $payment['status'] === 'Pending',
                                 'bg-rose-100 text-rose-800' => in_array($payment['status'], ['Failed', 'Rejected'], true),
                                 'bg-violet-100 text-violet-800' => $payment['status'] === 'Refunded',

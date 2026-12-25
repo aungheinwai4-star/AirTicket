@@ -34,6 +34,7 @@
                 <tbody class="divide-y divide-slate-100">
                     @foreach ($airlineRecords as $airline)
                         @php
+                            $airline->loadMissing('media');
                             $statusLabel = data_get($airline, 'status.label') ?: data_get($airline, 'status.value', 'Unknown');
                             $media = $airline->media->first();
                             $imageDataUri = null;

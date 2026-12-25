@@ -410,6 +410,17 @@
                             @php
                                 $fare = $flight->fares->first();
                                 $isReturn = $direction === 'return';
+                                $airlineMedia = $flight->airline->media->first();
+                                $airlineLogo = null;
+
+                                if ($airlineMedia && \Illuminate\Support\Facades\Storage::disk('private')->exists($airlineMedia->url)) {
+                                    $mimeType = $airlineMedia->mime_type
+                                        ?: \Illuminate\Support\Facades\Storage::disk('private')->mimeType($airlineMedia->url)
+                                        ?: 'application/octet-stream';
+                                    $airlineLogo = 'data:'.$mimeType.';base64,'.base64_encode(
+                                        \Illuminate\Support\Facades\Storage::disk('private')->get($airlineMedia->url)
+                                    );
+                                }
                             @endphp
                             <article class="py-4 first:pt-0 last:pb-0">
                                 <div class="flex items-center justify-between gap-3">
@@ -420,9 +431,17 @@
                                 </div>
 
                                 <div class="mt-4 flex items-center gap-3">
-                                    <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sm font-extrabold text-[#0757b9]">
-                                        {{ $flight->airline->airline_code }}
-                                    </span>
+                                    @if ($airlineLogo)
+                                        <img
+                                            src="{{ $airlineLogo }}"
+                                            alt="{{ $flight->airline->name }} logo"
+                                            class="h-11 w-11 shrink-0 rounded-xl border border-slate-100 bg-white object-contain p-1"
+                                        >
+                                    @else
+                                        <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sm font-extrabold text-[#0757b9]">
+                                            {{ $flight->airline->airline_code }}
+                                        </span>
+                                    @endif
                                     <div class="min-w-0">
                                         <p class="truncate text-sm font-bold text-slate-900">{{ $flight->airline->name }}</p>
                                         <p class="mt-0.5 text-xs text-slate-500">Flight {{ $flight->flight_number }}</p>

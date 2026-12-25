@@ -203,7 +203,7 @@
         }
         .admin-summary-kpi[data-tone="violet"] .admin-kpi-icon {
             background: #f3e8ff;
-            color: #8b5cf6;
+            color: #2d58e4;
         }
         .admin-passenger-chart-grid {
             grid-template-columns: minmax(0, 1.55fr) minmax(260px, .75fr);
@@ -227,7 +227,7 @@
         .admin-kpi-card[data-tone="blue"] { background: linear-gradient(135deg, #3b82f6, #38bdf8); }
         .admin-kpi-card[data-tone="teal"] { background: linear-gradient(135deg, #14b8a6, #34d399); }
         .admin-kpi-card[data-tone="amber"] { background: linear-gradient(135deg, #f59e0b, #fdba74); }
-        .admin-kpi-card[data-tone="violet"] { background: linear-gradient(135deg, #7c3aed, #a78bfa); }
+        .admin-kpi-card[data-tone="violet"] { background: linear-gradient(135deg, hsl(235, 97%, 57%), #3352ee); }
         .admin-promo { background: linear-gradient(135deg, #4c9cf5, #247bdc 55%, #153b80); }
         .admin-management-page {
             width: 100%;
@@ -379,6 +379,8 @@
                     class="h-full w-full object-contain"
                 >
             </a>
+
+            
 
             <nav class="admin-dashboard-nav flex-1 space-y-1 overflow-y-auto px-2.5 py-4" aria-label="Airline management">
                 @foreach ($adminNavigation as $item)

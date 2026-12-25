@@ -52,6 +52,7 @@
                 data-expired-url="{{ route('flights.seat-hold-expired', $booking['bookingQuery'] + ['seat_hold_expired' => 1], false) }}"
                 data-seat-selection-url="{{ route('flights.seats', $booking['bookingQuery'] + ['seat_hold_expired' => 1], false) }}"
                 class="mb-6 flex justify-end"
+                style="display:none!important"
                 hidden
             >
                 <p data-seat-hold-message aria-live="polite" class="sr-only">Complete your booking before the countdown ends.</p>
@@ -179,9 +180,28 @@
                         </p>
                         <ul class="mt-3 divide-y divide-slate-100 text-sm">
                             @foreach ($booking['passengers'] as $passenger)
+                                @php
+                                    $passengerSeats = collect($passenger['seats']);
+                                    $seatLabels = $passengerSeats
+                                        ->map(function (array $seat) use ($passengerSeats): string {
+                                            $seatNumber = $seat['seat_number'] ?? 'Seat';
+
+                                            return $passengerSeats->count() > 1
+                                                ? ($seat['direction'] ?? 'Flight').': '.$seatNumber
+                                                : $seatNumber;
+                                        })
+                                        ->filter()
+                                        ->join(', ');
+                                    $addOnLabels = collect($passenger['addons'])->pluck('name')->join(', ');
+                                @endphp
                                 <li class="flex items-center justify-between gap-3 py-2">
                                     <span class="text-slate-600">Passenger {{ $passenger['number'] }}</span>
-                                    <span class="text-right font-medium text-slate-800">{{ collect($passenger['addons'])->pluck('name')->join(', ') ?: 'No add-ons' }}</span>
+                                    <span class="text-right">
+                                        <span class="block font-medium text-slate-800">
+                                            {{ $seatLabels ? 'Seat '.$seatLabels : 'Seat not assigned' }}
+                                        </span>
+                                        <span class="mt-0.5 block text-xs text-slate-500">{{ $addOnLabels ?: 'No add-ons' }}</span>
+                                    </span>
                                 </li>
                             @endforeach
                         </ul>
@@ -238,8 +258,8 @@
                 @click.self="kpayModalOpen = false"
             >
                 <div
-                    class="overflow-y-auto rounded-xl bg-white p-3 shadow-2xl"
-                    style="width: 320px; height: 320px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px)"
+                    class="max-h-[calc(100vh-32px)] overflow-y-auto rounded-xl bg-white p-3 shadow-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                    style="width: 320px; max-width: calc(100vw - 32px); -ms-overflow-style: none;"
                 >
                     <div class="flex items-start justify-between gap-2">
                         <div>

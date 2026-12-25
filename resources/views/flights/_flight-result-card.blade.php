@@ -13,10 +13,30 @@
     if ((int) $flight->available_seats_count < $requiredSeats) {
         $unavailableReasons[] = 'Not enough available seats for the selected passengers.';
     }
+
+    $airlineMedia = $flight->airline->media->first();
+    $airlineLogo = null;
+
+    if ($airlineMedia && \Illuminate\Support\Facades\Storage::disk('private')->exists($airlineMedia->url)) {
+        $mimeType = $airlineMedia->mime_type
+            ?: \Illuminate\Support\Facades\Storage::disk('private')->mimeType($airlineMedia->url)
+            ?: 'application/octet-stream';
+        $airlineLogo = 'data:'.$mimeType.';base64,'.base64_encode(
+            \Illuminate\Support\Facades\Storage::disk('private')->get($airlineMedia->url)
+        );
+    }
 @endphp
 <article class="grid items-center gap-3 rounded-2xl border border-transparent bg-white px-4 py-4 shadow-[0_8px_24px_rgba(27,72,125,0.06)] transition hover:border-sky-200 sm:grid-cols-[minmax(190px,1.3fr)_minmax(64px,.45fr)_minmax(110px,.65fr)_minmax(64px,.45fr)_minmax(112px,.85fr)_auto] sm:gap-4 sm:px-6">
     <div class="flex min-w-0 items-center gap-3">
-        <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-sky-50 text-sm font-extrabold text-[#0757b9]">{{ $flight->airline->airline_code }}</span>
+        @if ($airlineLogo)
+            <img
+                src="{{ $airlineLogo }}"
+                alt="{{ $flight->airline->name }} logo"
+                class="h-11 w-11 shrink-0 rounded-2xl bg-sky-50 object-contain p-1"
+            >
+        @else
+            <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-sky-50 text-sm font-extrabold text-[#0757b9]">{{ $flight->airline->airline_code }}</span>
+        @endif
         <div class="min-w-0">
             <h3 class="truncate text-sm font-bold text-slate-900">{{ $flight->airline->name }}</h3>
             <p class="mt-0.5 text-xs text-slate-500">Flight {{ $flight->flight_number }} · {{ $flight->available_seats_count }} seats available</p>

@@ -60,7 +60,9 @@ class FlightRepository extends BaseRepository implements FlightInterface
                 ->whereHas('category', static fn ($category) => $category
                     ->where('key', 'status')))
             ->with([
-                'airline:id,name,airline_code',
+                'airline' => fn ($airline) => $airline
+                    ->select('id', 'name', 'airline_code')
+                    ->with('media'),
                 'departureAirport:id,airport_code,name',
                 'arrivalAirport:id,airport_code,name',
                 'fares' => fn ($fare) => $fare

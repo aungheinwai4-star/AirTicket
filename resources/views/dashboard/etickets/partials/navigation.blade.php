@@ -8,18 +8,20 @@
     </div>
 @endif
 
-<nav class="flex flex-wrap gap-2 border-b border-slate-200 pb-4" aria-label="E-Ticket Management sections">
-    @foreach ([
-        ['label' => 'Ticket Status', 'route' => 'role.etickets.status', 'active' => request()->routeIs('role.etickets.status*')],
-    ] as $section)
-        <a
-            href="{{ route($section['route']) }}"
-            @class([
-                'inline-flex min-h-9 items-center rounded-lg px-3 text-sm font-semibold transition-colors',
-                'bg-blue-600 text-white' => $section['active'],
-                'bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:bg-slate-50' => !$section['active'],
-            ])
-            @if ($section['active']) aria-current="page" @endif
-        >{{ $section['label'] }}</a>
-    @endforeach
-</nav>
+@if (($showStatusNavigation ?? true))
+    <nav class="flex flex-wrap gap-2 border-b border-slate-200 pb-4" aria-label="E-Ticket Management sections">
+        @foreach ([
+            ['label' => 'Ticket Status', 'route' => 'role.etickets.status', 'active' => request()->routeIs('role.etickets.status*')],
+        ] as $section)
+            <a
+                href="{{ route($section['route']) }}"
+                @class([
+                    'inline-flex min-h-9 items-center rounded-lg px-3 text-sm font-semibold transition-colors',
+                    'bg-blue-600 text-white' => $section['active'],
+                    'bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:bg-slate-50' => !$section['active'],
+                ])
+                @if ($section['active']) aria-current="page" @endif
+            >{{ $section['label'] }}</a>
+        @endforeach
+    </nav>
+@endif

@@ -36,6 +36,7 @@
             data-expired-url="{{ route('flights.seat-hold-expired', $booking['bookingQuery'] + ['seat_hold_expired' => 1], false) }}"
             data-seat-selection-url="{{ route('flights.seats', $booking['bookingQuery'] + ['seat_hold_expired' => 1], false) }}"
             class="mb-6 flex justify-end"
+            style="display:none!important"
             hidden
         >
             <p data-seat-hold-message aria-live="polite" class="sr-only">Complete your booking before the countdown ends.</p>
