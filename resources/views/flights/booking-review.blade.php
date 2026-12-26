@@ -44,17 +44,6 @@
         </div>
         <x-seat-hold-expiration-modal />
 
-        <section class="mb-5 rounded-2xl border border-sky-100 bg-sky-50/70 px-5 py-4" aria-label="Included baggage allowance">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <h2 class="text-sm font-bold text-[#0b347b]">Included Baggage Allowance</h2>
-                <span class="rounded-full bg-white px-3 py-1 text-xs font-bold text-emerald-700">Free — not added to payment</span>
-            </div>
-            <div class="mt-3 grid gap-2 text-sm text-slate-700 sm:grid-cols-2">
-                <p><strong>Cabin Baggage:</strong> {{ rtrim(rtrim(number_format((float) $booking['cabin_baggage_kg'], 2), '0'), '.') }} kg</p>
-                <p><strong>Checked Baggage:</strong> {{ rtrim(rtrim(number_format((float) $booking['checked_baggage_kg'], 2), '0'), '.') }} kg</p>
-            </div>
-        </section>
-
         <div class="divide-y divide-slate-200 border-y border-slate-200 bg-white shadow-sm">
             <details class="group">
                 <summary class="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-5 py-5 sm:px-7">
@@ -113,6 +102,16 @@
                         <h2 class="font-bold text-slate-900">Passenger Information</h2>
                         <a href="{{ route('flights.add-ons', $bookingQuery) }}" class="text-sm font-semibold text-[#1265d8] hover:underline">Edit add-ons</a>
                     </div>
+                    <section class="mb-4 rounded-2xl border border-sky-100 bg-sky-50/70 px-5 py-4" aria-label="Included baggage allowance">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <h2 class="text-sm font-bold text-[#0b347b]">Included Baggage Allowance</h2>
+                            <span class="rounded-full bg-white px-3 py-1 text-xs font-bold text-emerald-700">Free — not added to payment</span>
+                        </div>
+                        <div class="mt-3 grid gap-2 text-sm text-slate-700 sm:grid-cols-2">
+                            <p><strong>Cabin Baggage:</strong> {{ rtrim(rtrim(number_format((float) $booking['cabin_baggage_kg'], 2), '0'), '.') }} kg</p>
+                            <p><strong>Checked Baggage:</strong> {{ rtrim(rtrim(number_format((float) $booking['checked_baggage_kg'], 2), '0'), '.') }} kg</p>
+                        </div>
+                    </section>
                     <ul class="divide-y divide-slate-100">
                         @foreach ($booking['passengers'] as $passenger)
                             <li class="grid gap-2 py-3 sm:grid-cols-[1fr_1fr_auto] sm:items-center">
@@ -133,9 +132,22 @@
                             </li>
                         @endforeach
                     </ul>
-                    <div class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4 text-sm">
+                    @php
+                        $selectedSeats = collect($booking['passengers'])
+                            ->flatMap(fn (array $passenger) => $passenger['seats'])
+                            ->unique(fn (array $seat): string => $seat['flight_number'].'|'.$seat['seat_number'].'|'.$seat['direction'])
+                            ->values();
+                    @endphp
+                    <div class="mt-4 flex flex-wrap items-start justify-between gap-3 border-t border-slate-100 pt-4 text-sm">
                         <span class="font-semibold text-slate-800">Seat selection</span>
-                        <span class="text-slate-500">{{ $booking['seatTotal'] > 0 ? $booking['currency'].' '.number_format($booking['seatTotal'], 2) : 'No paid seat selection' }}</span>
+                        <div class="text-right">
+                            @forelse ($selectedSeats as $seat)
+                                <span class="block text-slate-700">Seat {{ $seat['seat_number'] }} · {{ $seat['direction'] }} · {{ $seat['flight_number'] }}</span>
+                            @empty
+                                <span class="block text-slate-500">No seats selected</span>
+                            @endforelse
+                            <span class="mt-1 block text-slate-500">{{ $booking['seatTotal'] > 0 ? $booking['currency'].' '.number_format($booking['seatTotal'], 2) : 'No paid seat selection' }}</span>
+                        </div>
                     </div>
                 </div>
             </details>
