@@ -70,6 +70,11 @@
                 ...selection
             }));
         },
+        seatsSummary(legId) {
+            return this.currentSelections(legId)
+                .map(selection => selection.label)
+                .join(', ');
+        },
         nextPassengerId(legId) {
             const selections = this.selectedSeats[legId] || {};
             return this.passengerIds.find(passengerId =>
@@ -416,7 +421,12 @@
                                             @endif
                                             <div class="min-w-0">
                                                 <p class="truncate text-sm font-bold text-slate-900">{{ $summaryFlight->airline->name }}</p>
-                                                <p class="mt-0.5 text-xs text-slate-500">Flight {{ $summaryFlight->flight_number }}</p>
+                                                <p class="mt-0.5 text-xs leading-5 text-slate-500">Flight {{ $summaryFlight->flight_number }}</p>
+                                                <div class="text-xs leading-5 text-slate-500">
+                                                    <p>Cabin baggage: {{ rtrim(rtrim(number_format((float) ($summaryFare?->cabin_baggage_kg ?? 7), 2), '0'), '.') }} kg</p>
+                                                    <p>Checked baggage: {{ rtrim(rtrim(number_format((float) ($summaryFare?->checked_baggage_kg ?? 20), 2), '0'), '.') }} kg</p>
+                                                    <p>Seat: <span x-text="seatsSummary({{ $leg->getKey() }}) || 'Not selected'"></span></p>
+                                                </div>
                                             </div>
                                         </div>
 

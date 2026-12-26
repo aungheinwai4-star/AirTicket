@@ -249,7 +249,7 @@ class DashboardController
             'topAirlineShare' => $airlineShares[0]['share'] ?? '0.0%',
             'recentBookings' => $recentBookings,
             'systemOverview' => [
-                ['label' => 'Total Flights', 'value' => number_format($flightCount), 'icon' => 'plane', 'tone' => 'blue'],
+                ['label' => 'Registered Users', 'value' => number_format($userCount), 'icon' => 'users-round', 'tone' => 'blue'],
                 ['label' => 'Total Seats', 'value' => number_format(FlightSeat::query()->count()), 'icon' => 'seat', 'tone' => 'green'],
                 ['label' => 'Total Payments', 'value' => number_format(Payment::query()->count()), 'icon' => 'credit-card', 'tone' => 'violet'],
                 ['label' => 'Total E-Tickets', 'value' => number_format(Ticket::query()->count()), 'icon' => 'ticket', 'tone' => 'cyan'],

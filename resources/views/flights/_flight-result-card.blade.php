@@ -39,7 +39,13 @@
         @endif
         <div class="min-w-0">
             <h3 class="truncate text-sm font-bold text-slate-900">{{ $flight->airline->name }}</h3>
-            <p class="mt-0.5 text-xs text-slate-500">Flight {{ $flight->flight_number }} · {{ $flight->available_seats_count }} seats available</p>
+            <p class="mt-0.5 text-xs leading-4 text-slate-500">Flight {{ $flight->flight_number }} · {{ $flight->available_seats_count }} seats available</p>
+            @if ($fare)
+                <p class="mt-0.5 text-xs leading-4 text-slate-500">
+                    Cabin Baggage: {{ rtrim(rtrim(number_format((float) $fare->cabin_baggage_kg, 2), '0'), '.') }} kg
+                    <span class="ml-2">Checked Baggage: {{ rtrim(rtrim(number_format((float) $fare->checked_baggage_kg, 2), '0'), '.') }} kg</span>
+                </p>
+            @endif
         </div>
     </div>
     <div class="text-center">
@@ -68,15 +74,6 @@
             <p class="text-sm font-semibold text-slate-500">Price unavailable</p>
         @endif
     </div>
-    @if ($fare)
-        <div class="sm:col-span-6 rounded-xl border border-sky-100 bg-sky-50/60 px-4 py-3">
-            <p class="text-xs font-bold uppercase tracking-wide text-[#0b347b]">Included baggage allowance <span class="normal-case tracking-normal text-slate-500">(free)</span></p>
-            <div class="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-700">
-                <span><strong>Cabin Baggage:</strong> {{ rtrim(rtrim(number_format((float) $fare->cabin_baggage_kg, 2), '0'), '.') }} kg</span>
-                <span><strong>Checked Baggage:</strong> {{ rtrim(rtrim(number_format((float) $fare->checked_baggage_kg, 2), '0'), '.') }} kg</span>
-            </div>
-        </div>
-    @endif
     @if ($isOneWayOutbound)
         @if ($canBook)
             <a

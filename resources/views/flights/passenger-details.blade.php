@@ -444,7 +444,13 @@
                                     @endif
                                     <div class="min-w-0">
                                         <p class="truncate text-sm font-bold text-slate-900">{{ $flight->airline->name }}</p>
-                                        <p class="mt-0.5 text-xs text-slate-500">Flight {{ $flight->flight_number }}</p>
+                                        <p class="mt-0.5 text-xs leading-5 text-slate-500">
+                                            Flight {{ $flight->flight_number }} · {{ (int) $flight->available_seats_count }} seats available
+                                        </p>
+                                        <p class="text-xs leading-5 text-slate-500">
+                                            Cabin Baggage: {{ rtrim(rtrim(number_format((float) ($fare?->cabin_baggage_kg ?? 7), 2), '0'), '.') }} kg
+                                            <span class="ml-2">Checked Baggage: {{ rtrim(rtrim(number_format((float) ($fare?->checked_baggage_kg ?? 20), 2), '0'), '.') }} kg</span>
+                                        </p>
                                     </div>
                                 </div>
 

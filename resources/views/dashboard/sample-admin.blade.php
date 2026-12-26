@@ -45,9 +45,23 @@
             ->sortDesc()
             ->take(5);
         $popularAircraft = app(\App\Services\SeatManagement::class)->dashboardData()['popularAircraft'];
+        $topPassengerTotal = (int) $topPassengers->sum();
+        $passengerChartColors = ['#2878ef', '#14b8a6', '#f59e0b', '#8b5cf6', '#ec4899'];
+        $passengerChartStops = [];
+        $passengerChartOffset = 0;
+        foreach ($topPassengers as $name => $count) {
+            $percentage = $topPassengerTotal > 0 ? (($count / $topPassengerTotal) * 100) : 0;
+            $color = $passengerChartColors[count($passengerChartStops)];
+            $passengerChartStops[] = $color.' '.$passengerChartOffset.'% '.($passengerChartOffset + $percentage).'%';
+            $passengerChartOffset += $percentage;
+        }
+        $passengerChartGradient = $topPassengerTotal > 0
+            ? 'conic-gradient('.implode(', ', $passengerChartStops).')'
+            : 'conic-gradient(#e2e8f0 0 100%)';
+        $popularAircraftMaximum = max(1, collect($popularAircraft)->max('layouts') ?? 1);
     @endphp
     <div class="admin-passenger-chart-grid mt-2 grid gap-3">
-        <section class="min-w-0 rounded-xl border border-[#dce5f2] bg-white p-5 shadow-sm" aria-labelledby="passenger-growth-heading">
+        <section class="h-[320px] min-w-0 overflow-hidden rounded-xl border border-[#dce5f2] bg-white p-4 shadow-sm" aria-labelledby="passenger-growth-heading">
             <div class="mb-3 flex items-center justify-between gap-3">
                 <h2 id="passenger-growth-heading" class="flex items-center gap-2 text-lg font-bold text-[#132c58]">
                     <x-icon name="chart" class="h-5 w-5 text-[#176ae4]" />
@@ -58,13 +72,7 @@
                     <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-slate-300"></span>Last Month</span>
                 </div>
             </div>
-            <svg class="h-[240px] w-full" viewBox="0 0 430 190" role="img" aria-label="Passenger growth across the last six months">
-                <defs>
-                    <linearGradient id="booking-area" x1="0" x2="0" y1="0" y2="1">
-                        <stop offset="0%" stop-color="#3784f6" stop-opacity=".18"/>
-                        <stop offset="100%" stop-color="#3784f6" stop-opacity=".01"/>
-                    </linearGradient>
-                </defs>
+            <svg class="h-[220px] w-full" viewBox="0 0 430 190" role="img" aria-label="Passenger growth across the last six months">
                 <g stroke="#e8eef7" stroke-width="1">
                     @foreach ($bookingChart['ticks'] as $tick)
                         <line x1="42" y1="{{ $tick['y'] }}" x2="408" y2="{{ $tick['y'] }}"/>
@@ -75,11 +83,9 @@
                         <text x="34" y="{{ $tick['y'] + 3 }}">{{ $tick['label'] }}</text>
                     @endforeach
                 </g>
-                <path d="{{ $bookingChart['areaPath'] }}" fill="url(#booking-area)"/>
-                <path d="{{ $bookingChart['linePath'] }}" fill="none" stroke="#2878ef" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"/>
-                <g fill="#2878ef" stroke="white" stroke-width="2">
+                <g fill="#2878ef">
                     @foreach ($bookingChart['points'] as $point)
-                        <circle cx="{{ $point['x'] }}" cy="{{ $point['y'] }}" r="5.5"/>
+                        <rect x="{{ $point['x'] - 18 }}" y="{{ $point['y'] }}" width="36" height="{{ 140 - $point['y'] }}" rx="5"/>
                     @endforeach
                 </g>
                 <g fill="#29416b" font-size="11" font-weight="600" text-anchor="middle">
@@ -95,38 +101,46 @@
             </svg>
         </section>
 
-        <section class="rounded-xl border border-[#dce5f2] bg-white p-3 shadow-sm" aria-labelledby="top-passengers-heading">
+        <section class="h-[320px] overflow-hidden rounded-xl border border-[#dce5f2] bg-white p-3 shadow-sm" aria-labelledby="top-passengers-heading">
             <div class="mb-2 flex items-center justify-between">
                 <h2 id="top-passengers-heading" class="text-sm font-bold text-[#132c58]">Top Passengers</h2>
                 <a href="{{ route('role.passengers.index') }}" class="text-[10px] font-bold text-blue-600 hover:underline">View All</a>
             </div>
-            <div class="divide-y divide-slate-100">
-                @forelse ($topPassengers as $name => $count)
-                    <div class="flex items-center gap-2 py-2">
-                        <span class="w-4 text-center text-[10px] font-bold text-slate-500">{{ $loop->iteration }}</span>
-                        <span class="flex h-7 w-7 items-center justify-center rounded-full bg-blue-100 text-[10px] font-bold text-blue-700">{{ strtoupper(substr($name, 0, 1)) }}</span>
-                        <span class="min-w-0 flex-1 truncate text-[11px] font-bold text-[#29416b]">{{ $name }}</span>
-                        <span class="text-[10px] font-semibold text-slate-500">{{ $count }} {{ \Illuminate\Support\Str::plural('Booking', $count) }}</span>
+            @if ($topPassengers->isNotEmpty())
+                <div class="grid grid-cols-[112px_1fr] items-center gap-3 py-2">
+                    <div class="relative mx-auto h-28 w-28 rounded-full" style="background: {{ $passengerChartGradient }};">
+                        <div class="absolute inset-[22px] rounded-full bg-white"></div>
                     </div>
-                @empty
-                    <p class="py-8 text-center text-xs text-slate-500">No passenger data yet</p>
-                @endforelse
-            </div>
+                    <div class="min-w-0 space-y-2">
+                        @foreach ($topPassengers as $name => $count)
+                            <div class="flex items-center gap-2 text-[10px]">
+                                <span class="h-2 w-2 shrink-0 rounded-full" style="background: {{ $passengerChartColors[$loop->index] }}"></span>
+                                <span class="min-w-0 flex-1 truncate font-semibold text-[#29416b]">{{ $name }}</span>
+                                <span class="text-slate-500">{{ $count }}</span>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            @else
+                <p class="py-8 text-center text-xs text-slate-500">No passenger data yet</p>
+            @endif
         </section>
 
-        <section class="rounded-xl border border-[#dce5f2] bg-white p-3 shadow-sm" aria-labelledby="popular-aircraft-heading">
+        <section class="h-[320px] overflow-hidden rounded-xl border border-[#dce5f2] bg-white p-3 shadow-sm" aria-labelledby="popular-aircraft-heading">
             <header class="flex items-center justify-between gap-2">
                 <h2 id="popular-aircraft-heading" class="text-sm font-bold text-[#132c58]">Popular Aircraft</h2>
                 <a href="{{ route('role.seats.index') }}" class="text-[10px] font-bold text-blue-600 hover:underline">View all</a>
             </header>
-            <div class="mt-2 divide-y divide-slate-100">
+            <div class="mt-3 space-y-2.5">
                 @forelse ($popularAircraft as $aircraft)
-                    <div class="flex items-center justify-between gap-2 py-2">
-                        <span class="flex min-w-0 items-center gap-2">
-                            <x-icon name="plane" class="h-4 w-4 shrink-0 text-blue-600" />
-                            <span class="truncate text-[11px] font-bold text-[#29416b]">{{ $aircraft['name'] }}</span>
-                        </span>
-                        <span class="whitespace-nowrap text-[10px] font-semibold text-slate-500">{{ $aircraft['layouts'] }} layouts</span>
+                    <div>
+                        <div class="mb-1 flex items-center justify-between gap-2">
+                            <span class="truncate text-[10px] font-bold text-[#29416b]">{{ $aircraft['name'] }}</span>
+                            <span class="whitespace-nowrap text-[9px] font-semibold text-slate-500">{{ $aircraft['layouts'] }} layouts</span>
+                        </div>
+                        <div class="h-2 overflow-hidden rounded-full bg-slate-100">
+                            <div class="h-full rounded-full bg-[#2878ef]" style="width: {{ max(8, ($aircraft['layouts'] / $popularAircraftMaximum) * 100) }}%"></div>
+                        </div>
                     </div>
                 @empty
                     <p class="py-6 text-center text-xs text-slate-500">No seat layouts yet.</p>
@@ -159,7 +173,7 @@
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                         @forelse ($recentBookings as $booking)
-                            <tr x-show="!bookingQuery || $el.innerText.toLowerCase().includes(bookingQuery.toLowerCase())" class="text-slate-700 hover:bg-slate-50">
+                            <tr class="text-slate-700 hover:bg-slate-50">
                                 <td class="whitespace-nowrap px-2 py-1.5 font-semibold text-[#243a60]">{{ $booking['reference'] }}</td>
                                 <td class="whitespace-nowrap px-2 py-1.5">{{ $booking['passenger'] }}</td>
                                 <td class="whitespace-nowrap px-2 py-1.5">{{ $booking['flight'] }}</td>
